@@ -9,7 +9,7 @@
  *   - APP_PIN        (Secret, tùy chọn): mã PIN bảo vệ nếu bạn chia sẻ link công khai
  */
 
-const DEFAULT_MODEL = "gemini-3.8-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_AUDIO_BASE64_LEN = 3_000_000; // ~2.2 MB giới hạn an toàn cho cụm từ 5–7 giây (kể cả Safari mp4)
 
 const CORS_HEADERS = {
