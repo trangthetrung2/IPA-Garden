@@ -1,6 +1,7 @@
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const MAX_AUDIO_BASE64_LEN = 3_000_000; // ~2.2 MB giới hạn an toàn cho cụm từ 5–7 giây
+const PASS_SCORE_THRESHOLD = 80;
+const MAX_AUDIO_BASE64_LEN = 3_000_000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -77,7 +78,9 @@ export async function onRequestGet({ env }) {
 
   return jsonResponse({
     ok: true,
-    version: 2.1,
+    version: 3,
+    strictMode: true,
+    supportsIsolatedPhoneme: true,
     supportsPhrase: true,
     configured: hasKey,
     requiresPin,
@@ -128,21 +131,22 @@ export async function onRequestPost({ request, env }) {
   const text = String(body.text || body.word || "").trim();
   const targetWord = String(body.targetWord || body.word || text).trim();
   const ipa = String(body.ipa || "").trim();
-  const targetPhoneme = String(body.targetPhoneme || "").trim();
-  const isPhrase = Boolean(body.isPhrase) || text.includes(" ");
+  const targetPhoneme = String(body.targetPhoneme || ipa || "").trim();
+  const isIsolatedPhoneme = Boolean(body.isIsolatedPhoneme);
+  const isPhrase = !isIsolatedPhoneme && (Boolean(body.isPhrase) || text.includes(" "));
   const audioBase64 = String(body.audioBase64 || "").trim();
   const mimeType = normalizeMimeType(body.mimeType);
 
   if (!text || !audioBase64) {
     return jsonResponse(
-      { error: "Thiếu từ/cụm từ mục tiêu hoặc dữ liệu âm thanh (audioBase64)." },
+      { error: "Thiếu mục tiêu luyện đọc hoặc dữ liệu âm thanh (audioBase64)." },
       400
     );
   }
 
   if (audioBase64.length < 600) {
     return jsonResponse(
-      { error: "File âm thanh quá ngắn hoặc rỗng — hãy giữ micro nói rõ khoảng 1 giây." },
+      { error: "Đoạn ghi âm quá ngắn hoặc rỗng — hãy bấm đọc rõ khoảng 1 giây." },
       400
     );
   }
@@ -154,26 +158,45 @@ export async function onRequestPost({ request, env }) {
     );
   }
 
-  const prompt = isPhrase
-    ? [
-        `You are a strict US English pronunciation coach for Vietnamese learners.`,
-        `Target phrase: "${text}" (${ipa}).`,
-        `Focus IPA phoneme: ${targetPhoneme} (especially in "${targetWord}").`,
-        `Listen carefully to the user's audio and evaluate:`,
-        `1) Accuracy of ${targetPhoneme} inside "${targetWord}" and the phrase,`,
-        `2) Missing final consonants (ending sounds), word linking, and natural stress/rhythm.`,
-        `If audio is silent, noise-only, or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
-        `Return ONLY valid JSON with exact keys: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1-2 concise Vietnamese sentences under 32 words pointing out the target phoneme, ending sounds, or linking"}`,
-      ].join("\n")
-    : [
-        `You are a strict US English pronunciation coach for Vietnamese learners.`,
-        `Target word: "${text}" (${ipa}). Target IPA phoneme: ${targetPhoneme}.`,
-        `Listen carefully to the user's audio and evaluate both the word and the target phoneme.`,
-        `If audio is silent, noise-only, or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
-        `Return ONLY valid JSON with exact keys: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1 concise Vietnamese articulatory tip under 18 words"}`,
-      ].join("\n");
+  let prompt;
+  if (isIsolatedPhoneme) {
+    prompt = [
+      `You are an uncompromising, strict US English phonetician grading a Vietnamese learner producing an ISOLATED IPA phoneme.`,
+      `Target isolated IPA phoneme: ${targetPhoneme}.`,
+      `Listen closely to the raw acoustic audio and check ALL of the following:`,
+      `1) Exact vowel quality/length or consonant place/manner/voicing of ${targetPhoneme} in General American English.`,
+      `2) NO extra epenthetic vowel after voiceless consonants (e.g., /p, t, k, f, θ, s, ʃ, tʃ/ must be pure airflow/burst, NOT "pờ/tờ/kờ/sờ" with a loud schwa).`,
+      `3) NO wrong phoneme substitution (e.g., /iː/ vs /ɪ/, /æ/ vs /ɛ/, /θ/ vs /t/ or /s/, /ð/ vs /d/ or /z/, /ʃ/ vs /s/, /v/ vs /w/ or /b/, missing r-coloring on /ɜːr, ɪr, ɛr, ʊr/).`,
+      `4) If the user spoke a full word instead of isolating the sound, or audio is silent/noisy, fail it (ok=false, score<=45).`,
+      `Scoring rubric: 85-100 = crisp native-like isolated sound; 80-84 = acceptable; <=79 (and ok=false) = wrong vowel length/tenseness, wrong voicing, or added vowel tail.`,
+      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "IPA or phonetic description of what you actually heard", "tip": "1 concise Vietnamese articulatory correction under 22 words"}`,
+    ].join("\n");
+  } else if (isPhrase) {
+    prompt = [
+      `You are an uncompromising, strict US English pronunciation examiner grading a Vietnamese learner.`,
+      `Target phrase/sentence: "${text}" (${ipa}).`,
+      `Focus IPA phoneme: ${targetPhoneme} (especially inside "${targetWord}").`,
+      `Listen closely to the exact acoustic waveform (do NOT auto-correct mistakes based on context) and penalize strictly:`,
+      `1) Added extraneous consonants at word endings (epenthesis, e.g., reading "blue" as "blued" or "blues", "see" as "seed") -> MUST set ok=false and score<=55.`,
+      `2) Dropped/missing final consonants (ending sound deletion, e.g., missing /d, t, k, s, z, v, θ, l, n/) -> MUST set ok=false and score<=55.`,
+      `3) Mispronunciation of target phoneme ${targetPhoneme} or wrong word substitution -> MUST set ok=false and score<=60.`,
+      `4) Choppy word-by-word delivery without natural linking or wrong stress -> deduct 10-20 points.`,
+      `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
+      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "exact words/sounds heard including extra or missing endings", "tip": "1-2 concise Vietnamese sentences under 32 words pointing out the exact phoneme, extra/missing ending sound, or linking"}`,
+    ].join("\n");
+  } else {
+    prompt = [
+      `You are an uncompromising, strict US English pronunciation examiner grading a Vietnamese learner on a SINGLE word.`,
+      `Target word: "${text}" (${ipa}). Target IPA phoneme: ${targetPhoneme}.`,
+      `Listen closely to the raw acoustic audio (do NOT mentally auto-correct to the target word) and check EVERY sound from start to finish:`,
+      `1) EXTRA ENDING SOUND (Epenthesis): If the learner adds ANY consonant or syllable not in "${text}" (for example: reading "blue" as "blued" or "blues", "see" as "seed", "go" as "goes", "no" as "note"), you MUST set ok=false and score<=55, and report the extra sound in "heard" and "tip".`,
+      `2) MISSING ENDING SOUND: If the learner drops a required final consonant (for example: reading "need" as "knee", "test" as "tes", "five" as "fie", "safe" as "say", "back" as "ba"), you MUST set ok=false and score<=55.`,
+      `3) TARGET PHONEME ACCURACY: If ${targetPhoneme} has the wrong vowel length/tenseness, wrong voicing, or wrong tongue/lip placement, you MUST set ok=false and score<=60.`,
+      `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
+      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "exact phonetic/word form heard, e.g. 'blued' if extra /d/ was added", "tip": "1 concise Vietnamese tip under 22 words naming the exact error"}`,
+    ].join("\n");
+  }
 
-  // Không ép thinkingConfig để tương thích mọi đời Gemini 3.5 / 3.8
   const payload = {
     contents: [
       {
@@ -189,7 +212,7 @@ export async function onRequestPost({ request, env }) {
       },
     ],
     generationConfig: {
-      temperature: 0.1,
+      temperature: 0.05,
       maxOutputTokens: isPhrase ? 450 : 350,
       responseMimeType: "application/json",
     },
@@ -200,7 +223,6 @@ export async function onRequestPost({ request, env }) {
   try {
     geminiRes = await callGeminiModel(apiKey, activeModel, payload);
 
-    // Nếu model chính quá tải (503) hoặc không tìm thấy (404), tự chuyển sang model dự phòng
     if (
       (geminiRes.status === 503 || geminiRes.status === 404) &&
       activeModel !== FALLBACK_MODEL
@@ -273,22 +295,27 @@ export async function onRequestPost({ request, env }) {
   }
 
   const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
-  const ok = typeof parsed.ok === "boolean" ? parsed.ok : score >= 75;
+  const ok = Boolean(parsed.ok) && score >= PASS_SCORE_THRESHOLD;
 
   return jsonResponse({
     ok,
     score,
+    isIsolatedPhoneme,
     isPhrase,
     heard: String(parsed.heard || "").trim(),
     tip:
       String(parsed.tip || "").trim() ||
       (ok
-        ? isPhrase
-          ? "Phát âm cả cụm tự nhiên, rõ âm mục tiêu và âm cuối."
-          : "Phát âm rõ và đạt chuẩn âm mục tiêu."
-        : isPhrase
-          ? "Chú ý giữ rõ âm mục tiêu, bật đủ âm cuối và nối âm mượt hơn."
-          : "Hãy chú ý lại khẩu hình lưỡi/môi và thử đọc lại."),
+        ? isIsolatedPhoneme
+          ? "Phát âm âm riêng chuẩn khẩu hình, không dư âm phụ."
+          : isPhrase
+            ? "Phát âm cả câu tự nhiên, rõ âm mục tiêu và âm cuối."
+            : "Phát âm chuẩn xác, không dư hay thiếu âm cuối."
+        : isIsolatedPhoneme
+          ? "Chỉnh lại khẩu hình và tránh bật thêm âm 'ờ' phía sau."
+          : isPhrase
+            ? "Soi kỹ âm mục tiêu, không thêm/nuốt âm cuối và nối âm mượt hơn."
+            : "Chú ý giữ đúng âm mục tiêu và không thêm/bớt âm cuối."),
     source: "cloudflare",
     model: activeModel,
   });
