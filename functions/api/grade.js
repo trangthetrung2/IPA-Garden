@@ -1,4 +1,4 @@
-const DEFAULT_MODEL = "gemini-3.8-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const MAX_AUDIO_BASE64_LEN = 3_000_000; // ~2.2 MB giới hạn an toàn cho cụm từ 5–7 giây
 
