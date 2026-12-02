@@ -1,16 +1,6 @@
-/**
- * Cloudflare Pages Function: /api/grade (v2 — Hỗ trợ chấm cả Từ đơn & Cụm từ)
- * Đặt/đổi tên file này tại đường dẫn: functions/api/grade.js
- *
- * Biến môi trường cần cấu hình trên Cloudflare Dashboard:
- *   Settings -> Variables and Secrets -> Add:
- *   - GEMINI_API_KEY (Secret, bắt buộc): API key lấy từ Google AI Studio
- *   - GEMINI_MODEL   (Text, tùy chọn)  : mặc định "gemini-2.5-flash"
- *   - APP_PIN        (Secret, tùy chọn): mã PIN bảo vệ nếu bạn chia sẻ link công khai
- */
-
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const MAX_AUDIO_BASE64_LEN = 3_000_000; // ~2.2 MB giới hạn an toàn cho cụm từ 5–7 giây (kể cả Safari mp4)
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const MAX_AUDIO_BASE64_LEN = 3_000_000; // ~2.2 MB giới hạn an toàn cho cụm từ 5–7 giây
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +21,6 @@ function jsonResponse(data, status = 200) {
 
 function normalizeMimeType(rawMime) {
   if (!rawMime || typeof rawMime !== "string") return "audio/webm";
-  // Gemini API đôi khi từ chối phần ";codecs=opus", nên chỉ lấy phần MIME chính
   const base = rawMime.split(";")[0].trim().toLowerCase();
   const allowed = new Set([
     "audio/webm",
@@ -65,12 +54,22 @@ function extractJsonObject(text) {
   }
 }
 
-// Preflight CORS
+async function callGeminiModel(apiKey, model, payload) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  return fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
-// Health check: giúp frontend tự phát hiện xem /api/grade đã sẵn sàng chưa
 export async function onRequestGet({ env }) {
   const hasKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim());
   const requiresPin = Boolean(env.APP_PIN && env.APP_PIN.trim());
@@ -78,7 +77,7 @@ export async function onRequestGet({ env }) {
 
   return jsonResponse({
     ok: true,
-    version: 2,
+    version: 2.1,
     supportsPhrase: true,
     configured: hasKey,
     requiresPin,
@@ -87,7 +86,6 @@ export async function onRequestGet({ env }) {
   });
 }
 
-// Endpoint chính chấm phát âm từ đơn hoặc cụm từ bằng Gemini Native Audio
 export async function onRequestPost({ request, env }) {
   const apiKey = (env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
@@ -108,7 +106,6 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({ error: "Dữ liệu JSON không hợp lệ." }, 400);
   }
 
-  // Kiểm tra mã PIN nếu có cấu hình APP_PIN trên Cloudflare
   const serverPin = (env.APP_PIN || "").trim();
   if (serverPin) {
     const clientPin = (
@@ -128,7 +125,6 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  // Hỗ trợ cả payload cũ (word) và mới (text + isPhrase + targetWord)
   const text = String(body.text || body.word || "").trim();
   const targetWord = String(body.targetWord || body.word || text).trim();
   const ipa = String(body.ipa || "").trim();
@@ -144,17 +140,19 @@ export async function onRequestPost({ request, env }) {
     );
   }
 
+  if (audioBase64.length < 600) {
+    return jsonResponse(
+      { error: "File âm thanh quá ngắn hoặc rỗng — hãy giữ micro nói rõ khoảng 1 giây." },
+      400
+    );
+  }
+
   if (audioBase64.length > MAX_AUDIO_BASE64_LEN) {
     return jsonResponse(
       { error: "Đoạn ghi âm quá dài. Hãy đọc gọn trong khoảng 1–7 giây." },
       413
     );
   }
-
-  const model = (env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const prompt = isPhrase
     ? [
@@ -175,6 +173,7 @@ export async function onRequestPost({ request, env }) {
         `Return ONLY valid JSON with exact keys: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1 concise Vietnamese articulatory tip under 18 words"}`,
       ].join("\n");
 
+  // Không ép thinkingConfig để tương thích mọi đời Gemini 3.5 / 3.8
   const payload = {
     contents: [
       {
@@ -191,19 +190,24 @@ export async function onRequestPost({ request, env }) {
     ],
     generationConfig: {
       temperature: 0.1,
-      maxOutputTokens: isPhrase ? 200 : 130,
+      maxOutputTokens: isPhrase ? 450 : 350,
       responseMimeType: "application/json",
-      thinkingConfig: { thinkingBudget: 0 },
     },
   };
 
+  let activeModel = (env.GEMINI_MODEL || DEFAULT_MODEL).trim();
   let geminiRes;
   try {
-    geminiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    geminiRes = await callGeminiModel(apiKey, activeModel, payload);
+
+    // Nếu model chính quá tải (503) hoặc không tìm thấy (404), tự chuyển sang model dự phòng
+    if (
+      (geminiRes.status === 503 || geminiRes.status === 404) &&
+      activeModel !== FALLBACK_MODEL
+    ) {
+      activeModel = FALLBACK_MODEL;
+      geminiRes = await callGeminiModel(apiKey, activeModel, payload);
+    }
   } catch (err) {
     return jsonResponse(
       { error: "Không thể kết nối tới máy chủ Gemini.", detail: String(err) },
@@ -213,6 +217,12 @@ export async function onRequestPost({ request, env }) {
 
   if (!geminiRes.ok) {
     const errText = await geminiRes.text().catch(() => "");
+    let googleMsg = "";
+    try {
+      const errObj = JSON.parse(errText);
+      googleMsg = errObj?.error?.message || "";
+    } catch {}
+
     if (geminiRes.status === 429) {
       return jsonResponse(
         {
@@ -235,7 +245,9 @@ export async function onRequestPost({ request, env }) {
     }
     return jsonResponse(
       {
-        error: `Gemini trả về lỗi (${geminiRes.status}).`,
+        error: `Gemini trả về lỗi (${geminiRes.status})${
+          googleMsg ? `: ${googleMsg}` : "."
+        }`,
         detail: errText.slice(0, 300),
       },
       502
@@ -278,6 +290,6 @@ export async function onRequestPost({ request, env }) {
           ? "Chú ý giữ rõ âm mục tiêu, bật đủ âm cuối và nối âm mượt hơn."
           : "Hãy chú ý lại khẩu hình lưỡi/môi và thử đọc lại."),
     source: "cloudflare",
-    model,
+    model: activeModel,
   });
 }
