@@ -94,7 +94,7 @@ export async function onRequestOptions() {
 
 export async function onRequestGet({ env }) {
   const keys = getApiKeys(env);
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   return new Response(
     JSON.stringify({
       ok: true,
@@ -140,7 +140,7 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const cleanMimeType = normalizeAudioMimeType(mimeType);
     const prompt = buildStrictRubricPrompt({
       targetText,
