@@ -35,6 +35,7 @@
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
       overscroll-behavior-x: none;
+      overflow-x: hidden;
     }
 
     .app {
@@ -176,8 +177,14 @@
     }
 
     /* =========================================================
-       THE BIG FOCUS CARD (Everything packed inside for mobile)
+       THE BIG FOCUS CARD + FLASHCARD SWIPE-TOSS PHYSICS
        ========================================================= */
+    .focus-scene {
+      perspective: 1000px;
+      width: 100%;
+      margin-bottom: 16px;
+    }
+
     .focus-card {
       position: relative;
       background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(15, 23, 42, 0.98));
@@ -188,24 +195,30 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      margin-bottom: 16px;
       touch-action: pan-y;
       overflow: hidden;
+      transform-origin: center bottom;
+      will-change: transform, opacity;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
-    .focus-card.slide-left {
-      animation: slideFromRight 0.22s ease-out;
+    .fc-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 22px;
+      background-color: transparent;
+      pointer-events: none;
+      z-index: 20;
+      will-change: background-color;
     }
-    .focus-card.slide-right {
-      animation: slideFromLeft 0.22s ease-out;
+
+    .focus-card.card-enter {
+      animation: cardPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    @keyframes slideFromRight {
-      from { opacity: 0.45; transform: translateX(26px); }
-      to { opacity: 1; transform: translateX(0); }
-    }
-    @keyframes slideFromLeft {
-      from { opacity: 0.45; transform: translateX(-26px); }
-      to { opacity: 1; transform: translateX(0); }
+    @keyframes cardPopIn {
+      from { opacity: 0.35; transform: scale(0.95) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
     }
 
     .focus-top {
@@ -764,66 +777,70 @@
       <button id="resetProgressBtn" class="btn btn-ghost" style="padding:4px 9px;font-size:0.73rem;">Đặt lại</button>
     </section>
 
-    <!-- THE BIG FOCUS STUDIO CARD (Everything inside!) -->
-    <section id="focusCard" class="focus-card">
-      <div class="focus-top">
-        <span class="swipe-hint">👈 Vuốt trái/phải qua âm chưa đạt</span>
-        <button id="toggleMasterBtn" class="master-pill">○ Chưa đạt</button>
-      </div>
+    <!-- THE BIG FOCUS STUDIO CARD (Wrapped in 3D Perspective Scene for Swipe-Toss) -->
+    <div id="focusScene" class="focus-scene">
+      <section id="focusCard" class="focus-card">
+        <div id="cardSwipeOverlay" class="fc-overlay"></div>
 
-      <!-- Progressive Disclosure Breadcrumb -->
-      <div class="level-bar" id="levelBar"></div>
-
-      <!-- Current Selected Target Display -->
-      <div class="stage-box" id="stageBox"></div>
-
-      <!-- Unified Record & Grading Zone -->
-      <div class="record-zone">
-        <div class="mode-switch" id="modeSwitch">
-          <button class="mode-btn active" data-mode="ai">🧠 AI gắt</button>
-          <button class="mode-btn" data-mode="hybrid">⚡ Hybrid</button>
-          <button class="mode-btn" data-mode="browser">🚀 Nhanh</button>
+        <div class="focus-top">
+          <span class="swipe-hint">👈 Vuốt trái/phải qua âm chưa đạt</span>
+          <button id="toggleMasterBtn" class="master-pill">○ Chưa đạt</button>
         </div>
 
-        <button id="recordBtn" class="record-btn">
-          <span id="recordIcon">🎤</span>
-          <span id="recordLabel">Bấm để đọc</span>
-        </button>
+        <!-- Progressive Disclosure Breadcrumb -->
+        <div class="level-bar" id="levelBar"></div>
 
-        <div class="meter-row">
-          <span id="meterLabel">Micro sẵn sàng</span>
-          <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
+        <!-- Current Selected Target Display -->
+        <div class="stage-box" id="stageBox"></div>
+
+        <!-- Unified Record & Grading Zone -->
+        <div class="record-zone">
+          <div class="mode-switch" id="modeSwitch">
+            <button class="mode-btn active" data-mode="hybrid">⚡ Hybrid</button>
+            <button class="mode-btn" data-mode="ai">🧠 Chấm AI</button>
+            <button class="mode-btn" data-mode="browser">🚀 Nhanh</button>
+          </div>
+
+          <button id="recordBtn" class="record-btn">
+            <span id="recordIcon">🎤</span>
+            <span id="recordLabel">Bấm để đọc</span>
+          </button>
+
+          <div class="meter-row">
+            <span id="meterLabel">Micro sẵn sàng</span>
+            <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
+          </div>
+
+          <div class="micro-options">
+            <label>
+              <input type="checkbox" id="autoStopCheck" checked />
+              <span id="autoStopLabel">Tự ngắt khi im lặng</span>
+            </label>
+            <button id="releaseMicBtn" class="btn btn-ghost" style="padding:3px 8px;font-size:0.71rem;display:none;">Tắt mic</button>
+          </div>
         </div>
 
-        <div class="micro-options">
-          <label>
-            <input type="checkbox" id="autoStopCheck" checked />
-            <span id="autoStopLabel">Tự ngắt khi im lặng</span>
-          </label>
-          <button id="releaseMicBtn" class="btn btn-ghost" style="padding:3px 8px;font-size:0.71rem;display:none;">Tắt mic</button>
+        <!-- Result Box Inside Big Card -->
+        <div id="resultCard" class="result-card">
+          <div class="result-head">
+            <div id="resultTitle" class="result-title"></div>
+            <span id="resultBadge" class="result-badge"></span>
+          </div>
+          <div id="resultBody" class="result-body"></div>
+          <div class="result-foot">
+            <audio id="audioPlayback" class="playback" controls style="display:none;"></audio>
+            <button id="askAiBtn" class="btn" style="padding:5px 10px;font-size:0.75rem;display:none;">🧠 Nhờ AI soi kỹ</button>
+          </div>
         </div>
-      </div>
 
-      <!-- Result Box Inside Big Card -->
-      <div id="resultCard" class="result-card">
-        <div class="result-head">
-          <div id="resultTitle" class="result-title"></div>
-          <span id="resultBadge" class="result-badge"></span>
+        <!-- Card Footer Navigation (Unlearned Scan) -->
+        <div class="card-nav">
+          <button id="prevUnlearnedBtn" class="nav-btn">← Chưa học trước</button>
+          <span id="indexLabel" class="nav-center">1 / 44</span>
+          <button id="nextUnlearnedBtn" class="nav-btn">Chưa học sau →</button>
         </div>
-        <div id="resultBody" class="result-body"></div>
-        <div class="result-foot">
-          <audio id="audioPlayback" class="playback" controls style="display:none;"></audio>
-          <button id="askAiBtn" class="btn" style="padding:5px 10px;font-size:0.75rem;display:none;">🧠 Nhờ AI soi kỹ</button>
-        </div>
-      </div>
-
-      <!-- Card Footer Navigation (Unlearned Scan) -->
-      <div class="card-nav">
-        <button id="prevUnlearnedBtn" class="nav-btn">← Chưa học trước</button>
-        <span id="indexLabel" class="nav-center">1 / 44</span>
-        <button id="nextUnlearnedBtn" class="nav-btn">Chưa học sau →</button>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- Compact 44 IPA Grid Below -->
     <section class="directory-panel">
@@ -961,7 +978,7 @@
       appPin: "ipa44_app_pin",
       routePref: "ipa44_route_pref",
       localModel: "ipa44_local_model",
-      mode: "ipa44_grade_mode_v4",
+      mode: "ipa44_grade_mode_v4_1",
     };
 
     const state = {
@@ -972,7 +989,7 @@
       selectedPhraseIdx: 0,
       category: "all",
       search: "",
-      mode: localStorage.getItem(STORAGE.mode) || "ai",
+      mode: localStorage.getItem(STORAGE.mode) || "hybrid",
       routePref: localStorage.getItem(STORAGE.routePref) || "auto",
       localApiKey: localStorage.getItem(STORAGE.apiKey) || "",
       appPin: localStorage.getItem(STORAGE.appPin) || "",
@@ -982,6 +999,7 @@
       activeWordIdx: {},
       cfHealth: { checked: false, available: false, configured: false, requiresPin: false, model: "" },
       isRecording: false,
+      isSwiping: false,
       warmStream: null,
       mediaRecorder: null,
       audioChunks: [],
@@ -989,6 +1007,13 @@
       audioCtx: null,
       analyser: null,
       vadRaf: null,
+      speechStats: {
+        measured: false,
+        heardVoice: false,
+        peakRms: 0,
+        voicedMs: 0,
+        noiseFloor: 0.012,
+      },
       speechRec: null,
       speechResult: null,
       lastBlob: null,
@@ -1098,32 +1123,32 @@
       renderBigCard();
     }
 
-    function selectPhoneme(id, slideDir = null) {
+    function selectPhoneme(id, popEnter = false) {
       state.selectedId = id;
       state.practiceLevel = "phoneme"; // Luôn bắt đầu từ âm riêng khi chọn âm mới
       state.selectedPhraseIdx = 0;
       clearResult();
       renderAll();
 
-      if (slideDir) {
+      if (popEnter) {
         const card = $("focusCard");
-        card.classList.remove("slide-left", "slide-right");
+        card.classList.remove("card-enter");
         void card.offsetWidth;
-        card.classList.add(slideDir === "left" ? "slide-left" : "slide-right");
+        card.classList.add("card-enter");
       }
     }
 
     // ---------------------------------------------------------
     // 2. Unlearned Phoneme Navigation (Swipe Left / Right Wrap-Around)
     // ---------------------------------------------------------
-    function findNextUnlearned(direction) {
+    function findNextUnlearned(direction, popEnter = true) {
       // direction: -1 (vuốt trái: 2 -> 1 -> 44 -> 43...), +1 (vuốt phải: 1 -> 2 -> ... -> 44 -> 1)
       const total = state.phonemes.length;
       const startId = state.selectedId;
 
       if (state.mastered.size >= total) {
         const fallbackId = ((startId - 1 + direction + total) % total) + 1;
-        selectPhoneme(fallbackId, direction < 0 ? "left" : "right");
+        selectPhoneme(fallbackId, popEnter);
         showToast("🎉 Bạn đã đạt hết 44/44 âm rồi!");
         return;
       }
@@ -1135,10 +1160,37 @@
             showToast("🎯 Đây là âm chưa đạt duy nhất còn lại!");
             return;
           }
-          selectPhoneme(candidateId, direction < 0 ? "left" : "right");
+          selectPhoneme(candidateId, popEnter);
           return;
         }
       }
+    }
+
+    // Hiệu ứng tung thẻ sang trái/phải trước khi chuyển sang âm mới
+    function tossAndSwitchUnlearned(direction) {
+      if (state.isSwiping || state.isRecording) return;
+      state.isSwiping = true;
+      const card = $("focusCard");
+      const overlay = $("cardSwipeOverlay");
+
+      overlay.style.transition = "background-color 0.18s ease-out";
+      overlay.style.backgroundColor = direction > 0
+        ? "rgba(56, 189, 248, 0.26)"
+        : "rgba(167, 139, 250, 0.26)";
+
+      card.style.transition = "transform 0.34s ease-in, opacity 0.26s ease-in";
+      card.style.transform = `translate(${direction > 0 ? 720 : -720}px, 16px) rotate(${direction > 0 ? 26 : -26}deg)`;
+      card.style.opacity = "0";
+
+      setTimeout(() => {
+        card.style.transition = "none";
+        card.style.transform = "translate(0px, 0px) rotate(0deg)";
+        card.style.opacity = "1";
+        overlay.style.transition = "none";
+        overlay.style.backgroundColor = "transparent";
+        state.isSwiping = false;
+        findNextUnlearned(direction, true);
+      }, 260);
     }
 
     function swapCurrentWord() {
@@ -1414,8 +1466,8 @@
         `;
         // Bấm vào KHÔNG tự nghe liền — chỉ chọn âm và mở cấp 1 (âm riêng)
         card.addEventListener("click", () => {
-          selectPhoneme(p.id);
-          $("focusCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+          selectPhoneme(p.id, true);
+          $("focusScene").scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
         gridEl.appendChild(card);
       });
@@ -1475,7 +1527,7 @@
     }
 
     // ---------------------------------------------------------
-    // 6. Audio Recording & VAD
+    // 6. Audio Recording, Real-Time Loudness Gate & VAD
     // ---------------------------------------------------------
     function pickSupportedMime() {
       if (typeof MediaRecorder === "undefined") return "";
@@ -1485,8 +1537,14 @@
 
     async function ensureWarmStream() {
       if (state.warmStream && state.warmStream.active) return state.warmStream;
+      // Tắt autoGainControl để tránh trình duyệt tự kích tiếng rè nền lên khi người dùng im lặng
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false,
+          channelCount: 1,
+        },
       });
       state.warmStream = stream;
       $("releaseMicBtn").style.display = "inline-flex";
@@ -1507,6 +1565,16 @@
       $("meterBar").style.width = "0%";
     }
 
+    function resetSpeechStats() {
+      state.speechStats = {
+        measured: false,
+        heardVoice: false,
+        peakRms: 0,
+        voicedMs: 0,
+        noiseFloor: 0.012,
+      };
+    }
+
     function startVadMonitor(stream, silenceMs, maxMs, onSilenceStop) {
       try {
         const AudioContextCls = window.AudioContext || window.webkitAudioContext;
@@ -1522,7 +1590,7 @@
         let heardVoice = false;
         let silenceStart = 0;
         const startTime = performance.now();
-        const SPEECH_THRESHOLD = 0.030;
+        let lastFrameTime = startTime;
 
         function tick() {
           if (!state.isRecording) {
@@ -1537,13 +1605,32 @@
             sum += v * v;
           }
           const rms = Math.sqrt(sum / data.length);
+          const now = performance.now();
+          const dt = Math.min(80, Math.max(0, now - lastFrameTime));
+          lastFrameTime = now;
+
+          state.speechStats.measured = true;
+          if (rms > state.speechStats.peakRms) {
+            state.speechStats.peakRms = rms;
+          }
+
+          // Hiệu chuẩn độ ồn nền trong 160ms đầu tiên
+          if (now - startTime <= 160) {
+            state.speechStats.noiseFloor = Math.min(0.025, Math.max(0.008, rms));
+          }
+          const speechThreshold = Math.max(0.028, state.speechStats.noiseFloor * 2.2);
+
           $("meterBar").style.width = Math.min(100, Math.round(rms * 420)) + "%";
 
-          const now = performance.now();
-          if (rms > SPEECH_THRESHOLD) {
-            heardVoice = true;
+          if (rms > speechThreshold) {
+            state.speechStats.voicedMs += dt;
             silenceStart = 0;
-            $("meterLabel").textContent = "Đang thu giọng đọc...";
+            // Cần ít nhất 130ms năng lượng giọng nói thật (chặn tiếng click chuột/chạm màn hình)
+            if (state.speechStats.voicedMs >= 130) {
+              state.speechStats.heardVoice = true;
+              heardVoice = true;
+              $("meterLabel").textContent = "Đang thu giọng đọc...";
+            }
           } else if (heardVoice && $("autoStopCheck").checked) {
             if (!silenceStart) silenceStart = now;
             if (now - silenceStart >= silenceMs) {
@@ -1552,6 +1639,7 @@
               return;
             }
           }
+
           if (now - startTime >= maxMs) {
             try { source.disconnect(); } catch {}
             onSilenceStop();
@@ -1561,6 +1649,34 @@
         }
         state.vadRaf = requestAnimationFrame(tick);
       } catch {}
+    }
+
+    // Kiểm tra chắc chắn bản ghi âm có tiếng nói thật trước khi chấm (chặn im lặng 100%)
+    async function verifyAudioHasSpeech(blob) {
+      if (state.speechStats.measured) {
+        return state.speechStats.heardVoice && state.speechStats.peakRms >= 0.028;
+      }
+      // Dự phòng: giải mã sóng âm trực tiếp từ Blob nếu live AudioContext chưa đo được
+      try {
+        const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCls) return true;
+        if (!state.audioCtx) state.audioCtx = new AudioContextCls();
+        const arrBuf = await blob.arrayBuffer();
+        const audioBuf = await state.audioCtx.decodeAudioData(arrBuf);
+        const ch = audioBuf.getChannelData(0);
+        let peak = 0;
+        let voicedSamples = 0;
+        const step = Math.max(1, Math.floor(ch.length / 4000));
+        for (let i = 0; i < ch.length; i += step) {
+          const abs = Math.abs(ch[i]);
+          if (abs > peak) peak = abs;
+          if (abs >= 0.03) voicedSamples++;
+        }
+        const voicedDurationMs = (voicedSamples * step / audioBuf.sampleRate) * 1000;
+        return peak >= 0.032 && voicedDurationMs >= 120;
+      } catch {
+        return true;
+      }
     }
 
     // ---------------------------------------------------------
@@ -1697,18 +1813,21 @@
         prompt = [
           `You are an uncompromising, strict US English phonetician grading a Vietnamese learner producing an ISOLATED IPA phoneme: ${payload.targetPhoneme}.`,
           `Check exact vowel quality/length or consonant place/manner/voicing, NO extra epenthetic vowel after voiceless consonants, and NO phoneme substitution.`,
+          `If the audio is silent, background noise only, or contains no human speech, you MUST return ok=false, score=0, heard="", tip="Chưa nghe thấy giọng đọc.".`,
           `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1 concise Vietnamese articulatory tip under 22 words"}`,
         ].join("\n");
       } else if (payload.isPhrase) {
         prompt = [
           `You are an uncompromising, strict US English pronunciation examiner grading "${payload.text}" (${payload.ipa}), focus phoneme ${payload.targetPhoneme}.`,
           `Penalize strictly: added extra ending consonants (e.g. "blue" -> "blued"), dropped final consonants, or wrong target phoneme (set ok=false, score<=55).`,
+          `If the audio is silent, background noise only, or contains no human speech, you MUST return ok=false, score=0, heard="", tip="Chưa nghe thấy giọng đọc.".`,
           `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1-2 concise Vietnamese sentences under 32 words"}`,
         ].join("\n");
       } else {
         prompt = [
           `You are an uncompromising, strict US English pronunciation examiner grading single word "${payload.text}" (${payload.ipa}), target phoneme ${payload.targetPhoneme}.`,
           `Penalize strictly: ANY added extra ending consonant (e.g. reading "blue" as "blued" or "blues") or dropped ending consonant -> MUST set ok=false and score<=55.`,
+          `If the audio is silent, background noise only, or contains no human speech, you MUST return ok=false, score=0, heard="", tip="Chưa nghe thấy giọng đọc.".`,
           `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "exact form heard", "tip": "1 concise Vietnamese tip under 22 words"}`,
         ].join("\n");
       }
@@ -1832,13 +1951,14 @@
       state.lastRecordedTarget = target;
       state.speechResult = null;
       state.audioChunks = [];
+      resetSpeechStats();
 
       const effectiveMode = target.isIsolatedPhoneme ? "ai" : state.mode;
       const useBrowser = (effectiveMode === "browser" || effectiveMode === "hybrid") && Boolean(SpeechRecognitionCls);
       const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
 
       if (effectiveMode === "browser" && !SpeechRecognitionCls) {
-        showResult("error", "⚠️ Trình duyệt không hỗ trợ Chấm nhanh", "Web Speech", "Hãy chuyển sang <strong>🧠 AI gắt</strong>.");
+        showResult("error", "⚠️ Trình duyệt không hỗ trợ Chấm nhanh", "Web Speech", "Hãy chuyển sang <strong>🧠 Chấm AI</strong>.");
         return;
       }
 
@@ -1917,7 +2037,16 @@
       updateRecordButton(false);
       $("meterLabel").textContent = "Micro sẵn sàng";
       const sr = state.speechResult;
-      if (sr && sr.matched) {
+      if (!sr || !sr.heard || !sr.heard.trim()) {
+        showResult(
+          "fail",
+          "🔇 Chưa nghe thấy giọng đọc",
+          "Trình duyệt • Im lặng",
+          "Chưa nghe thấy giọng đọc. Hãy nói to và rõ hơn gần micro rồi thử lại."
+        );
+        return;
+      }
+      if (sr.matched) {
         if (target.isPhrase) markPhrasePassed(target.text);
         const pct = Math.round((sr.confidence || 0.9) * 100);
         showResult(
@@ -1928,8 +2057,12 @@
           false
         );
       } else {
-        const heard = sr?.heard ? `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>.` : "Chưa nhận diện rõ.";
-        showResult("fail", `❌ Chưa khớp "${escapeHtml(target.text)}"`, "Trình duyệt", `${heard} Hãy thử lại hoặc bật 🧠 AI gắt.`);
+        showResult(
+          "fail",
+          `❌ Chưa khớp "${escapeHtml(target.text)}"`,
+          "Trình duyệt",
+          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc bật 🧠 Chấm AI.`
+        );
       }
     }
 
@@ -1944,8 +2077,15 @@
       audioEl.src = state.lastBlobUrl;
       audioEl.style.display = "inline-block";
 
-      if (blob.size < 450) {
-        showResult("fail", "🔇 Đoạn ghi âm quá ngắn", "Micro", "Hãy bấm ghi âm rồi đọc rõ mục tiêu.");
+      // Chặn ngay tại máy nếu file rỗng hoặc không đo được mức âm lượng giọng nói thực tế
+      const hasSpeech = blob.size >= 450 && (await verifyAudioHasSpeech(blob));
+      if (!hasSpeech) {
+        showResult(
+          "fail",
+          "🔇 Chưa nghe thấy giọng đọc",
+          "Micro • Im lặng",
+          "Chưa nghe thấy giọng đọc. Hãy nói to và rõ hơn gần micro rồi thử lại."
+        );
         return;
       }
 
@@ -1966,7 +2106,7 @@
           "pass",
           `⚡ Đạt nhanh! ("${escapeHtml(sr.heard)}")`,
           `Hybrid • ${pct}%`,
-          `Khớp nhanh <strong>${escapeHtml(target.text)}</strong>. Bấm bên dưới nếu muốn AI soi gắt từng âm cuối.`,
+          `Khớp nhanh <strong>${escapeHtml(target.text)}</strong>. Bấm bên dưới nếu muốn AI soi từng âm cuối.`,
           true
         );
       } else {
@@ -2012,43 +2152,131 @@
     }
 
     // ---------------------------------------------------------
-    // 10. Touch Swipe Gesture on Big Focus Card
+    // 10. Card Swipe-Toss Gesture (Ported from Flashcard Physics)
     // ---------------------------------------------------------
     (function setupCardSwipe() {
       const card = $("focusCard");
+      const overlay = $("cardSwipeOverlay");
       let startX = 0;
       let startY = 0;
-      let startTime = 0;
-      let tracking = false;
+      let currentX = 0;
+      let currentY = 0;
+      let isDragging = false;
+      let horizontalLocked = false;
 
-      card.addEventListener("touchstart", (e) => {
-        if (e.touches.length !== 1) return;
-        const tag = (e.target.tagName || "").toLowerCase();
-        if (tag === "audio" || tag === "input") return;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        startTime = performance.now();
-        tracking = true;
-      }, { passive: true });
+      card.addEventListener("pointerdown", (e) => {
+        if (state.isRecording || state.isSwiping) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const interactive = e.target.closest("button, input, select, audio, a, label");
+        if (interactive) return;
 
-      card.addEventListener("touchend", (e) => {
-        if (!tracking || !e.changedTouches.length) return;
-        tracking = false;
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        const dt = performance.now() - startTime;
+        isDragging = true;
+        horizontalLocked = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        currentX = startX;
+        currentY = startY;
+      });
 
-        if (dt < 700 && Math.abs(dx) >= 52 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          if (dx < 0) {
-            // Vuốt sang trái -> lùi về âm chưa học trước đó (2 -> 1 -> 44 -> 43)
-            findNextUnlearned(-1);
+      card.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        currentX = e.clientX;
+        currentY = e.clientY;
+        const dx = currentX - startX;
+        const dy = currentY - startY;
+
+        if (!horizontalLocked) {
+          // Nếu vuốt dọc để cuộn trang thì nhả drag thẻ ra ngay
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+            isDragging = false;
+            return;
+          }
+          if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+            horizontalLocked = true;
+            try { card.setPointerCapture(e.pointerId); } catch {}
+            card.style.transition = "none";
+            overlay.style.transition = "none";
           } else {
-            // Vuốt sang phải -> tiến tới âm chưa học tiếp theo (1 -> 2 -> 3...)
-            findNextUnlearned(1);
+            return;
           }
         }
-      }, { passive: true });
+
+        e.preventDefault();
+        const rotate = dx * 0.05;
+        card.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotate}deg)`;
+
+        const opacity = Math.min(Math.hypot(dx, dy) / 100, 0.35);
+        if (dx > 0) {
+          overlay.style.backgroundColor = `rgba(56, 189, 248, ${opacity})`;
+        } else {
+          overlay.style.backgroundColor = `rgba(167, 139, 250, ${opacity})`;
+        }
+      });
+
+      function finishDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (e && card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) {
+          try { card.releasePointerCapture(e.pointerId); } catch {}
+        }
+        if (!horizontalLocked) return;
+        horizontalLocked = false;
+
+        const dx = currentX - startX;
+        const dy = currentY - startY;
+
+        if (dx > 60) {
+          // Vuốt sang phải -> tung thẻ bay sang phải & tiến tới âm chưa đạt tiếp theo
+          state.isSwiping = true;
+          card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
+          card.style.transform = `translate(800px, ${dy + dy * 2}px) rotate(30deg)`;
+          card.style.opacity = "0";
+          setTimeout(() => {
+            card.style.transition = "none";
+            card.style.transform = "translate(0px, 0px) rotate(0deg)";
+            card.style.opacity = "1";
+            overlay.style.transition = "none";
+            overlay.style.backgroundColor = "transparent";
+            state.isSwiping = false;
+            findNextUnlearned(1, true);
+          }, 280);
+        } else if (dx < -60) {
+          // Vuốt sang trái -> tung thẻ bay sang trái & lùi về âm chưa đạt trước đó (2 -> 1 -> 44 -> 43)
+          state.isSwiping = true;
+          card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
+          card.style.transform = `translate(-800px, ${dy + dy * 2}px) rotate(-30deg)`;
+          card.style.opacity = "0";
+          setTimeout(() => {
+            card.style.transition = "none";
+            card.style.transform = "translate(0px, 0px) rotate(0deg)";
+            card.style.opacity = "1";
+            overlay.style.transition = "none";
+            overlay.style.backgroundColor = "transparent";
+            state.isSwiping = false;
+            findNextUnlearned(-1, true);
+          }, 280);
+        } else {
+          // Chưa đủ lực -> đàn hồi về giữa
+          card.style.transition = "transform 0.22s ease-out";
+          card.style.transform = "translate(0px, 0px) rotate(0deg)";
+          overlay.style.transition = "background-color 0.2s ease-out";
+          overlay.style.backgroundColor = "transparent";
+        }
+      }
+
+      card.addEventListener("pointerup", finishDrag);
+      card.addEventListener("pointercancel", finishDrag);
     })();
+
+    // Chặn vuốt từ 2 mép màn hình để không bị lùi trang (back page) trên Safari/mobile
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches.length === 1) {
+        const x = e.touches[0].pageX;
+        if (x < 24 || x > window.innerWidth - 24) {
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
 
     // ---------------------------------------------------------
     // 11. Settings Modal & Events
@@ -2111,8 +2339,8 @@
       renderAll();
     });
 
-    $("prevUnlearnedBtn").addEventListener("click", () => findNextUnlearned(-1));
-    $("nextUnlearnedBtn").addEventListener("click", () => findNextUnlearned(1));
+    $("prevUnlearnedBtn").addEventListener("click", () => tossAndSwitchUnlearned(-1));
+    $("nextUnlearnedBtn").addEventListener("click", () => tossAndSwitchUnlearned(1));
 
     $("settingsBtn").addEventListener("click", () => openSettingsModal(null));
     $("statusPill").addEventListener("click", () => openSettingsModal("key"));
@@ -2170,8 +2398,8 @@
         const t = getCurrentTarget();
         speakText(t.speakText, 0.68);
       }
-      else if (key === "arrowleft") { e.preventDefault(); findNextUnlearned(-1); }
-      else if (key === "arrowright") { e.preventDefault(); findNextUnlearned(1); }
+      else if (key === "arrowleft") { e.preventDefault(); tossAndSwitchUnlearned(-1); }
+      else if (key === "arrowright") { e.preventDefault(); tossAndSwitchUnlearned(1); }
     });
 
     window.openSettingsModal = openSettingsModal;
