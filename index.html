@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IPA 44 Studio v3 — Luyện 44 Âm, Cụm Từ &amp; Chấm AI</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-strong: #0284c7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --vowel: #a78bfa;
+      --voiceless: #38bdf8;
+      --voiced: #34d399;
+      --radius: 16px;
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 42%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 1340px;
+      margin: 0 auto;
+      padding: 18px 18px 42px;
+    }
+
+    /* Topbar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 18px;
+      background: rgba(17, 24, 39, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+    }
+
+    .brand h1 {
+      font-size: 1.22rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand p {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .status-pill:hover { border-color: var(--primary); }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .status-pill.ok .status-dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .status-pill.local .status-dot { background: var(--primary); box-shadow: 0 0 8px var(--primary); }
+    .status-pill.warn .status-dot { background: var(--warning); }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-strong); background: #263449; }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: transparent;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+    }
+
+    /* Progress strip */
+    .progress-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      background: rgba(17, 24, 39, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+    .progress-meta {
+      font-size: 0.84rem;
+      font-weight: 600;
+      min-width: 148px;
+    }
+    .progress-bar {
+      flex: 1;
+      min-width: 140px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .round-badge {
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    /* Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.22fr) minmax(370px, 1.03fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(17, 24, 39, 0.84);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .tab {
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--primary);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .search-input {
+      width: 205px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.84rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 9px;
+    }
+
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      text-align: left;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .card:hover { transform: translateY(-1px); border-color: var(--border-strong); background: #162033; }
+    .card.selected {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.12);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .card.mastered { border-color: rgba(34, 197, 94, 0.42); }
+    .card-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+    .ipa-symbol { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; }
+    .voicing-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .v-vowel { background: var(--vowel); }
+    .v-voiceless { background: var(--voiceless); }
+    .v-voiced { background: var(--voiced); }
+
+    .card-word { font-size: 0.91rem; font-weight: 600; color: var(--text); }
+    .card-trans { font-size: 0.73rem; color: var(--muted); }
+    .card-count {
+      font-size: 0.66rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+    .check-badge {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--success);
+      color: #052e16;
+      font-size: 0.7rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Right Studio */
+    .studio {
+      position: sticky;
+      top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .big-ipa {
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.05;
+      color: var(--primary);
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .tag.vowel { color: var(--vowel); border-color: rgba(167, 139, 250, 0.35); }
+    .tag.voiceless { color: var(--voiceless); border-color: rgba(56, 189, 248, 0.35); }
+    .tag.voiced { color: var(--voiced); border-color: rgba(52, 211, 153, 0.35); }
+    .tag.sheet-tag {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.3);
+      background: rgba(34, 197, 94, 0.08);
+    }
+
+    /* Word stage (clickable target) */
+    .word-stage {
+      position: relative;
+      background: #0f172a;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 14px 13px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .word-stage:hover { border-color: var(--border-strong); }
+    .word-stage.active-target {
+      border-color: var(--primary);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.11), rgba(15, 23, 42, 0.95));
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28);
+    }
+    .stage-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .word-stage.active-target .stage-pill {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--primary);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .stage-word {
+      font-size: 2.05rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .stage-trans {
+      font-size: 0.98rem;
+      color: var(--primary);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      margin-top: 11px;
+    }
+
+    /* Collocations Box (Clickable targets!) */
+    .phrases-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .phrases-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .phrases-title {
+      font-size: 0.77rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #cbd5e1;
+    }
+    .phrases-note {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .back-word-btn {
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--primary);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .back-word-btn:hover { background: rgba(56, 189, 248, 0.24); }
+
+    .phrase-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .phrase-item {
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: rgba(30, 41, 59, 0.56);
+      border: 1.5px solid rgba(148, 163, 184, 0.14);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .phrase-item:hover {
+      border-color: rgba(148, 163, 184, 0.38);
+      background: rgba(30, 41, 59, 0.85);
+    }
+    .phrase-item.active-target {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.13);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+    }
+    .phrase-item.passed {
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+    .phrase-item.active-target.passed {
+      border-color: var(--primary);
+    }
+
+    .phrase-content {
+      flex: 1;
+      min-width: 0;
+    }
+    .phrase-top-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .phrase-en {
+      font-size: 0.93rem;
+      font-weight: 650;
+      color: var(--text);
+      line-height: 1.35;
+    }
+    .phrase-en mark {
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      padding: 0 3px;
+      border-radius: 4px;
+    }
+    .phrase-active-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #082f49;
+    }
+    .phrase-pass-badge {
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+    .phrase-ipa {
+      font-size: 0.79rem;
+      color: #38bdf8;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .phrase-vi {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .phrase-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .phrase-speak-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+    }
+    .phrase-speak-btn:hover {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .tip-box {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      color: #e2e8f0;
+    }
+    .tip-box strong { color: var(--primary); }
+
+    /* Mode switch */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #0f172a;
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      background: transparent;
+      color: var(--muted);
+    }
+    .mode-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Active target preview banner above record button */
+    .target-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px dashed rgba(56, 189, 248, 0.42);
+      font-size: 0.8rem;
+    }
+    .target-banner-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .target-banner strong { color: var(--primary); }
+    .target-banner-meta {
+      flex-shrink: 0;
+      font-size: 0.71rem;
+      color: var(--muted);
+    }
+
+    /* Recorder */
+    .record-wrap { display: flex; flex-direction: column; gap: 9px; }
+
+    .record-btn {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.35);
+    }
+    .record-btn.phrase-mode {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      box-shadow: 0 8px 20px rgba(124, 58, 237, 0.32);
+    }
+    .record-btn.recording {
+      background: linear-gradient(135deg, #dc2626, #ef4444);
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.45);
+      animation: pulseRec 1.2s infinite;
+    }
+    @keyframes pulseRec {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.015); }
+    }
+
+    .meter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+    .meter-track {
+      flex: 1;
+      height: 7px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e, #f59e0b);
+      transition: width 0.06s linear;
+    }
+
+    .micro-options {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+    .micro-options label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    /* Result card */
+    .result-card {
+      border-radius: 14px;
+      padding: 12px 13px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .result-card.show { display: flex; }
+    .result-card.pass { border-color: rgba(34, 197, 94, 0.5); background: rgba(34, 197, 94, 0.08); }
+    .result-card.fail { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.08); }
+    .result-card.error { border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.08); }
+
+    .result-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .result-title { font-weight: 700; font-size: 0.92rem; }
+    .result-badge {
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .result-body { font-size: 0.84rem; color: #e2e8f0; }
+    .result-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+    audio.playback { height: 30px; max-width: 185px; }
+
+    .nav-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .shortcuts-hint {
+      font-size: 0.71rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    kbd {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-size: 0.68rem;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: var(--text);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; }
+    .modal-header h2 { font-size: 1.06rem; }
+    .section-divider {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.82rem; font-weight: 600; color: #cbd5e1; }
+    .field input, .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--primary); }
+    .field small { font-size: 0.75rem; color: var(--muted); }
+    .input-row { display: flex; gap: 6px; }
+    .input-row input { flex: 1; }
+
+    .backend-box {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      font-size: 0.81rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .backend-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #1e293b;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+      .studio { position: static; order: -1; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>
+          🎙️ IPA 44 Studio
+          <span style="font-size:0.72rem;font-weight:600;color:var(--primary);background:rgba(56,189,248,0.14);padding:2px 8px;border-radius:999px;">v3 • Chấm Từ &amp; Cụm Từ</span>
+        </h1>
+        <p id="subtitleStats">44 âm IPA Anh–Mỹ • 220 từ &amp; 442 cụm từ thông dụng</p>
+      </div>
+      <div class="top-actions">
+        <button id="sheetsPill" class="status-pill" title="Nguồn kho từ Google Sheets">
+          <span class="status-dot"></span>
+          <span id="sheetsPillText">📦 Kho từ mặc định</span>
+        </button>
+        <button id="statusPill" class="status-pill" title="Cài đặt kết nối AI">
+          <span class="status-dot"></span>
+          <span id="statusText">Đang kiểm tra /api/grade...</span>
+        </button>
+        <button id="syncSheetsBtn" class="btn" style="display:none;" title="Kéo từ mới nhất từ Google Sheets">🔄 Đồng bộ</button>
+        <button id="newRoundBtn" class="btn btn-primary">🎲 Lượt mới</button>
+        <button id="settingsBtn" class="btn">⚙️ Cài đặt</button>
+      </div>
+    </header>
+
+    <section class="progress-strip">
+      <div class="progress-meta">Tiến độ: <span id="progressText">0 / 44 âm</span></div>
+      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      <span id="phraseProgressBadge" class="round-badge">0 cụm đạt</span>
+      <span id="roundBadge" class="round-badge">Lượt #1</span>
+      <button id="resetProgressBtn" class="btn btn-ghost" style="padding:5px 10px;font-size:0.76rem;">Đặt lại</button>
+    </section>
+
+    <main class="workspace">
+      <!-- Left: 44 IPA Grid -->
+      <section class="panel">
+        <div class="controls-row">
+          <div class="tabs" id="categoryTabs">
+            <button class="tab active" data-cat="all">Tất cả (44)</button>
+            <button class="tab" data-cat="monophthong">Nguyên âm đơn (12)</button>
+            <button class="tab" data-cat="diphthong">Nguyên âm đôi (8)</button>
+            <button class="tab" data-cat="consonant">Phụ âm (24)</button>
+          </div>
+          <input id="searchInput" class="search-input" type="search" placeholder="Tìm âm, từ hoặc cụm từ..." />
+        </div>
+        <div id="phonemeGrid" class="grid"></div>
+      </section>
+
+      <!-- Right: Practice Studio -->
+      <aside class="panel studio">
+        <div class="detail-header">
+          <div>
+            <div id="detailIpa" class="big-ipa">/iː/</div>
+            <div id="detailTags" class="tag-row"></div>
+          </div>
+          <button id="toggleMasterBtn" class="btn btn-ghost" style="font-size:0.78rem;">○ Đánh dấu đạt</button>
+        </div>
+
+        <!-- Clickable Single Word Target -->
+        <div id="wordStage" class="word-stage active-target" title="Bấm để chọn đọc từ đơn">
+          <div id="wordStagePill" class="stage-pill">🎯 Mục tiêu đọc: Từ đơn</div>
+          <div id="stageWord" class="stage-word">see</div>
+          <div id="stageTrans" class="stage-trans">/siː/</div>
+          <div class="stage-actions">
+            <button id="speakNormalBtn" class="btn">🔊 Nghe chuẩn</button>
+            <button id="speakSlowBtn" class="btn">🐢 Nghe chậm</button>
+            <button id="swapWordBtn" class="btn">↻ Đổi từ (<span id="wordPosLabel">1/5</span>)</button>
+          </div>
+        </div>
+
+        <!-- Clickable Common Collocations & Phrases -->
+        <div class="phrases-box" id="phrasesBox">
+          <div class="phrases-header">
+            <span class="phrases-title">💬 Cụm từ thông dụng</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="phrasesHint" class="phrases-note">Bấm vào cụm để đọc &amp; chấm AI</span>
+              <button id="backToWordBtn" class="back-word-btn" style="display:none;">↩ Về từ đơn</button>
+            </div>
+          </div>
+          <div class="phrase-list" id="phraseList"></div>
+        </div>
+
+        <div class="tip-box">
+          <strong>Khẩu hình:</strong> <span id="detailTip"></span>
+        </div>
+
+        <div>
+          <div class="mode-switch" id="modeSwitch">
+            <button class="mode-btn active" data-mode="hybrid">⚡ Hybrid</button>
+            <button class="mode-btn" data-mode="browser">🚀 Chấm nhanh</button>
+            <button class="mode-btn" data-mode="ai">🧠 AI chi tiết</button>
+          </div>
+        </div>
+
+        <div class="record-wrap">
+          <div class="target-banner">
+            <span class="target-banner-text" id="targetBannerText">Đang chấm từ: <strong>"see"</strong></span>
+            <span class="target-banner-meta" id="targetBannerMeta">Tối đa 3.6s</span>
+          </div>
+
+          <button id="recordBtn" class="record-btn">
+            <span id="recordIcon">🎤</span>
+            <span id="recordLabel">Bấm để đọc: "see"</span>
+          </button>
+
+          <div class="meter-row">
+            <span id="meterLabel">Micro sẵn sàng</span>
+            <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
+          </div>
+
+          <div class="micro-options">
+            <label>
+              <input type="checkbox" id="autoStopCheck" checked />
+              <span id="autoStopLabel">Tự ngắt khi im lặng (550ms)</span>
+            </label>
+            <button id="releaseMicBtn" class="btn btn-ghost" style="padding:4px 9px;font-size:0.73rem;display:none;">Tắt giữ mic</button>
+          </div>
+        </div>
+
+        <div id="resultCard" class="result-card">
+          <div class="result-head">
+            <div id="resultTitle" class="result-title"></div>
+            <span id="resultBadge" class="result-badge"></span>
+          </div>
+          <div id="resultBody" class="result-body"></div>
+          <div class="result-foot">
+            <audio id="audioPlayback" class="playback" controls style="display:none;"></audio>
+            <button id="askAiBtn" class="btn" style="padding:6px 10px;font-size:0.77rem;display:none;">🧠 Nhờ AI soi kỹ thêm</button>
+          </div>
+        </div>
+
+        <div class="nav-footer">
+          <button id="prevBtn" class="btn">← Âm trước</button>
+          <span id="indexLabel" style="font-size:0.81rem;color:var(--muted);font-weight:600;">1 / 44</span>
+          <button id="nextBtn" class="btn">Âm sau →</button>
+        </div>
+        <div class="shortcuts-hint">
+          Phím tắt: <kbd>R</kbd> Đọc • <kbd>L</kbd> Nghe mục tiêu • <kbd>S</kbd> Chậm • <kbd>0</kbd>/<kbd>1</kbd>–<kbd>3</kbd> Chọn từ/cụm • <kbd>N</kbd> Đổi từ • <kbd>←</kbd><kbd>→</kbd> Chuyển âm
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 id="modalTitle">⚙️ Cài đặt Kho Từ &amp; Gemini AI</h2>
+        <button id="closeModalBtn" class="btn btn-ghost" style="padding:5px 10px;">✕</button>
+      </div>
+
+      <!-- Part A: Google Sheets 44 Tabs -->
+      <div class="section-divider" style="border-top:none;padding-top:0;">📊 1. Kho từ Google Sheets (44 sheet riêng)</div>
+
+      <div class="field">
+        <label for="sheetsUrlInput">Link Web App Google Apps Script (đuôi <code>/exec</code>)</label>
+        <div class="input-row">
+          <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+          <button id="testSheetsBtn" class="btn" type="button">🔄 Kéo ngay</button>
+        </div>
+        <small>Để trống sẽ dùng sẵn 220 từ + 442 cụm từ tích hợp. Khi dán link Apps Script, app sẽ đọc toàn bộ 44 sheet (<code>01_iː</code> → <code>44_j</code>) và lưu đệm tức thì vào trình duyệt.</small>
+      </div>
+
+      <div class="backend-box">
+        <div class="backend-line">
+          <span>Nguồn dữ liệu hiện tại:</span>
+          <strong id="sheetsStatusDetail">Kho từ mặc định</strong>
+        </div>
+        <div class="backend-line">
+          <span>Lần đồng bộ cuối:</span>
+          <span id="sheetsUpdatedDetail" style="color:var(--muted);">Chưa kết nối</span>
+        </div>
+      </div>
+
+      <!-- Part B: Gemini AI Grading -->
+      <div class="section-divider">🧠 2. Kết nối chấm phát âm AI</div>
+
+      <div class="backend-box">
+        <div class="backend-line">
+          <span>Cloudflare (<code>/api/grade</code>):</span>
+          <strong id="cfStatusDetail">Chưa kiểm tra</strong>
+        </div>
+        <div class="backend-line">
+          <span>API Key dự phòng (<code>localStorage</code>):</span>
+          <strong id="localKeyDetail">Chưa nhập</strong>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button id="recheckBtn" class="btn" style="padding:5px 10px;font-size:0.76rem;">🔄 Kiểm tra /api/grade</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="routePrefSelect">Ưu tiên đường truyền AI</label>
+        <select id="routePrefSelect">
+          <option value="auto">Tự động (Ưu tiên /api/grade, dự phòng Key cục bộ)</option>
+          <option value="cloudflare">Chỉ dùng Cloudflare (/api/grade)</option>
+          <option value="local">Chỉ dùng Gemini API Key cục bộ</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="appPinInput">Mã PIN Cloudflare (nếu bạn có đặt <code>APP_PIN</code>)</label>
+        <input id="appPinInput" type="password" placeholder="Để trống nếu không khóa PIN" autocomplete="off" />
+      </div>
+
+      <div class="field">
+        <label for="apiKeyInput">Gemini API Key dự phòng (khi chạy file HTML cục bộ)</label>
+        <div class="input-row">
+          <input id="apiKeyInput" type="password" placeholder="AIzaSy..." autocomplete="off" />
+          <button id="toggleKeyVisBtn" class="btn" type="button">👁️</button>
+        </div>
+        <small>Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--primary);">Google AI Studio</a>.</small>
+      </div>
+
+      <div class="field">
+        <label for="localModelSelect">Model cho chế độ Key cục bộ</label>
+        <select id="localModelSelect">
+          <option value="gemini-2.5-flash">gemini-2.5-flash (Khuyên dùng)</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Siêu nhanh)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;">
+        <button id="clearKeyBtn" class="btn btn-ghost" style="color:#fca5a5;">Xóa Key cục bộ</button>
+        <button id="saveSettingsBtn" class="btn btn-primary">Lưu &amp; Áp dụng</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Dữ liệu mặc định (fallback ngay lập tức trước khi đồng bộ Google Sheets)
+    const DEFAULT_PHONEMES = [{"id": 1, "tab": "01_iː", "ipa": "/iː/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "I dài, kéo căng khóe miệng sang hai bên như đang mỉm cười, giữ hơi rõ.", "words": [{"w": "see", "t": "/siː/", "h": ["sea", "c"], "p": [["see eye to eye", "/siː aɪ tuː aɪ/", "đồng quan điểm với nhau"], ["see the big picture", "/siː ðə bɪɡ ˈpɪktʃər/", "nhìn bức tranh tổng thể"], ["wait and see", "/weɪt ənd siː/", "chờ xem sao"]]}, {"w": "need", "t": "/niːd/", "h": ["knead"], "p": [["in urgent need of", "/ɪn ˈɜːrdʒənt niːd əv/", "đang rất cần cái gì"], ["if need be", "/ɪf niːd biː/", "nếu cần thiết"]]}, {"w": "team", "t": "/tiːm/", "h": ["teem"], "p": [["team up with", "/tiːm ʌp wɪð/", "hợp tác / bắt tay với"], ["a team player", "/ə tiːm ˈpleɪər/", "người làm việc nhóm tốt"]]}, {"w": "green", "t": "/ɡriːn/", "h": [], "p": [["get the green light", "/ɡɛt ðə ɡriːn laɪt/", "được bật đèn xanh / phê duyệt"], ["green tea", "/ɡriːn tiː/", "trà xanh"]]}, {"w": "clean", "t": "/kliːn/", "h": [], "p": [["a clean slate", "/ə kliːn sleɪt/", "khởi đầu mới hoàn toàn"], ["keep it clean", "/kiːp ɪt kliːn/", "giữ cho sạch sẽ / gọn gàng"]]}]}, {"id": 2, "tab": "02_ɪ", "ipa": "/ɪ/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "I ngắn thả lỏng hoàn toàn môi và lưỡi, nghe hơi ngả nhẹ về âm ê.", "words": [{"w": "sit", "t": "/sɪt/", "h": [], "p": [["sit back and relax", "/sɪt bæk ənd rɪˈlæks/", "ngả lưng thư giãn"], ["sit through a meeting", "/sɪt θruː ə ˈmiːtɪŋ/", "ngồi dự suốt cuộc họp"]]}, {"w": "ship", "t": "/ʃɪp/", "h": [], "p": [["run a tight ship", "/rʌn ə taɪt ʃɪp/", "quản lý chặt chẽ, kỷ luật"], ["ship out orders", "/ʃɪp aʊt ˈɔːrdərz/", "gửi hàng đi"]]}, {"w": "live", "t": "/lɪv/", "h": [], "p": [["live up to expectations", "/lɪv ʌp tuː ˌɛkspɛkˈteɪʃənz/", "đáp ứng được kỳ vọng"], ["live on a budget", "/lɪv ɑːn ə ˈbʌdʒɪt/", "sống tiết kiệm theo ngân sách"]]}, {"w": "clinic", "t": "/ˈklɪnɪk/", "h": [], "p": [["outpatient clinic", "/ˈaʊtˌpeɪʃənt ˈklɪnɪk/", "phòng khám ngoại trú"], ["walk-in clinic", "/ˈwɔːk ɪn ˈklɪnɪk/", "phòng khám không cần đặt lịch trước"]]}, {"w": "quick", "t": "/kwɪk/", "h": [], "p": [["a quick fix", "/ə kwɪk fɪks/", "giải pháp tạm thời nhanh gọn"], ["quick on the uptake", "/kwɪk ɑːn ði ˈʌpteɪk/", "tiếp thu / nắm bắt rất nhanh"]]}]}, {"id": 3, "tab": "03_uː", "ipa": "/uː/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "U dài, chu tròn môi chắc về phía trước và kéo dài luồng hơi.", "words": [{"w": "food", "t": "/fuːd/", "h": [], "p": [["food for thought", "/fuːd fɔːr θɔːt/", "điều đáng để suy ngẫm"], ["food poisoning", "/fuːd ˈpɔɪzənɪŋ/", "ngộ độc thực phẩm"]]}, {"w": "blue", "t": "/bluː/", "h": ["blew"], "p": [["out of the blue", "/aʊt əv ðə bluː/", "bất thình lình, không báo trước"], ["once in a blue moon", "/wʌns ɪn ə bluː muːn/", "rất hiếm khi, năm thì mười họa"]]}, {"w": "soon", "t": "/suːn/", "h": [], "p": [["as soon as possible", "/æz suːn æz ˈpɑːsəbəl/", "càng sớm càng tốt"], ["sooner or later", "/ˈsuːnər ɔːr ˈleɪtər/", "sớm muộn gì cũng"]]}, {"w": "tool", "t": "/tuːl/", "h": [], "p": [["a useful tool", "/ə ˈjuːsfəl tuːl/", "một công cụ hữu ích"], ["screening tool", "/ˈskriːnɪŋ tuːl/", "công cụ tầm soát / sàng lọc"]]}, {"w": "room", "t": "/ruːm/", "h": [], "p": [["room for improvement", "/ruːm fɔːr ɪmˈpruːvmənt/", "còn chỗ để cải thiện thêm"], ["emergency room", "/ɪˈmɜːrdʒənsi ruːm/", "phòng cấp cứu"]]}]}, {"id": 4, "tab": "04_ʊ", "ipa": "/ʊ/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "U ngắn thả lỏng môi, không chu chặt như u tiếng Việt, bật gọn.", "words": [{"w": "book", "t": "/bʊk/", "h": [], "p": [["by the book", "/baɪ ðə bʊk/", "làm đúng chuẩn từng bước, đúng nguyên tắc"], ["book an appointment", "/bʊk ən əˈpɔɪntmənt/", "đặt lịch hẹn"]]}, {"w": "good", "t": "/ɡʊd/", "h": [], "p": [["in good hands", "/ɪn ɡʊd hændz/", "được chăm sóc / giao cho người đáng tin"], ["a good call", "/ə ɡʊd kɔːl/", "một quyết định đúng đắn"]]}, {"w": "look", "t": "/lʊk/", "h": [], "p": [["look into it", "/lʊk ˈɪntuː ɪt/", "tìm hiểu / xem xét kỹ việc đó"], ["take a closer look", "/teɪk ə ˈkloʊsər lʊk/", "xem xét kỹ hơn"]]}, {"w": "push", "t": "/pʊʃ/", "h": [], "p": [["push the boundaries", "/pʊʃ ðə ˈbaʊndəriz/", "vượt qua giới hạn"], ["push through", "/pʊʃ θruː/", "cố gắng vượt qua khó khăn"]]}, {"w": "full", "t": "/fʊl/", "h": [], "p": [["in full swing", "/ɪn fʊl swɪŋ/", "đang diễn ra sôi nổi / hết công suất"], ["full recovery", "/fʊl rɪˈkʌvəri/", "hồi phục hoàn toàn"]]}]}, {"id": 5, "tab": "05_ɛ", "ipa": "/ɛ/", "ukNote": "UK: /e/", "category": "monophthong", "voicing": "Nguyên âm", "tip": "E ngắn, mở miệng vừa phải, thả lỏng lưỡi và phát âm dứt khoát.", "words": [{"w": "bed", "t": "/bɛd/", "h": [], "p": [["bedside manner", "/ˈbɛdsaɪd ˈmænər/", "tác phong giao tiếp của bác sĩ với bệnh nhân"], ["strict bed rest", "/strɪkt bɛd rɛst/", "nghỉ ngơi tuyệt đối tại giường"]]}, {"w": "check", "t": "/tʃɛk/", "h": ["cheque"], "p": [["double-check the dose", "/ˈdʌbəl tʃɛk ðə doʊs/", "kiểm tra lại liều lượng lần hai"], ["routine check-up", "/ruːˈtiːn ˈtʃɛk ʌp/", "khám sức khỏe định kỳ"]]}, {"w": "health", "t": "/hɛlθ/", "h": [], "p": [["public health", "/ˈpʌblɪk hɛlθ/", "y tế công cộng"], ["mental health", "/ˈmɛntəl hɛlθ/", "sức khỏe tâm thần"]]}, {"w": "test", "t": "/tɛst/", "h": [], "p": [["run a blood test", "/rʌn ə blʌd tɛst/", "làm xét nghiệm máu"], ["put to the test", "/pʊt tə ðə tɛst/", "đưa vào thử thách thực tế"]]}, {"w": "best", "t": "/bɛst/", "h": [], "p": [["best practice", "/bɛst ˈpræktɪs/", "thực hành chuẩn tối ưu"], ["to the best of my knowledge", "/tə ðə bɛst əv maɪ ˈnɑːlɪdʒ/", "theo những gì tôi biết rõ nhất"]]}]}, {"id": 6, "tab": "06_ə", "ipa": "/ə/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "Âm ơ lười (schwa) không nhấn trọng âm — cực ngắn, nhẹ và thả lỏng.", "words": [{"w": "about", "t": "/əˈbaʊt/", "h": [], "p": [["bring about change", "/brɪŋ əˈbaʊt tʃeɪndʒ/", "tạo ra sự thay đổi"], ["go about my day", "/ɡoʊ əˈbaʊt maɪ deɪ/", "sinh hoạt hằng ngày bình thường"]]}, {"w": "sofa", "t": "/ˈsoʊfə/", "h": [], "p": [["crash on the sofa", "/kræʃ ɑːn ðə ˈsoʊfə/", "nằm vật ra ghế sofa ngủ"], ["pull-out sofa", "/pʊl aʊt ˈsoʊfə/", "ghế sofa giường kéo ra được"]]}, {"w": "focus", "t": "/ˈfoʊkəs/", "h": [], "p": [["stay focused on", "/steɪ ˈfoʊkəst ɑːn/", "giữ tập trung vào"], ["shift the focus", "/ʃɪft ðə ˈfoʊkəs/", "chuyển hướng trọng tâm"]]}, {"w": "support", "t": "/səˈpɔːrt/", "h": [], "p": [["clinical support", "/ˈklɪnɪkəl səˈpɔːrt/", "hỗ trợ chuyên môn lâm sàng"], ["strong support system", "/strɔːŋ səˈpɔːrt ˈsɪstəm/", "hệ thống hỗ trợ vững chắc"]]}, {"w": "doctor", "t": "/ˈdɑːktər/", "h": [], "p": [["attending doctor", "/əˈtɛndɪŋ ˈdɑːktər/", "bác sĩ điều trị chính"], ["see a doctor", "/siː ə ˈdɑːktər/", "đi khám bác sĩ"]]}]}, {"id": 7, "tab": "07_ɜːr", "ipa": "/ɜːr/", "ukNote": "UK: /ɜː/", "category": "monophthong", "voicing": "Nguyên âm", "tip": "Ơ dài kèm cong đầu lưỡi chữ r về phía sau (không chạm vòm miệng).", "words": [{"w": "bird", "t": "/bɜːrd/", "h": [], "p": [["a bird's-eye view", "/ə ˈbɜːrdz aɪ vjuː/", "góc nhìn bao quát từ trên cao"], ["an early bird", "/ən ˈɜːrli bɜːrd/", "người hay dậy sớm"]]}, {"w": "work", "t": "/wɜːrk/", "h": [], "p": [["work under pressure", "/wɜːrk ˈʌndər ˈprɛʃər/", "làm việc dưới áp lực cao"], ["work out a plan", "/wɜːrk aʊt ə plæn/", "lên một kế hoạch cụ thể"]]}, {"w": "learn", "t": "/lɜːrn/", "h": [], "p": [["learn the ropes", "/lɜːrn ðə roʊps/", "nắm bắt cách vận hành công việc"], ["a steep learning curve", "/ə stiːp ˈlɜːrnɪŋ kɜːrv/", "đường cong học tập dốc (khó lúc đầu)"]]}, {"w": "first", "t": "/fɜːrst/", "h": ["1st"], "p": [["first aid", "/fɜːrst eɪd/", "sơ cứu ban đầu"], ["at first glance", "/æt fɜːrst ɡlæns/", "nhìn thoáng qua ban đầu"]]}, {"w": "nurse", "t": "/nɜːrs/", "h": [], "p": [["triage nurse", "/ˈtriːɑːʒ nɜːrs/", "điều dưỡng phân loại bệnh cấp cứu"], ["nurse someone back to health", "/nɜːrs ˈsʌmwʌn bæk tə hɛlθ/", "chăm sóc ai đó hồi phục sức khỏe"]]}]}, {"id": 8, "tab": "08_ɔː", "ipa": "/ɔː/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "O dài, hạ hàm dưới sâu hơn và hơi tròn môi, giữ ổn định khẩu hình.", "words": [{"w": "call", "t": "/kɔːl/", "h": [], "p": [["on call", "/ɑːn kɔːl/", "đang trong ca trực / sẵn sàng nghe gọi"], ["make a tough call", "/meɪk ə tʌf kɔːl/", "đưa ra quyết định khó khăn"]]}, {"w": "talk", "t": "/tɔːk/", "h": [], "p": [["talk it through", "/tɔːk ɪt θruː/", "thảo luận kỹ lưỡng cho rõ"], ["small talk", "/smɔːl tɔːk/", "trò chuyện xã giao"]]}, {"w": "walk", "t": "/wɔːk/", "h": [], "p": [["walk me through", "/wɔːk miː θruː/", "giải thích từng bước cho tôi nghe"], ["a walk in the park", "/ə wɔːk ɪn ðə pɑːrk/", "chuyện dễ như ăn bánh"]]}, {"w": "small", "t": "/smɔːl/", "h": [], "p": [["no small feat", "/noʊ smɔːl fiːt/", "không phải thành tựu nhỏ đâu"], ["in small doses", "/ɪn smɔːl ˈdoʊsɪz/", "với liều lượng nhỏ / từng chút một"]]}, {"w": "thought", "t": "/θɔːt/", "h": [], "p": [["on second thought", "/ɑːn ˈsɛkənd θɔːt/", "nghĩ lại thì"], ["train of thought", "/treɪn əv θɔːt/", "mạch suy nghĩ"]]}]}, {"id": 9, "tab": "09_æ", "ipa": "/æ/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "E bẹt: mở rộng miệng và hạ cằm như nói chữ a, nhưng phát ra âm e.", "words": [{"w": "cat", "t": "/kæt/", "h": [], "p": [["let the cat out of the bag", "/lɛt ðə kæt aʊt əv ðə bæɡ/", "lỡ tiết lộ bí mật"], ["curiosity killed the cat", "/ˌkjʊriˈɑːsəti kɪld ðə kæt/", "tò mò quá dễ rước họa"]]}, {"w": "plan", "t": "/plæn/", "h": [], "p": [["treatment plan", "/ˈtriːtmənt plæn/", "kế hoạch điều trị"], ["stick to the plan", "/stɪk tə ðə plæn/", "bám sát kế hoạch đã đề ra"]]}, {"w": "back", "t": "/bæk/", "h": [], "p": [["back on track", "/bæk ɑːn træk/", "quay lại đúng quỹ đạo"], ["lower back pain", "/ˈloʊər bæk peɪn/", "đau thắt lưng"]]}, {"w": "fast", "t": "/fæst/", "h": [], "p": [["fast-paced environment", "/fæst peɪst ɪnˈvaɪrənmənt/", "môi trường làm việc nhịp độ nhanh"], ["fasting blood sugar", "/ˈfæstɪŋ blʌd ˈʃʊɡər/", "đường huyết lúc đói"]]}, {"w": "track", "t": "/træk/", "h": [], "p": [["keep track of", "/kiːp træk əv/", "theo dõi sát sao"], ["proven track record", "/ˈpruːvən træk ˈrɛkərd/", "thành tích đã được kiểm chứng"]]}]}, {"id": 10, "tab": "10_ʌ", "ipa": "/ʌ/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "Â ngắn gọn, bật ra từ giữa khoang miệng, hàm và môi thả lỏng.", "words": [{"w": "cup", "t": "/kʌp/", "h": [], "p": [["not my cup of tea", "/nɑːt maɪ kʌp əv tiː/", "không phải gu / sở thích của tôi"], ["grab a cup of coffee", "/ɡræb ə kʌp əv ˈkɔːfi/", "đi làm một ly cà phê"]]}, {"w": "study", "t": "/ˈstʌdi/", "h": [], "p": [["case study", "/keɪs ˈstʌdi/", "nghiên cứu ca bệnh / tình huống"], ["clinical study", "/ˈklɪnɪkəl ˈstʌdi/", "nghiên cứu lâm sàng"]]}, {"w": "trust", "t": "/trʌst/", "h": [], "p": [["build trust with patients", "/bɪld trʌst wɪð ˈpeɪʃənts/", "xây dựng lòng tin với bệnh nhân"], ["trust your gut", "/trʌst jʊr ɡʌt/", "tin vào trực giác của mình"]]}, {"w": "luck", "t": "/lʌk/", "h": [], "p": [["best of luck", "/bɛst əv lʌk/", "chúc may mắn nhất"], ["a stroke of luck", "/ə stroʊk əv lʌk/", "một sự may mắn bất ngờ"]]}, {"w": "month", "t": "/mʌnθ/", "h": [], "p": [["month by month", "/mʌnθ baɪ mʌnθ/", "từng tháng một"], ["a three-month follow-up", "/ə θriː mʌnθ ˈfɑːloʊ ʌp/", "tái khám sau 3 tháng"]]}]}, {"id": 11, "tab": "11_ɑː", "ipa": "/ɑː/", "ukNote": "", "category": "monophthong", "voicing": "Nguyên âm", "tip": "A dài, hạ thấp lưỡi và mở rộng cuống họng (giống khi khám họng bảo 'aa').", "words": [{"w": "calm", "t": "/kɑːm/", "h": [], "p": [["stay calm under pressure", "/steɪ kɑːm ˈʌndər ˈprɛʃər/", "giữ bình tĩnh dưới áp lực"], ["the calm before the storm", "/ðə kɑːm bɪˈfɔːr ðə stɔːrm/", "sự yên ả trước cơn bão"]]}, {"w": "start", "t": "/stɑːrt/", "h": [], "p": [["start from scratch", "/stɑːrt frʌm skrætʃ/", "bắt đầu lại từ con số 0"], ["off to a great start", "/ɔːf tuː ə ɡreɪt stɑːrt/", "có khởi đầu rất thuận lợi"]]}, {"w": "heart", "t": "/hɑːrt/", "h": ["hart"], "p": [["resting heart rate", "/ˈrɛstɪŋ hɑːrt reɪt/", "nhịp tim lúc nghỉ"], ["learn by heart", "/lɜːrn baɪ hɑːrt/", "học thuộc lòng"]]}, {"w": "smart", "t": "/smɑːrt/", "h": [], "p": [["a smart move", "/ə smɑːrt muːv/", "một nước đi khôn ngoan"], ["work smart, not just hard", "/wɜːrk smɑːrt nɑːt dʒʌst hɑːrd/", "làm việc thông minh chứ không chỉ chăm chỉ"]]}, {"w": "chart", "t": "/tʃɑːrt/", "h": [], "p": [["patient chart", "/ˈpeɪʃənt tʃɑːrt/", "hồ sơ bệnh án"], ["off the charts", "/ɔːf ðə tʃɑːrts/", "vượt ngưỡng / cực kỳ cao"]]}]}, {"id": 12, "tab": "12_ɒ", "ipa": "/ɒ/", "ukNote": "US gộp sang /ɑː/", "category": "monophthong", "voicing": "Nguyên âm", "tip": "O ngắn Anh–Anh; sang Anh–Mỹ mở rộng miệng và hạ hàm thành /ɑː/ (hot /hɑːt/).", "words": [{"w": "hot", "t": "/hɑːt/", "h": [], "p": [["a hot topic", "/ə hɑːt ˈtɑːpɪk/", "chủ đề đang rất nóng"], ["strike while the iron is hot", "/straɪk waɪl ði ˈaɪərn ɪz hɑːt/", "rèn sắt khi còn nóng (chớp thời cơ)"]]}, {"w": "job", "t": "/dʒɑːb/", "h": [], "p": [["on the job", "/ɑːn ðə dʒɑːb/", "ngay trong lúc làm việc thực tế"], ["a demanding job", "/ə dɪˈmændɪŋ dʒɑːb/", "một công việc đòi hỏi cao"]]}, {"w": "stop", "t": "/stɑːp/", "h": [], "p": [["put a stop to", "/pʊt ə stɑːp tuː/", "chấm dứt việc gì"], ["non-stop shift", "/nɑːn stɑːp ʃɪft/", "ca trực làm việc liên tục không nghỉ"]]}, {"w": "box", "t": "/bɑːks/", "h": [], "p": [["think outside the box", "/θɪŋk ˌaʊtˈsaɪd ðə bɑːks/", "tư duy đột phá, sáng tạo"], ["check all the boxes", "/tʃɛk ɔːl ðə ˈbɑːksɪz/", "đáp ứng đủ mọi tiêu chí"]]}, {"w": "clock", "t": "/klɑːk/", "h": [], "p": [["around the clock", "/əˈraʊnd ðə klɑːk/", "suốt ngày đêm 24/7"], ["race against the clock", "/reɪs əˈɡɛnst ðə klɑːk/", "chạy đua với thời gian"]]}]}, {"id": 13, "tab": "13_eɪ", "ipa": "/eɪ/", "ukNote": "", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Lướt mượt từ âm ê sang i, tránh đọc bẹt hẳn thành 'ây' tiếng Việt.", "words": [{"w": "day", "t": "/deɪ/", "h": [], "p": [["at the end of the day", "/æt ði ɛnd əv ðə deɪ/", "suy cho cùng / rốt cuộc thì"], ["call it a day", "/kɔːl ɪt ə deɪ/", "kết thúc ngày làm việc thôi"]]}, {"w": "safe", "t": "/seɪf/", "h": [], "p": [["better safe than sorry", "/ˈbɛtər seɪf ðæn ˈsɑːri/", "cẩn tắc vô áy náy"], ["safe and effective", "/seɪf ənd ɪˈfɛktɪv/", "an toàn và hiệu quả"]]}, {"w": "case", "t": "/keɪs/", "h": [], "p": [["just in case", "/dʒʌst ɪn keɪs/", "để phòng trường hợp"], ["on a case-by-case basis", "/ɑːn ə keɪs baɪ keɪs ˈbeɪsɪs/", "xét theo từng trường hợp cụ thể"]]}, {"w": "patient", "t": "/ˈpeɪʃənt/", "h": [], "p": [["patient safety", "/ˈpeɪʃənt ˈseɪfti/", "an toàn người bệnh"], ["patient-centered care", "/ˈpeɪʃənt ˈsɛntərd kɛr/", "chăm sóc lấy người bệnh làm trung tâm"]]}, {"w": "train", "t": "/treɪn/", "h": [], "p": [["hands-on training", "/hændz ɑːn ˈtreɪnɪŋ/", "đào tạo thực hành trực tiếp"], ["lose my train of thought", "/luːz maɪ treɪn əv θɔːt/", "quên mất mạch suy nghĩ đang nói"]]}]}, {"id": 14, "tab": "14_aɪ", "ipa": "/aɪ/", "ukNote": "", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Mở miệng rõ ở âm a rồi khép nhẹ nâng lưỡi lướt sang âm i.", "words": [{"w": "time", "t": "/taɪm/", "h": ["thyme"], "p": [["in the nick of time", "/ɪn ðə nɪk əv taɪm/", "vừa kịp lúc, sát nút"], ["take your time", "/teɪk jʊr taɪm/", "cứ thong thả, không cần vội"]]}, {"w": "line", "t": "/laɪn/", "h": [], "p": [["first-line treatment", "/fɜːrst laɪn ˈtriːtmənt/", "phác đồ điều trị bước một"], ["bottom line", "/ˈbɑːtəm laɪn/", "điểm mấu chốt cuối cùng"]]}, {"w": "guide", "t": "/ɡaɪd/", "h": [], "p": [["clinical guidelines", "/ˈklɪnɪkəl ˈɡaɪdlaɪnz/", "hướng dẫn thực hành lâm sàng"], ["step-by-step guide", "/stɛp baɪ stɛp ɡaɪd/", "hướng dẫn từng bước một"]]}, {"w": "sign", "t": "/saɪn/", "h": ["sine"], "p": [["vital signs", "/ˈvaɪtəl saɪnz/", "dấu hiệu sinh tồn"], ["warning signs", "/ˈwɔːrnɪŋ saɪnz/", "dấu hiệu cảnh báo sớm"]]}, {"w": "right", "t": "/raɪt/", "h": ["write", "rite"], "p": [["right away", "/raɪt əˈweɪ/", "ngay lập tức"], ["on the right track", "/ɑːn ðə raɪt træk/", "đang đi đúng hướng"]]}]}, {"id": 15, "tab": "15_ɔɪ", "ipa": "/ɔɪ/", "ukNote": "", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Tròn môi ở âm o rồi kéo khóe miệng dẹt nhanh sang âm i.", "words": [{"w": "boy", "t": "/bɔɪ/", "h": ["buoy"], "p": [["oh boy", "/oʊ bɔɪ/", "trời ơi (cảm thán tự nhiên)"], ["a bright young boy", "/ə braɪt jʌŋ bɔɪ/", "một cậu bé thông minh"]]}, {"w": "voice", "t": "/vɔɪs/", "h": [], "p": [["voice a concern", "/vɔɪs ə kənˈsɜːrn/", "nêu lên mối lo ngại"], ["tone of voice", "/toʊn əv vɔɪs/", "giọng điệu khi nói"]]}, {"w": "choice", "t": "/tʃɔɪs/", "h": [], "p": [["the drug of choice", "/ðə drʌɡ əv tʃɔɪs/", "thuốc ưu tiên lựa chọn hàng đầu"], ["a tough choice", "/ə tʌf tʃɔɪs/", "một lựa chọn khó khăn"]]}, {"w": "join", "t": "/dʒɔɪn/", "h": [], "p": [["join forces with", "/dʒɔɪn ˈfɔːrsɪz wɪð/", "hợp lực cùng với"], ["join the team", "/dʒɔɪn ðə tiːm/", "gia nhập đội ngũ"]]}, {"w": "point", "t": "/pɔɪnt/", "h": [], "p": [["get straight to the point", "/ɡɛt streɪt tə ðə pɔɪnt/", "đi thẳng vào vấn đề"], ["a turning point", "/ə ˈtɜːrnɪŋ pɔɪnt/", "một bước ngoặt lớn"]]}]}, {"id": 16, "tab": "16_oʊ", "ipa": "/oʊ/", "ukNote": "UK: /əʊ/", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Bắt đầu ở ô và kết thúc phải chu tròn môi rõ về phía âm u.", "words": [{"w": "go", "t": "/ɡoʊ/", "h": [], "p": [["go the extra mile", "/ɡoʊ ði ˈɛkstrə maɪl/", "nỗ lực vượt mức mong đợi"], ["on the go", "/ɑːn ðə ɡoʊ/", "luôn bận rộn, di chuyển liên tục"]]}, {"w": "note", "t": "/noʊt/", "h": [], "p": [["take note of", "/teɪk noʊt əv/", "lưu ý / ghi chú lại"], ["progress notes", "/ˈprɑːɡrɛs noʊts/", "ghi chép diễn tiến bệnh (bệnh án)"]]}, {"w": "goal", "t": "/ɡoʊl/", "h": [], "p": [["long-term goal", "/lɔːŋ tɜːrm ɡoʊl/", "mục tiêu dài hạn"], ["set a clear goal", "/sɛt ə klɪr ɡoʊl/", "đặt mục tiêu rõ ràng"]]}, {"w": "home", "t": "/hoʊm/", "h": [], "p": [["make yourself at home", "/meɪk jʊrˈsɛlf æt hoʊm/", "cứ tự nhiên như ở nhà"], ["home blood pressure monitor", "/hoʊm blʌd ˈprɛʃər ˈmɑːnɪtər/", "máy đo huyết áp tại nhà"]]}, {"w": "show", "t": "/ʃoʊ/", "h": [], "p": [["show signs of improvement", "/ʃoʊ saɪnz əv ɪmˈpruːvmənt/", "có dấu hiệu cải thiện"], ["show up on time", "/ʃoʊ ʌp ɑːn taɪm/", "có mặt đúng giờ"]]}]}, {"id": 17, "tab": "17_aʊ", "ipa": "/aʊ/", "ukNote": "", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Mở miệng rộng ở âm a rồi nhanh chóng chu tròn môi khép về âm u.", "words": [{"w": "now", "t": "/naʊ/", "h": [], "p": [["every now and then", "/ˈɛvri naʊ ənd ðɛn/", "thỉnh thoảng, đôi khi"], ["from now on", "/frʌm naʊ ɑːn/", "từ nay trở đi"]]}, {"w": "round", "t": "/raʊnd/", "h": [], "p": [["ward rounds", "/wɔːrd raʊndz/", "đi buồng thăm khám bệnh nhân nội trú"], ["all year round", "/ɔːl jɪr raʊnd/", "quanh năm suốt tháng"]]}, {"w": "sound", "t": "/saʊnd/", "h": [], "p": [["sound advice", "/saʊnd ədˈvaɪs/", "lời khuyên xác đáng, hợp lý"], ["safe and sound", "/seɪf ənd saʊnd/", "bình an vô sự"]]}, {"w": "cloud", "t": "/klaʊd/", "h": [], "p": [["cloud storage", "/klaʊd ˈstɔːrɪdʒ/", "lưu trữ đám mây"], ["every cloud has a silver lining", "/ˈɛvri klaʊd hæz ə ˈsɪlvər ˈlaɪnɪŋ/", "trong cái rủi có cái may"]]}, {"w": "count", "t": "/kaʊnt/", "h": [], "p": [["count on someone", "/kaʊnt ɑːn ˈsʌmwʌn/", "tin cậy / trông cậy vào ai"], ["complete blood count", "/kəmˈpliːt blʌd kaʊnt/", "công thức máu toàn bộ (CBC)"]]}]}, {"id": 18, "tab": "18_ɪr", "ipa": "/ɪr/", "ukNote": "UK: /ɪə/", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Đọc âm i ngắn rồi cuộn đầu lưỡi nhẹ vào âm r theo chuẩn Anh–Mỹ.", "words": [{"w": "here", "t": "/hɪr/", "h": ["hear"], "p": [["here and there", "/hɪr ənd ðɛr/", "rải rác đây đó"], ["I'm here to help", "/aɪm hɪr tə hɛlp/", "tôi ở đây để giúp bạn"]]}, {"w": "clear", "t": "/klɪr/", "h": [], "p": [["crystal clear", "/ˈkrɪstəl klɪr/", "rõ ràng rành mạch"], ["clear up the confusion", "/klɪr ʌp ðə kənˈfjuːʒən/", "làm rõ sự nhầm lẫn"]]}, {"w": "near", "t": "/nɪr/", "h": [], "p": [["in the near future", "/ɪn ðə nɪr ˈfjuːtʃər/", "trong tương lai gần"], ["a near miss", "/ə nɪr mɪs/", "suýt nữa thì xảy ra sự cố"]]}, {"w": "year", "t": "/jɪr/", "h": [], "p": [["year after year", "/jɪr ˈæftər jɪr/", "năm này qua năm khác"], ["gap year", "/ɡæp jɪr/", "một năm tạm nghỉ để trải nghiệm"]]}, {"w": "fear", "t": "/fɪr/", "h": [], "p": [["for fear of", "/fɔːr fɪr əv/", "vì lo sợ điều gì"], ["overcome your fear", "/ˌoʊvərˈkʌm jʊr fɪr/", "vượt qua nỗi sợ của bạn"]]}]}, {"id": 19, "tab": "19_ɛr", "ipa": "/ɛr/", "ukNote": "UK: /eə/", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Đọc âm e mở vừa rồi kéo cuộn đầu lưỡi nhẹ về âm r.", "words": [{"w": "hair", "t": "/hɛr/", "h": ["hare"], "p": [["split hairs", "/splɪt hɛrz/", "vạch lá tìm sâu, soi chi tiết quá nhỏ"], ["let your hair down", "/lɛt jʊr hɛr daʊn/", "xả hơi, thư giãn thoải mái"]]}, {"w": "care", "t": "/kɛr/", "h": [], "p": [["primary care", "/ˈpraɪmɛri kɛr/", "chăm sóc sức khỏe ban đầu"], ["standard of care", "/ˈstændərd əv kɛr/", "tiêu chuẩn chăm sóc y khoa"]]}, {"w": "share", "t": "/ʃɛr/", "h": [], "p": [["shared decision-making", "/ʃɛrd dɪˈsɪʒən ˈmeɪkɪŋ/", "cùng bệnh nhân đưa ra quyết định điều trị"], ["fair share of work", "/fɛr ʃɛr əv wɜːrk/", "phần việc công bằng tương xứng"]]}, {"w": "fair", "t": "/fɛr/", "h": ["fare"], "p": [["fair enough", "/fɛr ɪˈnʌf/", "hợp lý thôi / nghe cũng có lý"], ["to be fair", "/tə biː fɛr/", "nói công bằng mà nói"]]}, {"w": "pair", "t": "/pɛr/", "h": ["pear", "pare"], "p": [["a fresh pair of eyes", "/ə frɛʃ pɛr əv aɪz/", "góc nhìn mới mẻ từ người khác kiểm tra lại"], ["pair up with", "/pɛr ʌp wɪð/", "bắt cặp với"]]}]}, {"id": 20, "tab": "20_ʊr", "ipa": "/ʊr/", "ukNote": "UK: /ʊə/", "category": "diphthong", "voicing": "Nguyên âm", "tip": "Đọc âm u thả lỏng rồi lướt cuộn đầu lưỡi vào âm r.", "words": [{"w": "tour", "t": "/tʊr/", "h": [], "p": [["a guided tour", "/ə ˈɡaɪdɪd tʊr/", "chuyến tham quan có hướng dẫn viên"], ["on tour", "/ɑːn tʊr/", "đang đi lưu diễn / công tác nhiều nơi"]]}, {"w": "sure", "t": "/ʃʊr/", "h": ["shore"], "p": [["make sure to", "/meɪk ʃʊr tuː/", "đảm bảo phải làm gì"], ["for sure", "/fɔːr ʃʊr/", "chắc chắn rồi"]]}, {"w": "pure", "t": "/pjʊr/", "h": [], "p": [["pure coincidence", "/pjʊr koʊˈɪnsɪdəns/", "sự trùng hợp ngẫu nhiên hoàn toàn"], ["pure and simple", "/pjʊr ənd ˈsɪmpəl/", "đơn giản chỉ có vậy thôi"]]}, {"w": "cure", "t": "/kjʊr/", "h": [], "p": [["prevention is better than cure", "/prɪˈvɛnʃən ɪz ˈbɛtər ðæn kjʊr/", "phòng bệnh hơn chữa bệnh"], ["a miracle cure", "/ə ˈmɪrəkəl kjʊr/", "phương thuốc chữa khỏi thần kỳ"]]}, {"w": "poor", "t": "/pʊr/", "h": ["pour", "pore"], "p": [["poor sleep quality", "/pʊr sliːp ˈkwɑːləti/", "chất lượng giấc ngủ kém"], ["poor prognosis", "/pʊr prɑːɡˈnoʊsɪs/", "tiên lượng bệnh xấu"]]}]}, {"id": 21, "tab": "21_p", "ipa": "/p/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Mím hai môi kín rồi bật luồng gió mạnh ra ngoài, đặt tay lên cổ không rung.", "words": [{"w": "pen", "t": "/pɛn/", "h": [], "p": [["put pen to paper", "/pʊt pɛn tə ˈpeɪpər/", "bắt tay vào viết"], ["insulin pen", "/ˈɪnsəlɪn pɛn/", "bút tiêm insulin"]]}, {"w": "part", "t": "/pɑːrt/", "h": [], "p": [["play a key part", "/pleɪ ə kiː pɑːrt/", "đóng vai trò then chốt"], ["part and parcel", "/pɑːrt ənd ˈpɑːrsəl/", "một phần tất yếu không thể tách rời"]]}, {"w": "pulse", "t": "/pʌls/", "h": [], "p": [["check the pulse", "/tʃɛk ðə pʌls/", "bắt mạch kiểm tra"], ["keep your finger on the pulse", "/kiːp jʊr ˈfɪŋɡər ɑːn ðə pʌls/", "nắm bắt sát tình hình mới nhất"]]}, {"w": "pace", "t": "/peɪs/", "h": [], "p": [["keep pace with", "/kiːp peɪs wɪð/", "theo kịp nhịp độ của"], ["at your own pace", "/æt jʊr oʊn peɪs/", "theo nhịp độ riêng của bạn"]]}, {"w": "peak", "t": "/piːk/", "h": ["peek", "pique"], "p": [["peak hours", "/piːk ˈaʊərz/", "giờ cao điểm"], ["at peak performance", "/æt piːk pərˈfɔːrməns/", "ở phong độ đỉnh cao"]]}]}, {"id": 22, "tab": "22_b", "ipa": "/b/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Khẩu hình mím môi giống hệt /p/, nhưng bật ra kèm rung dây thanh quản rõ.", "words": [{"w": "bad", "t": "/bæd/", "h": [], "p": [["break a bad habit", "/breɪk ə bæd ˈhæbɪt/", "bỏ một thói quen xấu"], ["go from bad to worse", "/ɡoʊ frʌm bæd tə wɜːrs/", "ngày càng tệ hơn"]]}, {"w": "build", "t": "/bɪld/", "h": ["billed"], "p": [["build rapport", "/bɪld ræˈpɔːr/", "tạo sự gắn kết, thiện cảm"], ["build up strength", "/bɪld ʌp strɛŋθ/", "tích lũy / tăng cường thể lực"]]}, {"w": "base", "t": "/beɪs/", "h": ["bass"], "p": [["touch base with", "/tʌtʃ beɪs wɪð/", "liên hệ nhanh để cập nhật tình hình"], ["evidence-based medicine", "/ˈɛvɪdəns beɪst ˈmɛdɪsən/", "y học chứng cứ"]]}, {"w": "brief", "t": "/briːf/", "h": [], "p": [["in brief", "/ɪn briːf/", "tóm gọn lại"], ["a brief overview", "/ə briːf ˈoʊvərvjuː/", "tổng quan ngắn gọn"]]}, {"w": "brain", "t": "/breɪn/", "h": [], "p": [["pick someone's brain", "/pɪk ˈsʌmwʌnz breɪn/", "hỏi xin ý kiến chuyên môn từ ai"], ["brain fog", "/breɪn fɑːɡ/", "tình trạng đầu óc mơ hồ, kém tập trung"]]}]}, {"id": 23, "tab": "23_t", "ipa": "/t/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Đầu lưỡi chạm phần lợi ngay sau răng cửa trên rồi bật luồng gió sắc, không rung cổ.", "words": [{"w": "tea", "t": "/tiː/", "h": ["tee", "t"], "p": [["herbal tea", "/ˈɜːrbəl tiː/", "trà thảo mộc"], ["a storm in a teacup", "/ə stɔːrm ɪn ə ˈtiːkʌp/", "chuyện bé xé ra to"]]}, {"w": "task", "t": "/tæsk/", "h": [], "p": [["the task at hand", "/ðə tæsk æt hænd/", "nhiệm vụ trước mắt cần làm"], ["prioritize tasks", "/praɪˈɔːrətaɪz tæsks/", "sắp xếp thứ tự ưu tiên công việc"]]}, {"w": "tone", "t": "/toʊn/", "h": [], "p": [["set the tone", "/sɛt ðə toʊn/", "định hình không khí / phong cách chung"], ["tone it down", "/toʊn ɪt daʊn/", "giảm nhẹ tông giọng / bớt gay gắt lại"]]}, {"w": "tip", "t": "/tɪp/", "h": [], "p": [["the tip of the iceberg", "/ðə tɪp əv ði ˈaɪsbɜːrɡ/", "phần nổi của tảng băng chìm"], ["on the tip of my tongue", "/ɑːn ðə tɪp əv maɪ tʌŋ/", "nhớ mang máng ở đầu lưỡi mà chưa bật ra"]]}, {"w": "term", "t": "/tɜːrm/", "h": [], "p": [["in layman's terms", "/ɪn ˈleɪmənz tɜːrmz/", "nói bằng ngôn ngữ bình dân dễ hiểu"], ["come to terms with", "/kʌm tə tɜːrmz wɪð/", "chấp nhận một thực tế khó khăn"]]}]}, {"id": 24, "tab": "24_d", "ipa": "/d/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Đặt đầu lưỡi vào lợi trên giống /t/, nhưng phát ra tiếng có rung cổ họng.", "words": [{"w": "do", "t": "/duː/", "h": ["due", "dew"], "p": [["do the trick", "/duː ðə trɪk/", "phát huy hiệu quả đúng như ý"], ["easier said than done", "/ˈiːziər sɛd ðæn dʌn/", "nói thì dễ, làm mới khó"]]}, {"w": "data", "t": "/ˈdeɪtə/", "h": [], "p": [["raw data", "/rɔː ˈdeɪtə/", "dữ liệu thô chưa xử lý"], ["data-driven decision", "/ˈdeɪtə ˈdrɪvən dɪˈsɪʒən/", "quyết định dựa trên dữ liệu"]]}, {"w": "dose", "t": "/doʊs/", "h": [], "p": [["a loading dose", "/ə ˈloʊdɪŋ doʊs/", "liều tấn công (ban đầu)"], ["missed dose", "/mɪst doʊs/", "quên uống một liều thuốc"]]}, {"w": "deep", "t": "/diːp/", "h": [], "p": [["take a deep breath", "/teɪk ə diːp brɛθ/", "hít một hơi thật sâu"], ["a deep dive into", "/ə diːp daɪv ˈɪntuː/", "tìm hiểu chuyên sâu vào"]]}, {"w": "draft", "t": "/dræft/", "h": [], "p": [["rough draft", "/rʌf dræft/", "bản nháp sơ bộ đầu tiên"], ["draft an email", "/dræft ən ˈiːmeɪl/", "soạn thảo một email"]]}]}, {"id": 25, "tab": "25_k", "ipa": "/k/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Nâng gốc lưỡi chạm ngạc mềm để chặn hơi rồi bật gió mạnh ra, cổ không rung.", "words": [{"w": "key", "t": "/kiː/", "h": ["quay"], "p": [["key takeaway", "/kiː ˈteɪkəweɪ/", "điểm rút ra quan trọng nhất"], ["low-key", "/loʊ kiː/", "kín đáo, nhẹ nhàng, không phô trương"]]}, {"w": "code", "t": "/koʊd/", "h": [], "p": [["code blue", "/koʊd bluː/", "báo động cấp cứu ngưng tim phổi"], ["clean code", "/kliːn koʊd/", "mã nguồn sạch, dễ bảo trì"]]}, {"w": "core", "t": "/kɔːr/", "h": ["corps"], "p": [["core values", "/kɔːr ˈvæljuːz/", "giá trị cốt lõi"], ["to the core", "/tə ðə kɔːr/", "tận gốc rễ / tận xương tủy"]]}, {"w": "keep", "t": "/kiːp/", "h": [], "p": [["keep an eye on", "/kiːp ən aɪ ɑːn/", "để mắt theo dõi sát"], ["keep up the good work", "/kiːp ʌp ðə ɡʊd wɜːrk/", "tiếp tục phát huy phong độ tốt nhé"]]}, {"w": "kind", "t": "/kaɪnd/", "h": [], "p": [["one of a kind", "/wʌn əv ə kaɪnd/", "độc nhất vô nhị"], ["kind of busy", "/kaɪnd əv ˈbɪzi/", "hơi bận một chút"]]}]}, {"id": 26, "tab": "26_ɡ", "ipa": "/ɡ/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Nâng gốc lưỡi giống /k/, nhưng làm rung dây thanh quản khi bật âm.", "words": [{"w": "get", "t": "/ɡɛt/", "h": [], "p": [["get the hang of it", "/ɡɛt ðə hæŋ əv ɪt/", "bắt đầu quen tay / nắm được mẹo"], ["get back on your feet", "/ɡɛt bæk ɑːn jʊr fiːt/", "bình phục / đứng dậy sau khó khăn"]]}, {"w": "grade", "t": "/ɡreɪd/", "h": [], "p": [["low-grade fever", "/loʊ ɡreɪd ˈfiːvər/", "sốt nhẹ"], ["make the grade", "/meɪk ðə ɡreɪd/", "đạt tiêu chuẩn yêu cầu"]]}, {"w": "growth", "t": "/ɡroʊθ/", "h": [], "p": [["growth mindset", "/ɡroʊθ ˈmaɪndsɛt/", "tư duy phát triển, ham học hỏi"], ["room for growth", "/ruːm fɔːr ɡroʊθ/", "tiềm năng để phát triển thêm"]]}, {"w": "group", "t": "/ɡruːp/", "h": [], "p": [["high-risk group", "/haɪ rɪsk ɡruːp/", "nhóm nguy cơ cao"], ["support group", "/səˈpɔːrt ɡruːp/", "nhóm hỗ trợ đồng đẳng"]]}, {"w": "gain", "t": "/ɡeɪn/", "h": [], "p": [["gain momentum", "/ɡeɪn moʊˈmɛntəm/", "đang lên đà phát triển mạnh"], ["no pain, no gain", "/noʊ peɪn noʊ ɡeɪn/", "có làm thì mới có ăn / không vất vả sao thành công"]]}]}, {"id": 27, "tab": "27_tʃ", "ipa": "/tʃ/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Chu tròn môi, chặn hơi bằng đầu lưỡi rồi bật mạnh luồng gió 'ch', cổ không rung.", "words": [{"w": "check", "t": "/tʃɛk/", "h": ["cheque"], "p": [["sanity check", "/ˈsænəti tʃɛk/", "kiểm tra nhanh xem có hợp lý không"], ["check in on a patient", "/tʃɛk ɪn ɑːn ə ˈpeɪʃənt/", "ghé hỏi thăm tình hình bệnh nhân"]]}, {"w": "change", "t": "/tʃeɪndʒ/", "h": [], "p": [["lifestyle changes", "/ˈlaɪfstaɪl ˈtʃeɪndʒɪz/", "thay đổi lối sống"], ["a game changer", "/ə ɡeɪm ˈtʃeɪndʒər/", "yếu tố làm thay đổi hoàn toàn cục diện"]]}, {"w": "chest", "t": "/tʃɛst/", "h": [], "p": [["chest tightness", "/tʃɛst ˈtaɪtnəs/", "cảm giác tức nặng ngực"], ["get it off your chest", "/ɡɛt ɪt ɔːf jʊr tʃɛst/", "nói hết ra cho nhẹ lòng"]]}, {"w": "choose", "t": "/tʃuːz/", "h": ["chews"], "p": [["pick and choose", "/pɪk ənd tʃuːz/", "kén cá chọn canh"], ["choose your words carefully", "/tʃuːz jʊr wɜːrdz ˈkɛrfəli/", "chọn lọc từ ngữ thật cẩn thận"]]}, {"w": "coach", "t": "/koʊtʃ/", "h": [], "p": [["pronunciation coach", "/prəˌnʌnsiˈeɪʃən koʊtʃ/", "huấn luyện viên phát âm"], ["health coach", "/hɛlθ koʊtʃ/", "người đồng hành hướng dẫn sức khỏe"]]}]}, {"id": 28, "tab": "28_dʒ", "ipa": "/dʒ/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Khẩu hình chu môi bật mạnh giống hệt /tʃ/, nhưng kèm rung cổ họng rõ.", "words": [{"w": "job", "t": "/dʒɑːb/", "h": [], "p": [["a full-time job", "/ə fʊl taɪm dʒɑːb/", "công việc toàn thời gian"], ["do a thorough job", "/duː ə ˈθɜːroʊ dʒɑːb/", "làm việc cực kỳ kỹ lưỡng"]]}, {"w": "judge", "t": "/dʒʌdʒ/", "h": [], "p": [["clinical judgment", "/ˈklɪnɪkəl ˈdʒʌdʒmənt/", "nhận định / phán đoán lâm sàng"], ["don't judge a book by its cover", "/doʊnt dʒʌdʒ ə bʊk baɪ ɪts ˈkʌvər/", "đừng trông mặt mà bắt hình dong"]]}, {"w": "just", "t": "/dʒʌst/", "h": [], "p": [["just around the corner", "/dʒʌst əˈraʊnd ðə ˈkɔːrnər/", "sắp đến nơi rồi"], ["just to be on the safe side", "/dʒʌst tə biː ɑːn ðə seɪf saɪd/", "chỉ để cho chắc ăn thôi"]]}, {"w": "stage", "t": "/steɪdʒ/", "h": [], "p": [["early-stage disease", "/ˈɜːrli steɪdʒ dɪˈziːz/", "bệnh ở giai đoạn sớm"], ["set the stage for", "/sɛt ðə steɪdʒ fɔːr/", "tạo tiền đề cho việc gì"]]}, {"w": "page", "t": "/peɪdʒ/", "h": [], "p": [["on the same page", "/ɑːn ðə seɪm peɪdʒ/", "cùng chung hiểu biết / thống nhất với nhau"], ["turn the page", "/tɜːrn ðə peɪdʒ/", "khép lại chuyện cũ, sang trang mới"]]}]}, {"id": 29, "tab": "29_f", "ipa": "/f/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Đặt cạnh răng cửa trên chạm nhẹ mặt trong môi dưới rồi thổi luồng hơi đều, không rung.", "words": [{"w": "five", "t": "/faɪv/", "h": ["5"], "p": [["take five", "/teɪk faɪv/", "nghỉ giải lao 5 phút"], ["nine-to-five job", "/naɪn tə faɪv dʒɑːb/", "công việc giờ hành chính"]]}, {"w": "fact", "t": "/fækt/", "h": [], "p": [["as a matter of fact", "/æz ə ˈmætər əv fækt/", "thực tế mà nói thì"], ["fact-check the claim", "/fækt tʃɛk ðə kleɪm/", "kiểm chứng lại thông tin đó"]]}, {"w": "flow", "t": "/floʊ/", "h": [], "p": [["go with the flow", "/ɡoʊ wɪð ðə floʊ/", "thuận theo tự nhiên / thích nghi linh hoạt"], ["blood flow", "/blʌd floʊ/", "lưu lượng tuần hoàn máu"]]}, {"w": "file", "t": "/faɪl/", "h": [], "p": [["keep on file", "/kiːp ɑːn faɪl/", "lưu hồ sơ để đối chiếu sau"], ["medical file", "/ˈmɛdɪkəl faɪl/", "hồ sơ y tế"]]}, {"w": "proof", "t": "/pruːf/", "h": [], "p": [["living proof", "/ˈlɪvɪŋ pruːf/", "bằng chứng sống rõ ràng nhất"], ["proof of concept", "/pruːf əv ˈkɑːnsɛpt/", "bản thử nghiệm chứng minh ý tưởng khả thi"]]}]}, {"id": 30, "tab": "30_v", "ipa": "/v/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Răng cửa trên chạm nhẹ môi dưới giống /f/, nhưng làm rung dây thanh quản rõ.", "words": [{"w": "voice", "t": "/vɔɪs/", "h": [], "p": [["active voice", "/ˈæktɪv vɔɪs/", "thể chủ động (khi viết/nói rõ ràng)"], ["raise your voice", "/reɪz jʊr vɔɪs/", "lên tiếng / nói to hơn"]]}, {"w": "view", "t": "/vjuː/", "h": [], "p": [["point of view", "/pɔɪnt əv vjuː/", "quan điểm cá nhân"], ["in view of", "/ɪn vjuː əv/", "xét thấy / dựa trên tình hình"]]}, {"w": "vital", "t": "/ˈvaɪtəl/", "h": [], "p": [["play a vital role", "/pleɪ ə ˈvaɪtəl roʊl/", "đóng vai trò sống còn / thiết yếu"], ["stable vitals", "/ˈsteɪbəl ˈvaɪtəlz/", "sinh hiệu ổn định"]]}, {"w": "value", "t": "/ˈvæljuː/", "h": [], "p": [["add real value", "/æd riːəl ˈvæljuː/", "mang lại giá trị thực sự"], ["take at face value", "/teɪk æt feɪs ˈvæljuː/", "tin ngay bề ngoài mà không kiểm chứng"]]}, {"w": "solve", "t": "/sɑːlv/", "h": [], "p": [["problem-solving skills", "/ˈprɑːbləm ˈsɑːlvɪŋ skɪlz/", "kỹ năng giải quyết vấn đề"], ["solve the root cause", "/sɑːlv ðə ruːt kɔːz/", "giải quyết tận gốc nguyên nhân"]]}]}, {"id": 31, "tab": "31_θ", "ipa": "/θ/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Đầu lưỡi chạm hờ răng cửa trên, thổi hơi xì liên tục không bật nổ, cổ không rung.", "words": [{"w": "think", "t": "/θɪŋk/", "h": [], "p": [["think twice", "/θɪŋk twaɪs/", "suy nghĩ thật kỹ trước khi làm"], ["come to think of it", "/kʌm tə ˈθɪŋk əv ɪt/", "nhắc mới nhớ / nghĩ kỹ lại thì"], ["think on your feet", "/θɪŋk ɑːn jʊr fiːt/", "ứng biến / suy nghĩ cực nhanh"]]}, {"w": "thank", "t": "/θæŋk/", "h": [], "p": [["thanks for having me", "/θæŋks fɔːr ˈhævɪŋ miː/", "cảm ơn anh/chị đã mời tôi (rất hay dùng khi phỏng vấn)"], ["thanks in advance", "/θæŋks ɪn ədˈvæns/", "cảm ơn trước nhé"]]}, {"w": "three", "t": "/θriː/", "h": ["3"], "p": [["three times a day", "/θriː taɪmz ə deɪ/", "ngày uống 3 lần"], ["a three-step process", "/ə θriː stɛp ˈprɑːsɛs/", "quy trình gồm 3 bước"]]}, {"w": "path", "t": "/pæθ/", "h": [], "p": [["career path", "/kəˈrɪr pæθ/", "lộ trình phát triển sự nghiệp"], ["cross paths with", "/krɔːs pæθs wɪð/", "tình cờ gặp lại / có dịp làm việc chung"]]}, {"w": "both", "t": "/boʊθ/", "h": [], "p": [["the best of both worlds", "/ðə bɛst əv boʊθ wɜːrldz/", "vẹn cả đôi đường"], ["both sides of the coin", "/boʊθ saɪdz əv ðə kɔɪn/", "hai mặt của vấn đề"]]}]}, {"id": 32, "tab": "32_ð", "ipa": "/ð/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Đặt đầu lưỡi chạm hờ răng cửa trên y hệt /θ/, nhưng làm rung cổ họng khi đẩy hơi.", "words": [{"w": "this", "t": "/ðɪs/", "h": [], "p": [["this and that", "/ðɪs ənd ðæt/", "chuyện này chuyện kia linh tinh"], ["at this point", "/æt ðɪs pɔɪnt/", "tại thời điểm hiện tại"]]}, {"w": "that", "t": "/ðæt/", "h": [], "p": [["that makes sense", "/ðæt meɪks sɛns/", "nghe hợp lý đấy"], ["having said that", "/ˈhævɪŋ sɛd ðæt/", "tuy nói vậy nhưng mà"]]}, {"w": "they", "t": "/ðeɪ/", "h": [], "p": [["as they say", "/æz ðeɪ seɪ/", "như người ta vẫn thường nói"], ["they're on board", "/ðɛr ɑːn bɔːrd/", "họ hoàn toàn đồng thuận tham gia"]]}, {"w": "other", "t": "/ˈʌðər/", "h": [], "p": [["on the other hand", "/ɑːn ði ˈʌðər hænd/", "mặt khác thì"], ["in other words", "/ɪn ˈʌðər wɜːrdz/", "nói cách khác"]]}, {"w": "smooth", "t": "/smuːð/", "h": [], "p": [["smooth transition", "/smuːð trænˈzɪʃən/", "sự chuyển giao mượt mà"], ["smooth sailing", "/smuːð ˈseɪlɪŋ/", "thuận buồm xuôi gió"]]}]}, {"id": 33, "tab": "33_s", "ipa": "/s/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Môi hơi kéo nhẹ như mỉm cười, lưỡi dẹt sát răng trên, xì luồng hơi mảnh không rung.", "words": [{"w": "safe", "t": "/seɪf/", "h": [], "p": [["play it safe", "/pleɪ ɪt seɪf/", "chọn phương án an toàn"], ["safe margin", "/seɪf ˈmɑːrdʒɪn/", "biên độ an toàn"]]}, {"w": "sink", "t": "/sɪŋk/", "h": ["sync"], "p": [["let that sink in", "/lɛt ðæt sɪŋk ɪn/", "dành chút thời gian để thấm ý đó"], ["sink or swim", "/sɪŋk ɔːr swɪm/", "tự bơi hoặc chìm (phải tự lực thích nghi)"]]}, {"w": "skill", "t": "/skɪl/", "h": [], "p": [["skill stacking", "/skɪl ˈstækɪŋ/", "chồng ghép nhiều kỹ năng tạo lợi thế hiếm"], ["communication skills", "/kəˌmjuːnɪˈkeɪʃən skɪlz/", "kỹ năng giao tiếp"]]}, {"w": "pass", "t": "/pæs/", "h": [], "p": [["pass with flying colors", "/pæs wɪð ˈflaɪɪŋ ˈkʌlərz/", "thi đậu với điểm số xuất sắc"], ["pass out", "/pæs aʊt/", "ngất xỉu"]]}, {"w": "source", "t": "/sɔːrs/", "h": [], "p": [["reliable source", "/rɪˈlaɪəbəl sɔːrs/", "nguồn tài liệu đáng tin cậy"], ["open-source tool", "/ˈoʊpən sɔːrs tuːl/", "công cụ mã nguồn mở"]]}]}, {"id": 34, "tab": "34_z", "ipa": "/z/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Khẩu hình giống hệt /s/, nhưng làm rung cổ họng rõ như tiếng ong kêu zzzz.", "words": [{"w": "zoo", "t": "/zuː/", "h": [], "p": [["it's a zoo in here", "/ɪts ə zuː ɪn hɪr/", "trong này đông đúc hỗn loạn quá"], ["petting zoo", "/ˈpɛtɪŋ zuː/", "vườn thú thân thiện cho chạm vào vật nuôi"]]}, {"w": "zone", "t": "/zoʊn/", "h": [], "p": [["comfort zone", "/ˈkʌmfərt zoʊn/", "vùng an toàn của bản thân"], ["in the zone", "/ɪn ðə zoʊn/", "đang nhập tâm cực kỳ tập trung"]]}, {"w": "zero", "t": "/ˈzɪroʊ/", "h": ["0"], "p": [["zero in on", "/ˈzɪroʊ ɪn ɑːn/", "tập trung khoanh vùng thẳng vào"], ["zero tolerance", "/ˈzɪroʊ ˈtɑːlərəns/", "không khoan nhượng (đặc biệt với lỗi an toàn)"]]}, {"w": "busy", "t": "/ˈbɪzi/", "h": [], "p": [["a busy schedule", "/ə ˈbɪzi ˈskɛdʒuːl/", "lịch trình dày đặc"], ["keep busy", "/kiːp ˈbɪzi/", "giữ bản thân luôn có việc làm"]]}, {"w": "phase", "t": "/feɪz/", "h": ["faze"], "p": [["phase out", "/feɪz aʊt/", "loại bỏ / ngưng sử dụng dần dần"], ["acute phase", "/əˈkjuːt feɪz/", "giai đoạn cấp tính"]]}]}, {"id": 35, "tab": "35_ʃ", "ipa": "/ʃ/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Chu tròn môi ra trước, rụt nhẹ lưỡi, đẩy luồng hơi dày 'shhh' và không rung cổ.", "words": [{"w": "she", "t": "/ʃiː/", "h": [], "p": [["she nailed it", "/ʃiː neɪld ɪt/", "cô ấy làm xuất sắc luôn"], ["she's on top of it", "/ʃiːz ɑːn tɑːp əv ɪt/", "cô ấy đang kiểm soát rất tốt việc đó"]]}, {"w": "shift", "t": "/ʃɪft/", "h": [], "p": [["night shift", "/naɪt ʃɪft/", "ca trực đêm"], ["a paradigm shift", "/ə ˈpærədaɪm ʃɪft/", "bước chuyển biến lớn về tư duy"]]}, {"w": "short", "t": "/ʃɔːrt/", "h": [], "p": [["shortness of breath", "/ˈʃɔːrtnəs əv brɛθ/", "khó thở / hụt hơi"], ["in short", "/ɪn ʃɔːrt/", "nói ngắn gọn là"]]}, {"w": "fresh", "t": "/frɛʃ/", "h": [], "p": [["a fresh start", "/ə frɛʃ stɑːrt/", "một khởi đầu mới mẻ"], ["fresh out of school", "/frɛʃ aʊt əv skuːl/", "vừa mới tốt nghiệp ra trường"]]}, {"w": "crash", "t": "/kræʃ/", "h": [], "p": [["crash course", "/kræʃ kɔːrs/", "khóa học cấp tốc"], ["crash cart", "/kræʃ kɑːrt/", "xe đẩy cấp cứu"]]}]}, {"id": 36, "tab": "36_ʒ", "ipa": "/ʒ/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Khẩu hình chu môi và lưỡi giống hệt /ʃ/, nhưng bật rung dây thanh quản rõ ràng.", "words": [{"w": "vision", "t": "/ˈvɪʒən/", "h": [], "p": [["blurred vision", "/blɜːrd ˈvɪʒən/", "nhìn mờ"], ["tunnel vision", "/ˈtʌnəl ˈvɪʒən/", "tầm nhìn hạn hẹp, chỉ chăm chăm một góc"]]}, {"w": "measure", "t": "/ˈmɛʒər/", "h": [], "p": [["preventive measures", "/prɪˈvɛntɪv ˈmɛʒərz/", "các biện pháp phòng ngừa"], ["for good measure", "/fɔːr ɡʊd ˈmɛʒər/", "thêm một chút nữa cho chắc ăn"]]}, {"w": "usual", "t": "/ˈjuːʒuəl/", "h": [], "p": [["business as usual", "/ˈbɪznəs æz ˈjuːʒuəl/", "mọi việc vẫn diễn ra bình thường"], ["more than usual", "/mɔːr ðæn ˈjuːʒuəl/", "nhiều hơn bình thường"]]}, {"w": "decision", "t": "/dɪˈsɪʒən/", "h": [], "p": [["informed decision", "/ɪnˈfɔːrmd dɪˈsɪʒən/", "quyết định sáng suốt trên cơ sở đủ thông tin"], ["split-second decision", "/splɪt ˈsɛkənd dɪˈsɪʒən/", "quyết định chỉ trong tích tắc"]]}, {"w": "pleasure", "t": "/ˈplɛʒər/", "h": [], "p": [["my pleasure", "/maɪ ˈplɛʒər/", "rất hân hạnh (đáp lại lời cảm ơn)"], ["a pleasure to meet you", "/ə ˈplɛʒər tə miːt juː/", "rất vui được gặp anh/chị"]]}]}, {"id": 37, "tab": "37_h", "ipa": "/h/", "ukNote": "", "category": "consonant", "voicing": "Vô thanh", "tip": "Mở miệng tự nhiên, đẩy luồng hơi nhẹ nhàng từ cuống họng ra, không rung cổ.", "words": [{"w": "help", "t": "/hɛlp/", "h": [], "p": [["lend a helping hand", "/lɛnd ə ˈhɛlpɪŋ hænd/", "giúp một tay"], ["can't help but notice", "/kænt hɛlp bʌt ˈnoʊtɪs/", "không thể không để ý thấy"]]}, {"w": "hand", "t": "/hænd/", "h": [], "p": [["first-hand experience", "/fɜːrst hænd ɪkˈspɪriəns/", "kinh nghiệm thực tế trực tiếp"], ["get out of hand", "/ɡɛt aʊt əv hænd/", "vượt ngoài tầm kiểm soát"]]}, {"w": "habit", "t": "/ˈhæbɪt/", "h": [], "p": [["out of habit", "/aʊt əv ˈhæbɪt/", "làm theo thói quen vô thức"], ["healthy daily habits", "/ˈhɛlθi ˈdeɪli ˈhæbɪts/", "những thói quen sống lành mạnh mỗi ngày"]]}, {"w": "hope", "t": "/hoʊp/", "h": [], "p": [["hope for the best", "/hoʊp fɔːr ðə bɛst/", "hy vọng điều tốt đẹp nhất"], ["a glimmer of hope", "/ə ˈɡlɪmər əv hoʊp/", "một tia hy vọng le lói"]]}, {"w": "high", "t": "/haɪ/", "h": ["hi"], "p": [["high blood pressure", "/haɪ blʌd ˈprɛʃər/", "tăng huyết áp"], ["in high demand", "/ɪn haɪ dɪˈmænd/", "đang rất được săn đón / nhu cầu cao"]]}]}, {"id": 38, "tab": "38_m", "ipa": "/m/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Ngậm hai môi kín lại, đẩy luồng âm rung thoát ra qua đường mũi.", "words": [{"w": "man", "t": "/mæn/", "h": [], "p": [["right-hand man", "/raɪt hænd mæn/", "cánh tay phải đắc lực"], ["man of his word", "/mæn əv hɪz wɜːrd/", "người giữ đúng lời hứa"]]}, {"w": "mind", "t": "/maɪnd/", "h": ["mined"], "p": [["keep in mind", "/kiːp ɪn maɪnd/", "ghi nhớ / lưu tâm điều này"], ["peace of mind", "/piːs əv maɪnd/", "sự yên tâm, thanh thản"]]}, {"w": "mode", "t": "/moʊd/", "h": ["mowed"], "p": [["focus mode", "/ˈfoʊkəs moʊd/", "chế độ tập trung cao độ"], ["survival mode", "/sərˈvaɪvəl moʊd/", "chế độ gồng mình sinh tồn"]]}, {"w": "match", "t": "/mætʃ/", "h": [], "p": [["a good match", "/ə ɡʊd mætʃ/", "rất phù hợp với nhau"], ["mix and match", "/mɪks ənd mætʃ/", "kết hợp linh hoạt nhiều thứ"]]}, {"w": "calm", "t": "/kɑːm/", "h": [], "p": [["calm down", "/kɑːm daʊn/", "bình tĩnh lại nào"], ["keep a calm head", "/kiːp ə kɑːm hɛd/", "giữ cái đầu lạnh"]]}]}, {"id": 39, "tab": "39_n", "ipa": "/n/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Đặt đầu lưỡi chạm lợi trên chặn miệng, đẩy luồng âm rung thoát qua đường mũi.", "words": [{"w": "no", "t": "/noʊ/", "h": ["know"], "p": [["no brainer", "/noʊ ˈbreɪnər/", "lựa chọn quá hiển nhiên, không cần đắn đo"], ["in no time", "/ɪn noʊ taɪm/", "rất nhanh thôi, chỉ trong nháy mắt"]]}, {"w": "name", "t": "/neɪm/", "h": [], "p": [["make a name for yourself", "/meɪk ə neɪm fɔːr jʊrˈsɛlf/", "tạo dựng tên tuổi uy tín"], ["brand-name drug", "/brænd neɪm drʌɡ/", "thuốc biệt dược gốc"]]}, {"w": "next", "t": "/nɛkst/", "h": [], "p": [["the next step", "/ðə nɛkst stɛp/", "bước tiếp theo"], ["next to impossible", "/nɛkst tuː ɪmˈpɑːsəbəl/", "gần như bất khả thi"]]}, {"w": "night", "t": "/naɪt/", "h": ["knight"], "p": [["night owl", "/naɪt aʊl/", "cú đêm (hay thức khuya)"], ["call it a night", "/kɔːl ɪt ə naɪt/", "nghỉ ngơi đi ngủ thôi"]]}, {"w": "nine", "t": "/naɪn/", "h": ["9"], "p": [["dressed to the nines", "/drɛst tə ðə naɪnz/", "ăn mặc cực kỳ bảnh bao, chỉn chu"], ["on cloud nine", "/ɑːn klaʊd naɪn/", "vui sướng như trên chín tầng mây"]]}]}, {"id": 40, "tab": "40_ŋ", "ipa": "/ŋ/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Nâng gốc lưỡi chạm ngạc mềm như âm 'ng', giữ êm qua mũi, không bật chữ g cuối.", "words": [{"w": "sing", "t": "/sɪŋ/", "h": [], "p": [["sing the same tune", "/sɪŋ ðə seɪm tuːn/", "nói cùng một quan điểm"], ["sing someone's praises", "/sɪŋ ˈsʌmwʌnz ˈpreɪzɪz/", "hết lời khen ngợi ai"]]}, {"w": "long", "t": "/lɔːŋ/", "h": [], "p": [["in the long run", "/ɪn ðə lɔːŋ rʌn/", "về lâu về dài"], ["long story short", "/lɔːŋ ˈstɔːri ʃɔːrt/", "nói ngắn gọn lại thì"]]}, {"w": "bring", "t": "/brɪŋ/", "h": [], "p": [["bring to the table", "/brɪŋ tə ðə ˈteɪbəl/", "mang lại giá trị / đóng góp gì cho nhóm"], ["bring up a point", "/brɪŋ ʌp ə pɔɪnt/", "đề cập / nêu ra một vấn đề"]]}, {"w": "strong", "t": "/strɔːŋ/", "h": [], "p": [["a strong suit", "/ə strɔːŋ suːt/", "thế mạnh nổi trội của ai"], ["going strong", "/ˈɡoʊɪŋ strɔːŋ/", "vẫn duy trì phong độ rất tốt"]]}, {"w": "young", "t": "/jʌŋ/", "h": [], "p": [["young at heart", "/jʌŋ æt hɑːrt/", "tâm hồn vẫn trẻ trung"], ["young professional", "/jʌŋ prəˈfɛʃənəl/", "người đi làm trẻ có chuyên môn"]]}]}, {"id": 41, "tab": "41_l", "ipa": "/l/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Đầu lưỡi chạm chắc lợi trên, luồng âm thoát qua hai bên mép lưỡi.", "words": [{"w": "like", "t": "/laɪk/", "h": [], "p": [["like-minded people", "/laɪk ˈmaɪndɪd ˈpiːpəl/", "những người có cùng chí hướng"], ["feels like home", "/fiːlz laɪk hoʊm/", "cảm giác thân thuộc như ở nhà"]]}, {"w": "level", "t": "/ˈlɛvəl/", "h": [], "p": [["take it to the next level", "/teɪk ɪt tə ðə nɛkst ˈlɛvəl/", "nâng lên một tầm cao mới"], ["blood glucose level", "/blʌd ˈɡluːkoʊs ˈlɛvəl/", "chỉ số đường huyết"]]}, {"w": "lead", "t": "/liːd/", "h": [], "p": [["take the lead", "/teɪk ðə liːd/", "đứng ra dẫn dắt"], ["lead by example", "/liːd baɪ ɪɡˈzæmpəl/", "làm gương để dẫn dắt"]]}, {"w": "light", "t": "/laɪt/", "h": ["lite"], "p": [["shed light on", "/ʃɛd laɪt ɑːn/", "làm sáng tỏ vấn đề"], ["in light of", "/ɪn laɪt əv/", "xét đến / dựa trên thông tin mới"]]}, {"w": "feel", "t": "/fiːl/", "h": [], "p": [["feel free to ask", "/fiːl friː tuː æsk/", "cứ thoải mái hỏi nhé"], ["feel under the weather", "/fiːl ˈʌndər ðə ˈwɛðər/", "cảm thấy hơi mệt, không khỏe trong người"]]}]}, {"id": 42, "tab": "42_r", "ipa": "/r/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Chu nhẹ môi, cong đầu lưỡi về phía sau mà tuyệt đối không chạm vào vòm miệng.", "words": [{"w": "red", "t": "/rɛd/", "h": ["read"], "p": [["red flag symptoms", "/rɛd flæɡ ˈsɪmptəmz/", "triệu chứng cờ đỏ (dấu hiệu nguy hiểm)"], ["cut through red tape", "/kʌt θruː rɛd teɪp/", "cắt giảm thủ tục rườm rà"]]}, {"w": "risk", "t": "/rɪsk/", "h": [], "p": [["risk factor", "/rɪsk ˈfæktər/", "yếu tố nguy cơ"], ["weigh the risks and benefits", "/weɪ ðə rɪsks ənd ˈbɛnɪfɪts/", "cân nhắc lợi ích và nguy cơ"]]}, {"w": "role", "t": "/roʊl/", "h": ["roll"], "p": [["step into a new role", "/stɛp ˈɪntuː ə nuː roʊl/", "đảm nhận một vai trò mới"], ["role model", "/roʊl ˈmɑːdəl/", "hình mẫu lý tưởng"]]}, {"w": "reach", "t": "/riːtʃ/", "h": [], "p": [["reach out to", "/riːtʃ aʊt tuː/", "chủ động liên hệ với ai"], ["within reach", "/wɪˈðɪn riːtʃ/", "trong tầm tay"]]}, {"w": "real", "t": "/riːl/", "h": ["reel"], "p": [["real-world data", "/riːəl wɜːrld ˈdeɪtə/", "dữ liệu thực tế lâm sàng"], ["get real", "/ɡɛt riːəl/", "nhìn thẳng vào thực tế đi"]]}]}, {"id": 43, "tab": "43_w", "ipa": "/w/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Chu tròn môi thật nhỏ như thổi sáo rồi mở nhanh, dứt khoát sang nguyên âm sau.", "words": [{"w": "we", "t": "/wiː/", "h": ["wee"], "p": [["we're all set", "/wɪr ɔːl sɛt/", "chúng ta đã sẵn sàng hết rồi"], ["we'll cross that bridge later", "/wiːl krɔːs ðæt brɪdʒ ˈleɪtər/", "chuyện đó tới đâu tính tới đó"]]}, {"w": "week", "t": "/wiːk/", "h": ["weak"], "p": [["week in, week out", "/wiːk ɪn wiːk aʊt/", "đều đặn tuần nào cũng vậy"], ["a four-week rotation", "/ə fɔːr wiːk roʊˈteɪʃən/", "đợt luân khoa kéo dài 4 tuần"]]}, {"w": "warm", "t": "/wɔːrm/", "h": [], "p": [["warm up before playing", "/wɔːrm ʌp bɪˈfɔːr ˈpleɪɪŋ/", "khởi động làm nóng trước khi chơi"], ["a warm welcome", "/ə wɔːrm ˈwɛlkəm/", "sự chào đón nồng nhiệt"]]}, {"w": "wide", "t": "/waɪd/", "h": [], "p": [["wide range of cases", "/waɪd reɪndʒ əv ˈkeɪsɪz/", "nhiều mặt bệnh đa dạng"], ["wide awake", "/waɪd əˈweɪk/", "tỉnh táo hoàn toàn"]]}, {"w": "win", "t": "/wɪn/", "h": [], "p": [["a win-win situation", "/ə wɪn wɪn ˌsɪtʃuˈeɪʃən/", "tình huống đôi bên cùng có lợi"], ["quick win", "/kwɪk wɪn/", "kết quả tích cực đạt được nhanh chóng"]]}]}, {"id": 44, "tab": "44_j", "ipa": "/j/", "ukNote": "", "category": "consonant", "voicing": "Hữu thanh", "tip": "Nâng mặt lưỡi gần vòm miệng, lướt nhanh từ khẩu hình chữ i sang nguyên âm sau.", "words": [{"w": "yes", "t": "/jɛs/", "h": [], "p": [["a resounding yes", "/ə rɪˈzaʊndɪŋ jɛs/", "một sự đồng ý chắc nịch"], ["yes and no", "/jɛs ənd noʊ/", "cũng đúng một phần mà cũng chưa hẳn"]]}, {"w": "you", "t": "/juː/", "h": ["u", "ewe"], "p": [["you've got this", "/juːv ɡɑːt ðɪs/", "bạn làm được mà, tự tin lên"], ["you bet", "/juː bɛt/", "chắc chắn rồi / không có gì đâu"]]}, {"w": "yard", "t": "/jɑːrd/", "h": [], "p": [["go the whole nine yards", "/ɡoʊ ðə hoʊl naɪn jɑːrdz/", "làm tới nơi tới chốn, hết mình"], ["in your own backyard", "/ɪn jʊr oʊn ˈbækjɑːrd/", "ngay gần nhà / ngay trong sân nhà mình"]]}, {"w": "use", "t": "/juːz/", "h": [], "p": [["put to good use", "/pʊt tə ɡʊd juːs/", "tận dụng thật hiệu quả"], ["get used to it", "/ɡɛt juːst tuː ɪt/", "dần quen với việc đó"]]}, {"w": "unit", "t": "/ˈjuːnɪt/", "h": [], "p": [["intensive care unit", "/ɪnˈtɛnsɪv kɛr ˈjuːnɪt/", "khoa hồi sức tích cực (ICU)"], ["standard unit of measurement", "/ˈstændərd ˈjuːnɪt əv ˈmɛʒərmənt/", "đơn vị đo lường chuẩn"]]}]}];
+
+    // Nếu muốn gắn cứng link Apps Script Web App để mở trên mọi thiết bị không cần dán lại,
+    // dán thẳng link đuôi /exec vào chuỗi bên dưới trước khi deploy Cloudflare Pages:
+    const DEFAULT_SHEETS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbw-0bJeY0CdEpovqpAwfkRrPcrtEGD3ol0iiXTKfh_SFu27e0bN-bmuHQPvH2OYEdVS/exec";
+
+    const STORAGE = {
+      mastered: "ipa44_mastered_v2",
+      masteredPhrases: "ipa44_mastered_phrases_v3",
+      round: "ipa44_round_v2",
+      lastWordIdx: "ipa44_last_word_idx_v2",
+      apiKey: "ipa44_gemini_api_key",
+      appPin: "ipa44_app_pin",
+      routePref: "ipa44_route_pref",
+      localModel: "ipa44_local_model",
+      mode: "ipa44_grade_mode",
+      sheetsUrl: "ipa44_sheets_webapp_url",
+      sheetsCache: "ipa44_sheets_cache_v2",
+      sheetsMeta: "ipa44_sheets_meta_v2",
+    };
+
+    function loadInitialPhonemes() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(STORAGE.sheetsCache) || "null");
+        if (Array.isArray(cached) && cached.length === 44) return cached;
+      } catch {}
+      return DEFAULT_PHONEMES;
+    }
+
+    const state = {
+      phonemes: loadInitialPhonemes(),
+      sheetsUrl: localStorage.getItem(STORAGE.sheetsUrl) || DEFAULT_SHEETS_WEBAPP_URL,
+      sheetsMeta: JSON.parse(localStorage.getItem(STORAGE.sheetsMeta) || "null"),
+      sheetsSyncing: false,
+      selectedId: 1,
+      selectedPhraseIdx: null, // null = chấm từ đơn; 0,1,2... = chấm cụm từ đang chọn
+      category: "all",
+      search: "",
+      mode: localStorage.getItem(STORAGE.mode) || "hybrid",
+      routePref: localStorage.getItem(STORAGE.routePref) || "auto",
+      localApiKey: localStorage.getItem(STORAGE.apiKey) || "",
+      appPin: localStorage.getItem(STORAGE.appPin) || "",
+      localModel: localStorage.getItem(STORAGE.localModel) || "gemini-2.5-flash",
+      mastered: new Set(JSON.parse(localStorage.getItem(STORAGE.mastered) || "[]")),
+      masteredPhrases: new Set(JSON.parse(localStorage.getItem(STORAGE.masteredPhrases) || "[]")),
+      roundNumber: Number(localStorage.getItem(STORAGE.round) || 0),
+      activeWordIdx: {},
+      cfHealth: { checked: false, available: false, configured: false, requiresPin: false, supportsPhrase: false, model: "" },
+      isRecording: false,
+      warmStream: null,
+      mediaRecorder: null,
+      audioChunks: [],
+      audioMimeType: "audio/webm",
+      audioCtx: null,
+      analyser: null,
+      vadRaf: null,
+      speechRec: null,
+      speechResult: null,
+      lastBlob: null,
+      lastBlobUrl: null,
+      lastRecordedTarget: null,
+      gradingInFlight: false,
+      preferredVoice: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const gridEl = $("phonemeGrid");
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+    }
+
+    // ---------------------------------------------------------
+    // 1. Target Helper (Unified Single Word / Phrase Selection)
+    // ---------------------------------------------------------
+    function getSelectedPhoneme() {
+      return state.phonemes.find((p) => p.id === state.selectedId) || state.phonemes[0];
+    }
+
+    function getActiveWord(p) {
+      const idx = state.activeWordIdx[p.id] ?? 0;
+      return p.words[idx] || p.words[0];
+    }
+
+    function getCurrentTarget() {
+      const phoneme = getSelectedPhoneme();
+      const wordObj = getActiveWord(phoneme);
+      const phrases = wordObj.p || [];
+
+      if (
+        typeof state.selectedPhraseIdx === "number" &&
+        state.selectedPhraseIdx >= 0 &&
+        state.selectedPhraseIdx < phrases.length
+      ) {
+        const [en, pIpa, vi] = phrases[state.selectedPhraseIdx];
+        return {
+          isPhrase: true,
+          phraseIdx: state.selectedPhraseIdx,
+          text: en,
+          ipa: pIpa || "",
+          vi: vi || "",
+          targetWord: wordObj.w,
+          homophones: [],
+          phoneme,
+          wordObj,
+          silenceMs: 850,
+          maxMs: 6800,
+        };
+      }
+
+      return {
+        isPhrase: false,
+        phraseIdx: null,
+        text: wordObj.w,
+        ipa: wordObj.t,
+        vi: "",
+        targetWord: wordObj.w,
+        homophones: wordObj.h || [],
+        phoneme,
+        wordObj,
+        silenceMs: 550,
+        maxMs: 3600,
+      };
+    }
+
+    function selectTargetPhrase(idx, autoSpeak = true) {
+      const p = getSelectedPhoneme();
+      const wObj = getActiveWord(p);
+      const phrases = wObj.p || [];
+      if (idx === null || idx < 0 || idx >= phrases.length) {
+        state.selectedPhraseIdx = null;
+      } else {
+        state.selectedPhraseIdx = idx;
+      }
+      clearResult();
+      renderDetail();
+      if (autoSpeak) {
+        const t = getCurrentTarget();
+        speakText(t.text, t.isPhrase ? 0.94 : 1.0);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 2. Google Sheets 44-Tab Sync (Cache + Background Refresh)
+    // ---------------------------------------------------------
+    function computeDatasetStats() {
+      let totalWords = 0;
+      let totalPhrases = 0;
+      state.phonemes.forEach((p) => {
+        const ws = p.words || [];
+        totalWords += ws.length;
+        ws.forEach((w) => {
+          totalPhrases += (w.p || []).length;
+        });
+      });
+      return { totalWords, totalPhrases };
+    }
+
+    function updateSheetsStatusUI() {
+      const { totalWords, totalPhrases } = computeDatasetStats();
+      $("subtitleStats").textContent = `44 âm IPA Anh–Mỹ • ${totalWords} từ & ${totalPhrases} cụm từ thông dụng`;
+
+      const pill = $("sheetsPill");
+      const pillText = $("sheetsPillText");
+      const syncBtn = $("syncSheetsBtn");
+      const detail = $("sheetsStatusDetail");
+      const updated = $("sheetsUpdatedDetail");
+
+      pill.className = "status-pill";
+      const hasUrl = Boolean(state.sheetsUrl.trim());
+      syncBtn.style.display = hasUrl ? "inline-flex" : "none";
+
+      if (state.sheetsSyncing) {
+        pill.classList.add("local");
+        pillText.textContent = "⏳ Đang đồng bộ Sheets...";
+        detail.textContent = "Đang tải 44 sheet từ Google...";
+        detail.style.color = "var(--primary)";
+        return;
+      }
+
+      if (hasUrl && state.sheetsMeta?.source === "google-sheets-44-tabs") {
+        pill.classList.add("ok");
+        pillText.textContent = `📊 Sheets (${totalWords} từ)`;
+        detail.textContent = `Đã kết nối (${state.sheetsMeta.matchedSheets || 44}/44 sheet • ${totalWords} từ)`;
+        detail.style.color = "var(--success)";
+        updated.textContent = state.sheetsMeta.syncedAt
+          ? new Date(state.sheetsMeta.syncedAt).toLocaleString("vi-VN")
+          : "Vừa xong";
+      } else if (hasUrl) {
+        pill.classList.add("warn");
+        pillText.textContent = "📊 Sheets (chưa đồng bộ)";
+        detail.textContent = "Đã có link — bấm 'Kéo ngay' để tải dữ liệu";
+        detail.style.color = "var(--warning)";
+        updated.textContent = "Chưa đồng bộ";
+      } else {
+        pillText.textContent = `📦 Mặc định (${totalWords} từ)`;
+        detail.textContent = `Kho tích hợp sẵn (${totalWords} từ • ${totalPhrases} cụm)`;
+        detail.style.color = "var(--muted)";
+        updated.textContent = "Chưa gắn link Google Sheets";
+      }
+    }
+
+    async function syncFromGoogleSheets(forceRefresh = false, silent = false) {
+      const url = state.sheetsUrl.trim();
+      if (!url) {
+        if (!silent) showToast("⚠️ Hãy dán link Web App Google Sheets trước.");
+        return false;
+      }
+      state.sheetsSyncing = true;
+      updateSheetsStatusUI();
+      try {
+        const sep = url.includes("?") ? "&" : "?";
+        const fetchUrl = forceRefresh ? `${url}${sep}refresh=1&t=${Date.now()}` : url;
+        const res = await fetch(fetchUrl, { method: "GET" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (!data || !Array.isArray(data.phonemes) || data.phonemes.length !== 44) {
+          throw new Error("Dữ liệu trả về không đúng chuẩn 44 âm IPA.");
+        }
+
+        state.phonemes = data.phonemes;
+        state.sheetsMeta = {
+          source: data.source || "google-sheets-44-tabs",
+          matchedSheets: data.matchedSheets || 44,
+          syncedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(STORAGE.sheetsCache, JSON.stringify(state.phonemes));
+        localStorage.setItem(STORAGE.sheetsMeta, JSON.stringify(state.sheetsMeta));
+
+        state.phonemes.forEach((p) => {
+          const cur = state.activeWordIdx[p.id] ?? 0;
+          if (cur >= p.words.length) state.activeWordIdx[p.id] = 0;
+        });
+        state.selectedPhraseIdx = null;
+
+        renderAll();
+        if (!silent) {
+          const { totalWords, totalPhrases } = computeDatasetStats();
+          showToast(`✅ Đã đồng bộ 44 sheet: ${totalWords} từ & ${totalPhrases} cụm từ!`);
+        }
+        return true;
+      } catch (err) {
+        if (!silent) showToast(`❌ Lỗi tải Sheets: ${err.message}`);
+        return false;
+      } finally {
+        state.sheetsSyncing = false;
+        updateSheetsStatusUI();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 3. Word Rotation
+    // ---------------------------------------------------------
+    function rollNewRound(increment = true) {
+      const prevIdx = JSON.parse(localStorage.getItem(STORAGE.lastWordIdx) || "{}");
+      const nextIdx = {};
+      state.phonemes.forEach((p) => {
+        const count = p.words.length;
+        if (count <= 1) {
+          nextIdx[p.id] = 0;
+          return;
+        }
+        const prev = typeof prevIdx[p.id] === "number" ? prevIdx[p.id] : -1;
+        const candidates = [];
+        for (let i = 0; i < count; i++) {
+          if (i !== prev) candidates.push(i);
+        }
+        nextIdx[p.id] = candidates[Math.floor(Math.random() * candidates.length)];
+      });
+      state.activeWordIdx = nextIdx;
+      state.selectedPhraseIdx = null;
+      localStorage.setItem(STORAGE.lastWordIdx, JSON.stringify(nextIdx));
+      if (increment) {
+        state.roundNumber += 1;
+        localStorage.setItem(STORAGE.round, String(state.roundNumber));
+      } else if (state.roundNumber < 1) {
+        state.roundNumber = 1;
+        localStorage.setItem(STORAGE.round, "1");
+      }
+      $("roundBadge").textContent = `Lượt #${state.roundNumber}`;
+      clearResult();
+      renderAll();
+    }
+
+    function swapCurrentWord() {
+      const p = getSelectedPhoneme();
+      if (!p.words.length) return;
+      const cur = state.activeWordIdx[p.id] ?? 0;
+      const next = (cur + 1) % p.words.length;
+      state.activeWordIdx[p.id] = next;
+      state.selectedPhraseIdx = null;
+      const saved = JSON.parse(localStorage.getItem(STORAGE.lastWordIdx) || "{}");
+      saved[p.id] = next;
+      localStorage.setItem(STORAGE.lastWordIdx, JSON.stringify(saved));
+      clearResult();
+      renderAll();
+    }
+
+    // ---------------------------------------------------------
+    // 4. Backend Detection (/api/grade priority + Local fallback)
+    // ---------------------------------------------------------
+    async function checkCloudflareBackend() {
+      if (location.protocol === "file:") {
+        state.cfHealth = { checked: true, available: false, configured: false, requiresPin: false, supportsPhrase: false, model: "" };
+        updateConnectionStatusUI();
+        return;
+      }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch("/api/grade", { method: "GET", signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) throw new Error("Non-JSON");
+        const data = await res.json();
+        state.cfHealth = {
+          checked: true,
+          available: Boolean(data && data.ok),
+          configured: Boolean(data && data.configured),
+          requiresPin: Boolean(data && data.requiresPin),
+          supportsPhrase: Boolean(data && data.supportsPhrase),
+          model: data.model || "",
+        };
+      } catch {
+        state.cfHealth = { checked: true, available: false, configured: false, requiresPin: false, supportsPhrase: false, model: "" };
+      }
+      updateConnectionStatusUI();
+    }
+
+    function updateConnectionStatusUI() {
+      const pill = $("statusPill");
+      const text = $("statusText");
+      const cfDetail = $("cfStatusDetail");
+      const keyDetail = $("localKeyDetail");
+      const cfReady = state.cfHealth.available && state.cfHealth.configured;
+      const hasLocalKey = Boolean(state.localApiKey.trim());
+
+      pill.className = "status-pill";
+      if (cfReady) {
+        const verTag = state.cfHealth.supportsPhrase ? "v2 Cụm từ" : "v1";
+        cfDetail.textContent = `Sẵn sàng (${state.cfHealth.model || "gemini-2.5-flash"} • ${verTag})${state.cfHealth.requiresPin ? " • Có PIN" : ""}`;
+        cfDetail.style.color = "var(--success)";
+      } else if (state.cfHealth.available && !state.cfHealth.configured) {
+        cfDetail.textContent = "Có endpoint nhưng thiếu GEMINI_API_KEY";
+        cfDetail.style.color = "var(--warning)";
+      } else {
+        cfDetail.textContent = location.protocol === "file:" ? "Không khả dụng (file cục bộ)" : "Không tìm thấy /api/grade";
+        cfDetail.style.color = "var(--muted)";
+      }
+
+      keyDetail.textContent = hasLocalKey ? `Đã lưu (${state.localApiKey.slice(0, 6)}••••)` : "Chưa nhập";
+      keyDetail.style.color = hasLocalKey ? "var(--primary)" : "var(--muted)";
+
+      if (state.routePref === "cloudflare") {
+        pill.classList.add(cfReady ? "ok" : "warn");
+        text.textContent = cfReady ? "☁️ Cloudflare AI" : "⚠️ /api/grade lỗi";
+      } else if (state.routePref === "local") {
+        pill.classList.add(hasLocalKey ? "local" : "warn");
+        text.textContent = hasLocalKey ? "🔑 Key cục bộ" : "⚠️ Thiếu API Key";
+      } else {
+        if (cfReady) {
+          pill.classList.add("ok");
+          text.textContent = "☁️ Cloudflare AI";
+        } else if (hasLocalKey) {
+          pill.classList.add("local");
+          text.textContent = "🔑 Dự phòng cục bộ";
+        } else {
+          pill.classList.add("warn");
+          text.textContent = "⚠️ Chưa cài AI Key";
+        }
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 5. Rendering UI
+    // ---------------------------------------------------------
+    function renderProgress() {
+      const count = state.mastered.size;
+      $("progressText").textContent = `${count} / 44 âm`;
+      $("progressFill").style.width = `${(count / 44) * 100}%`;
+      $("phraseProgressBadge").textContent = `${state.masteredPhrases.size} cụm đạt`;
+    }
+
+    function renderGrid() {
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.phonemes.filter((p) => {
+        if (state.category !== "all" && p.category !== state.category) return false;
+        if (!q) return true;
+        return (
+          p.ipa.toLowerCase().includes(q) ||
+          (p.tab || "").toLowerCase().includes(q) ||
+          p.tip.toLowerCase().includes(q) ||
+          p.words.some(
+            (item) =>
+              item.w.toLowerCase().includes(q) ||
+              (item.p || []).some(
+                (ph) =>
+                  (ph[0] || "").toLowerCase().includes(q) ||
+                  (ph[2] || "").toLowerCase().includes(q)
+              )
+          )
+        );
+      });
+
+      gridEl.innerHTML = "";
+      if (!filtered.length) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted);font-size:0.9rem;">Không tìm thấy âm hoặc cụm từ phù hợp.</div>`;
+        return;
+      }
+
+      filtered.forEach((p) => {
+        const wObj = getActiveWord(p);
+        const card = document.createElement("button");
+        const isSelected = p.id === state.selectedId;
+        const isMastered = state.mastered.has(p.id);
+        card.className = `card${isSelected ? " selected" : ""}${isMastered ? " mastered" : ""}`;
+
+        const dotClass = p.voicing === "Nguyên âm" ? "v-vowel" : p.voicing === "Vô thanh" ? "v-voiceless" : "v-voiced";
+        card.innerHTML = `
+          ${isMastered ? `<span class="check-badge">✓</span>` : ""}
+          <div class="card-top">
+            <span class="ipa-symbol">${escapeHtml(p.ipa)}</span>
+            ${!isMastered ? `<span class="voicing-dot ${dotClass}" title="${escapeHtml(p.voicing)}"></span>` : ""}
+          </div>
+          <div class="card-word">${escapeHtml(wObj.w)}</div>
+          <div class="card-trans">${escapeHtml(wObj.t)}</div>
+          <div class="card-count">${p.words.length} từ</div>
+        `;
+        card.addEventListener("click", () => {
+          state.selectedId = p.id;
+          state.selectedPhraseIdx = null;
+          clearResult();
+          renderAll();
+          speakText(getActiveWord(p).w, 1.0);
+        });
+        gridEl.appendChild(card);
+      });
+    }
+
+    function highlightTargetWord(phrase, targetWord) {
+      const safePhrase = escapeHtml(phrase);
+      if (!targetWord) return safePhrase;
+      const escapedWord = targetWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`\\b(${escapedWord}[a-z']*)\\b`, "gi");
+      return safePhrase.replace(regex, "<mark>$1</mark>");
+    }
+
+    function phraseKey(text) {
+      return normalizeForMatch(text);
+    }
+
+    function renderPhrases(wordObj) {
+      const list = $("phraseList");
+      const phrases = wordObj.p || [];
+      const hasActivePhrase = typeof state.selectedPhraseIdx === "number";
+
+      $("backToWordBtn").style.display = hasActivePhrase ? "inline-flex" : "none";
+      $("phrasesHint").style.display = hasActivePhrase ? "none" : "inline";
+
+      if (!phrases.length) {
+        list.innerHTML = `<div style="font-size:0.8rem;color:var(--muted);padding:4px 2px;">Chưa có cụm từ cho từ này — thêm vào cột <code>phrase_1</code> trong Google Sheets nhé.</div>`;
+        return;
+      }
+
+      list.innerHTML = "";
+      phrases.forEach((ph, idx) => {
+        const [en, pIpa, vi] = ph;
+        const isActive = state.selectedPhraseIdx === idx;
+        const isPassed = state.masteredPhrases.has(phraseKey(en));
+        const item = document.createElement("div");
+        item.className = `phrase-item${isActive ? " active-target" : ""}${isPassed ? " passed" : ""}`;
+        item.title = "Bấm để chọn đọc & chấm cụm từ này";
+        item.innerHTML = `
+          <div class="phrase-content">
+            <div class="phrase-top-row">
+              <span class="phrase-en">${highlightTargetWord(en, wordObj.w)}</span>
+              ${isActive ? `<span class="phrase-active-badge">🎯 Đang chọn</span>` : ""}
+              ${isPassed ? `<span class="phrase-pass-badge">✓ Đạt</span>` : ""}
+            </div>
+            ${pIpa ? `<div class="phrase-ipa">${escapeHtml(pIpa)}</div>` : ""}
+            ${vi ? `<div class="phrase-vi">${escapeHtml(vi)}</div>` : ""}
+          </div>
+          <div class="phrase-actions">
+            <button class="phrase-speak-btn" title="Nghe cụm từ này">🔊</button>
+          </div>
+        `;
+        item.addEventListener("click", () => {
+          selectTargetPhrase(idx, true);
+        });
+        item.querySelector(".phrase-speak-btn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          speakText(en, 0.94);
+        });
+        list.appendChild(item);
+      });
+    }
+
+    function renderTargetControls() {
+      const target = getCurrentTarget();
+      const stageEl = $("wordStage");
+      const pillEl = $("wordStagePill");
+      stageEl.classList.toggle("active-target", !target.isPhrase);
+      pillEl.textContent = target.isPhrase ? "○ Bấm vào đây để quay lại đọc từ đơn" : "🎯 Mục tiêu đọc: Từ đơn";
+
+      const shortText = target.text.length > 34 ? target.text.slice(0, 33) + "…" : target.text;
+      if (target.isPhrase) {
+        $("targetBannerText").innerHTML = `Mục tiêu cụm: <strong>"${escapeHtml(target.text)}"</strong>`;
+        $("targetBannerMeta").textContent = "Tối đa 6.8s • Soi nối âm";
+        $("autoStopLabel").textContent = "Tự ngắt khi im lặng (850ms)";
+      } else {
+        $("targetBannerText").innerHTML = `Mục tiêu từ đơn: <strong>"${escapeHtml(target.text)}"</strong>`;
+        $("targetBannerMeta").textContent = "Tối đa 3.6s";
+        $("autoStopLabel").textContent = "Tự ngắt khi im lặng (550ms)";
+      }
+
+      const recBtn = $("recordBtn");
+      recBtn.classList.toggle("phrase-mode", target.isPhrase && !state.isRecording);
+      if (!state.isRecording) {
+        $("recordLabel").textContent = target.isPhrase
+          ? `Đọc cụm: "${shortText}"`
+          : `Đọc từ: "${shortText}"`;
+      }
+    }
+
+    function renderDetail() {
+      const p = getSelectedPhoneme();
+      const idx = state.activeWordIdx[p.id] ?? 0;
+      const wObj = getActiveWord(p);
+
+      // Ensure selectedPhraseIdx stays in bounds
+      if (typeof state.selectedPhraseIdx === "number" && state.selectedPhraseIdx >= (wObj.p || []).length) {
+        state.selectedPhraseIdx = null;
+      }
+
+      $("detailIpa").textContent = p.ipa;
+      $("stageWord").textContent = wObj.w;
+      $("stageTrans").textContent = wObj.t;
+      $("wordPosLabel").textContent = `${idx + 1}/${p.words.length}`;
+      $("detailTip").textContent = p.tip;
+      $("indexLabel").textContent = `${p.id} / 44`;
+
+      const catLabel = p.category === "monophthong" ? "Nguyên âm đơn" : p.category === "diphthong" ? "Nguyên âm đôi" : "Phụ âm";
+      const vClass = p.voicing === "Nguyên âm" ? "vowel" : p.voicing === "Vô thanh" ? "voiceless" : "voiced";
+      let tagsHtml = `<span class="tag">${catLabel}</span><span class="tag ${vClass}">${p.voicing}</span>`;
+      if (p.ukNote) tagsHtml += `<span class="tag">${escapeHtml(p.ukNote)}</span>`;
+      if (p.tab) tagsHtml += `<span class="tag sheet-tag" title="Tên tab tương ứng trong Google Sheets">Sheet: ${escapeHtml(p.tab)}</span>`;
+      $("detailTags").innerHTML = tagsHtml;
+
+      renderPhrases(wObj);
+      renderTargetControls();
+
+      const mastered = state.mastered.has(p.id);
+      const mBtn = $("toggleMasterBtn");
+      mBtn.textContent = mastered ? "✓ Đã đạt" : "○ Đánh dấu đạt";
+      mBtn.style.borderColor = mastered ? "rgba(34,197,94,0.55)" : "";
+      mBtn.style.color = mastered ? "var(--success)" : "";
+
+      document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      });
+    }
+
+    function renderAll() {
+      renderProgress();
+      renderGrid();
+      renderDetail();
+      updateSheetsStatusUI();
+    }
+
+    function markMastered(id, value = true) {
+      if (value) state.mastered.add(id);
+      else state.mastered.delete(id);
+      localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
+      renderProgress();
+      renderGrid();
+      renderDetail();
+    }
+
+    function markPhrasePassed(phraseText) {
+      const k = phraseKey(phraseText);
+      if (!k) return;
+      state.masteredPhrases.add(k);
+      localStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
+      renderProgress();
+      renderDetail();
+    }
+
+    // ---------------------------------------------------------
+    // 6. Text-to-Speech (US English)
+    // ---------------------------------------------------------
+    function loadPreferredVoice() {
+      if (!("speechSynthesis" in window)) return;
+      const voices = speechSynthesis.getVoices();
+      if (!voices.length) return;
+      const usVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
+      state.preferredVoice =
+        usVoices.find((v) => /samantha|google us english|alex|allison|ava/i.test(v.name)) ||
+        usVoices[0] ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+        null;
+    }
+
+    if ("speechSynthesis" in window) {
+      loadPreferredVoice();
+      speechSynthesis.onvoiceschanged = loadPreferredVoice;
+    }
+
+    function speakText(text, rate = 1.0) {
+      if (!("speechSynthesis" in window) || !text) return;
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US";
+      utter.rate = rate;
+      if (state.preferredVoice) utter.voice = state.preferredVoice;
+      speechSynthesis.speak(utter);
+    }
+
+    // ---------------------------------------------------------
+    // 7. Audio Recording (16kbps + Adaptive Silence Detection + Warm Mic)
+    // ---------------------------------------------------------
+    function pickSupportedMime() {
+      if (typeof MediaRecorder === "undefined") return "";
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+      return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    }
+
+    async function ensureWarmStream() {
+      if (state.warmStream && state.warmStream.active) return state.warmStream;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      });
+      state.warmStream = stream;
+      $("releaseMicBtn").style.display = "inline-flex";
+      return stream;
+    }
+
+    function releaseWarmStream() {
+      if (state.warmStream) {
+        state.warmStream.getTracks().forEach((t) => t.stop());
+        state.warmStream = null;
+      }
+      if (state.audioCtx) {
+        state.audioCtx.close().catch(() => {});
+        state.audioCtx = null;
+      }
+      $("releaseMicBtn").style.display = "none";
+      $("meterLabel").textContent = "Micro đã tắt";
+      $("meterBar").style.width = "0%";
+    }
+
+    function startVadMonitor(stream, silenceMs, maxMs, onSilenceStop) {
+      try {
+        const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+        if (!state.audioCtx) state.audioCtx = new AudioContextCls();
+        if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+        const source = state.audioCtx.createMediaStreamSource(stream);
+        const analyser = state.audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        state.analyser = analyser;
+
+        const data = new Uint8Array(analyser.fftSize);
+        let heardVoice = false;
+        let silenceStart = 0;
+        const startTime = performance.now();
+        const SPEECH_THRESHOLD = 0.030;
+
+        function tick() {
+          if (!state.isRecording) {
+            $("meterBar").style.width = "0%";
+            try { source.disconnect(); } catch {}
+            return;
+          }
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = (data[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / data.length);
+          $("meterBar").style.width = Math.min(100, Math.round(rms * 420)) + "%";
+
+          const now = performance.now();
+          if (rms > SPEECH_THRESHOLD) {
+            heardVoice = true;
+            silenceStart = 0;
+            $("meterLabel").textContent = "Đang thu giọng đọc...";
+          } else if (heardVoice && $("autoStopCheck").checked) {
+            if (!silenceStart) silenceStart = now;
+            if (now - silenceStart >= silenceMs) {
+              try { source.disconnect(); } catch {}
+              onSilenceStop();
+              return;
+            }
+          }
+          if (now - startTime >= maxMs) {
+            try { source.disconnect(); } catch {}
+            onSilenceStop();
+            return;
+          }
+          state.vadRaf = requestAnimationFrame(tick);
+        }
+        state.vadRaf = requestAnimationFrame(tick);
+      } catch {}
+    }
+
+    // ---------------------------------------------------------
+    // 8. Browser Speech Recognition (Tier 1 — Word + Phrase LCS)
+    // ---------------------------------------------------------
+    const SpeechRecognitionCls = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+    const CONTRACTIONS = [
+      [/\bi'm\b/g, "i am"],
+      [/\byou've\b/g, "you have"],
+      [/\byou're\b/g, "you are"],
+      [/\bwe're\b/g, "we are"],
+      [/\bwe'll\b/g, "we will"],
+      [/\bthey're\b/g, "they are"],
+      [/\bshe's\b/g, "she is"],
+      [/\bhe's\b/g, "he is"],
+      [/\bit's\b/g, "it is"],
+      [/\bdon't\b/g, "do not"],
+      [/\bcan't\b/g, "cannot"],
+      [/\bwon't\b/g, "will not"],
+      [/\bdoesn't\b/g, "does not"],
+    ];
+
+    function normalizeForMatch(str) {
+      let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
+      CONTRACTIONS.forEach(([re, rep]) => { s = s.replace(re, rep); });
+      return s
+        .replace(/-/g, " ")
+        .replace(/[^a-z0-9\s]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function lcsLength(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          dp[i][j] = a[i - 1] === b[j - 1]
+            ? dp[i - 1][j - 1] + 1
+            : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function matchBrowserTranscript(alternatives, target) {
+      if (!target.isPhrase) {
+        const targetNorm = normalizeForMatch(target.text);
+        const validSet = new Set([targetNorm, ...(target.homophones || []).map(normalizeForMatch)]);
+        for (let i = 0; i < alternatives.length; i++) {
+          const alt = alternatives[i];
+          const transcript = normalizeForMatch(alt.transcript);
+          const tokens = transcript.split(" ").filter(Boolean);
+          const exactMatch = validSet.has(transcript) || (tokens.length <= 2 && tokens.some((t) => validSet.has(t)));
+          if (exactMatch) {
+            const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.86;
+            if (i === 0 || conf >= 0.72) {
+              return { matched: true, heard: alt.transcript, confidence: conf, ratio: 1 };
+            }
+          }
+        }
+        return { matched: false, heard: alternatives[0]?.transcript || "", confidence: alternatives[0]?.confidence || 0, ratio: 0 };
+      }
+
+      // Phrase matching: LCS token overlap ratio >= 0.85
+      const targetTokens = normalizeForMatch(target.text).split(" ").filter(Boolean);
+      let best = { matched: false, heard: alternatives[0]?.transcript || "", confidence: alternatives[0]?.confidence || 0, ratio: 0 };
+
+      for (let i = 0; i < alternatives.length; i++) {
+        const alt = alternatives[i];
+        const heardTokens = normalizeForMatch(alt.transcript).split(" ").filter(Boolean);
+        if (!heardTokens.length || !targetTokens.length) continue;
+        const common = lcsLength(targetTokens, heardTokens);
+        const denom = Math.max(targetTokens.length, heardTokens.length);
+        const ratio = common / denom;
+        const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
+
+        if (ratio > best.ratio) {
+          best = { matched: false, heard: alt.transcript, confidence: conf, ratio };
+        }
+        if (ratio >= 0.85 && (i === 0 || conf >= 0.72)) {
+          return { matched: true, heard: alt.transcript, confidence: conf, ratio };
+        }
+      }
+      return best;
+    }
+
+    // ---------------------------------------------------------
+    // 9. AI Grading (Cloudflare /api/grade priority -> Local Key fallback)
+    // ---------------------------------------------------------
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || "");
+          const idx = res.indexOf(",");
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function callCloudflareApi(payload) {
+      const headers = { "Content-Type": "application/json" };
+      if (state.appPin.trim()) headers["X-App-Pin"] = state.appPin.trim();
+      const res = await fetch("/api/grade", { method: "POST", headers, body: JSON.stringify(payload) });
+      const ct = res.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const err = new Error("Endpoint /api/grade không trả về JSON.");
+        err.fallbackEligible = true;
+        throw err;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        const err = new Error(data.error || `Lỗi Cloudflare API (${res.status})`);
+        err.code = data.code;
+        err.requiresPin = Boolean(data.requiresPin);
+        err.fallbackEligible = data.code === "MISSING_SERVER_KEY" || res.status === 404;
+        throw err;
+      }
+      return { ...data, via: "☁️ Cloudflare /api/grade" };
+    }
+
+    async function callDirectGeminiApi(payload) {
+      const apiKey = state.localApiKey.trim();
+      if (!apiKey) {
+        const err = new Error("Chưa có Gemini API Key cục bộ. Bấm '⚙️ Cài đặt' để nhập key dự phòng.");
+        err.code = "NO_LOCAL_KEY";
+        throw err;
+      }
+      const cleanMime = (payload.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+      const model = state.localModel || "gemini-2.5-flash";
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const isPhrase = Boolean(payload.isPhrase);
+      const prompt = isPhrase
+        ? [
+            `You are a strict US English pronunciation coach for Vietnamese learners.`,
+            `Target phrase: "${payload.text}" (${payload.ipa}).`,
+            `Focus IPA phoneme: ${payload.targetPhoneme} (especially in "${payload.targetWord}").`,
+            `Listen carefully to the user's audio and evaluate:`,
+            `1) Accuracy of ${payload.targetPhoneme} inside "${payload.targetWord}" and the phrase,`,
+            `2) Missing final consonants (ending sounds), word linking, and natural stress/rhythm.`,
+            `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
+            `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1-2 concise Vietnamese sentences under 32 words pointing out the target phoneme, ending sounds, or linking"}`,
+          ].join("\n")
+        : [
+            `You are a strict US English pronunciation coach for Vietnamese learners.`,
+            `Target word: "${payload.text}" (${payload.ipa}). Target IPA phoneme: ${payload.targetPhoneme}.`,
+            `Listen carefully to the user's audio and evaluate both the word and the target phoneme.`,
+            `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
+            `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "string", "tip": "1 concise Vietnamese articulatory tip under 18 words"}`,
+          ].join("\n");
+
+      const body = {
+        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: cleanMime, data: payload.audioBase64 } }] }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: isPhrase ? 200 : 130,
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      };
+
+      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) {
+        if (res.status === 429) throw new Error("Chạm giới hạn lượt miễn phí (429). Đợi vài giây rồi thử lại.");
+        if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error(`API Key cục bộ không hợp lệ (${res.status}).`);
+        throw new Error(`Lỗi gọi Gemini (${res.status}).`);
+      }
+
+      const json = await res.json();
+      const rawText = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      const cleaned = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
+      let parsed;
+      try { parsed = JSON.parse(cleaned); }
+      catch {
+        const m = cleaned.match(/\{[\s\S]*\}/);
+        if (!m) throw new Error("Không đọc được JSON phản hồi từ Gemini.");
+        parsed = JSON.parse(m[0]);
+      }
+
+      const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
+      const ok = typeof parsed.ok === "boolean" ? parsed.ok : score >= 75;
+      return {
+        ok,
+        score,
+        isPhrase,
+        heard: String(parsed.heard || "").trim(),
+        tip:
+          String(parsed.tip || "").trim() ||
+          (ok
+            ? isPhrase
+              ? "Phát âm cả cụm tự nhiên, rõ âm mục tiêu và âm cuối."
+              : "Phát âm rõ và đạt chuẩn."
+            : isPhrase
+              ? "Chú ý giữ rõ âm mục tiêu, bật đủ âm cuối và nối âm mượt hơn."
+              : "Hãy chỉnh lại khẩu hình và thử lại."),
+        via: "🔑 Key cục bộ",
+      };
+    }
+
+    async function gradeWithAI(blob, target) {
+      if (state.gradingInFlight) return;
+      state.gradingInFlight = true;
+      const t0 = performance.now();
+      const waitDesc = target.isPhrase
+        ? `Đang gửi cụm "${escapeHtml(target.text)}" để AI soi âm ${escapeHtml(target.phoneme.ipa)}, âm cuối & nối âm...`
+        : "Đang tải đoạn thu 16kbps siêu nhẹ lên chấm khẩu hình...";
+      showResult("neutral", "⏳ Đang nhờ AI phân tích âm thanh...", "Gemini AI", waitDesc);
+
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const payload = {
+          text: target.text,
+          word: target.text, // Tương thích ngược nếu Cloudflare vẫn đang chạy grade.js v1
+          targetWord: target.targetWord,
+          ipa: target.ipa,
+          targetPhoneme: target.phoneme.ipa,
+          isPhrase: target.isPhrase,
+          mimeType: blob.type || state.audioMimeType || "audio/webm",
+          audioBase64,
+        };
+
+        let result;
+        const cfPreferred = state.routePref === "cloudflare" || (state.routePref === "auto" && location.protocol !== "file:");
+
+        if (state.routePref === "local") {
+          result = await callDirectGeminiApi(payload);
+        } else if (cfPreferred) {
+          const shouldTryCf = state.routePref === "cloudflare" || state.cfHealth.available || !state.cfHealth.checked;
+          if (shouldTryCf) {
+            try {
+              result = await callCloudflareApi(payload);
+            } catch (cfErr) {
+              if (state.routePref === "auto" && cfErr.fallbackEligible && state.localApiKey.trim()) {
+                result = await callDirectGeminiApi(payload);
+                result.via = "🔑 Dự phòng cục bộ";
+              } else {
+                throw cfErr;
+              }
+            }
+          } else {
+            result = await callDirectGeminiApi(payload);
+            result.via = "🔑 Dự phòng cục bộ";
+          }
+        } else {
+          result = await callDirectGeminiApi(payload);
+        }
+
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+        const heardLine = result.heard ? `AI nghe được: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
+        const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong><br/>💡 ${escapeHtml(result.tip)}`;
+
+        if (result.ok) {
+          markMastered(target.phoneme.id, true);
+          if (target.isPhrase) markPhrasePassed(target.text);
+          showResult(
+            "pass",
+            `✅ ${target.isPhrase ? "Đọc cụm mượt rồi!" : "Chuẩn rồi!"} (${result.score}/100)`,
+            `${result.via} • ${elapsed}s`,
+            bodyHtml,
+            false
+          );
+        } else {
+          showResult("fail", `🎯 Cần chỉnh nhẹ (${result.score}/100)`, `${result.via} • ${elapsed}s`, bodyHtml, false);
+        }
+      } catch (err) {
+        let extra = "";
+        if (err.requiresPin) {
+          extra = `<br/><button class="btn" style="margin-top:6px;padding:5px 10px;font-size:0.78rem;" onclick="openSettingsModal('pin')">🔐 Nhập mã PIN</button>`;
+        } else if (err.code === "NO_LOCAL_KEY" || err.code === "MISSING_SERVER_KEY") {
+          extra = `<br/><button class="btn" style="margin-top:6px;padding:5px 10px;font-size:0.78rem;" onclick="openSettingsModal('key')">⚙️ Mở cài đặt</button>`;
+        }
+        showResult("error", "⚠️ Không chấm được bằng AI", "Lỗi kết nối", `${escapeHtml(err.message)}${extra}`, false);
+      } finally {
+        state.gradingInFlight = false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 10. Record & Grade Controller
+    // ---------------------------------------------------------
+    async function startRecording() {
+      if (state.isRecording || state.gradingInFlight) return;
+      const target = getCurrentTarget();
+      state.lastRecordedTarget = target;
+      state.speechResult = null;
+      state.audioChunks = [];
+
+      const useBrowser = (state.mode === "browser" || state.mode === "hybrid") && Boolean(SpeechRecognitionCls);
+      const useRecorder = state.mode === "ai" || state.mode === "hybrid" || !SpeechRecognitionCls;
+
+      if (state.mode === "browser" && !SpeechRecognitionCls) {
+        showResult("error", "⚠️ Trình duyệt không hỗ trợ Chấm nhanh", "Web Speech API", "Hãy chuyển sang chế độ <strong>🧠 AI chi tiết</strong>.");
+        return;
+      }
+
+      let stream = null;
+      if (useRecorder) {
+        try { stream = await ensureWarmStream(); }
+        catch {
+          showResult("error", "⚠️ Chưa cấp quyền Micro", "Micro", "Hãy cho phép trình duyệt dùng micro (chạy qua HTTPS hoặc localhost).");
+          return;
+        }
+      }
+
+      state.isRecording = true;
+      updateRecordButton(true);
+      clearResult();
+      $("meterLabel").textContent = target.isPhrase
+        ? "Đang lắng nghe cụm từ — đọc tự nhiên cả cụm..."
+        : "Đang lắng nghe — hãy đọc ngay...";
+
+      if (useRecorder && stream) {
+        const mime = pickSupportedMime();
+        state.audioMimeType = mime || "audio/webm";
+        const options = { audioBitsPerSecond: 16000 };
+        if (mime) options.mimeType = mime;
+
+        const recorder = new MediaRecorder(stream, options);
+        state.mediaRecorder = recorder;
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
+        recorder.onstop = () => handleRecordingFinished(target);
+        recorder.start(100);
+
+        startVadMonitor(stream, target.silenceMs, target.maxMs, () => {
+          if (state.isRecording) stopRecording();
+        });
+      }
+
+      if (useBrowser) {
+        try {
+          const rec = new SpeechRecognitionCls();
+          rec.lang = "en-US";
+          rec.interimResults = false;
+          rec.maxAlternatives = 5;
+          rec.continuous = false;
+          state.speechRec = rec;
+
+          rec.onresult = (event) => {
+            const alts = event.results?.[0] ? Array.from(event.results[0]) : [];
+            state.speechResult = matchBrowserTranscript(alts, target);
+            if (state.mode === "browser" && state.isRecording) stopRecording();
+          };
+          rec.onerror = () => { if (state.mode === "browser" && state.isRecording) stopRecording(); };
+          rec.onend = () => { if (state.mode === "browser" && state.isRecording) finalizeBrowserOnly(target); };
+          rec.start();
+        } catch {}
+      }
+    }
+
+    function stopRecording() {
+      if (!state.isRecording) return;
+      state.isRecording = false;
+      updateRecordButton(false);
+      if (state.vadRaf) cancelAnimationFrame(state.vadRaf);
+      $("meterBar").style.width = "0%";
+      $("meterLabel").textContent = "Đang xử lý...";
+
+      if (state.speechRec) { try { state.speechRec.stop(); } catch {} }
+
+      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+        state.mediaRecorder.stop();
+      } else if (state.mode === "browser") {
+        const target = state.lastRecordedTarget || getCurrentTarget();
+        setTimeout(() => finalizeBrowserOnly(target), 250);
+      }
+    }
+
+    function finalizeBrowserOnly(target) {
+      state.isRecording = false;
+      updateRecordButton(false);
+      $("meterLabel").textContent = "Micro sẵn sàng";
+      const sr = state.speechResult;
+      if (sr && sr.matched) {
+        markMastered(target.phoneme.id, true);
+        if (target.isPhrase) markPhrasePassed(target.text);
+        const pct = Math.round((sr.ratio || sr.confidence || 0.9) * 100);
+        showResult(
+          "pass",
+          `✅ Chuẩn xác! ("${escapeHtml(sr.heard)}")`,
+          `Trình duyệt • ${pct}%`,
+          `Khớp ${target.isPhrase ? "cụm" : "từ"} <strong>${escapeHtml(target.text)}</strong> ${escapeHtml(target.ipa)}.`,
+          false
+        );
+      } else {
+        const heard = sr?.heard ? `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>.` : "Chưa nhận diện rõ giọng vừa đọc.";
+        showResult(
+          "fail",
+          `🎯 Chưa khớp "${escapeHtml(target.text)}"`,
+          "Trình duyệt",
+          `${heard} Thử đọc lại rõ âm cuối hơn, hoặc chuyển sang Hybrid / AI để soi lỗi chi tiết.`
+        );
+      }
+    }
+
+    async function handleRecordingFinished(target) {
+      $("meterLabel").textContent = "Micro sẵn sàng";
+      const blob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
+      if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+      state.lastBlob = blob;
+      state.lastBlobUrl = URL.createObjectURL(blob);
+
+      const audioEl = $("audioPlayback");
+      audioEl.src = state.lastBlobUrl;
+      audioEl.style.display = "inline-block";
+
+      if (blob.size < 450) {
+        showResult("fail", "🔇 Đoạn ghi âm quá ngắn", "Micro", "Hãy bấm ghi âm rồi đọc rõ mục tiêu đang chọn.");
+        return;
+      }
+
+      if (state.mode === "ai") {
+        await gradeWithAI(blob, target);
+        return;
+      }
+
+      if (!state.speechResult && SpeechRecognitionCls) {
+        await new Promise((r) => setTimeout(r, target.isPhrase ? 320 : 220));
+      }
+
+      const sr = state.speechResult;
+      if (sr && sr.matched) {
+        markMastered(target.phoneme.id, true);
+        if (target.isPhrase) markPhrasePassed(target.text);
+        const pct = Math.round((sr.ratio || sr.confidence || 0.9) * 100);
+        const extraHint = target.isPhrase
+          ? `Khớp cả cụm <strong>${escapeHtml(target.text)}</strong> không tốn lượt AI. Bấm nút bên dưới nếu muốn AI soi sâu âm <strong>${escapeHtml(target.phoneme.ipa)}</strong>, âm cuối và nối âm.`
+          : `Khớp <strong>${escapeHtml(target.text)}</strong> (${escapeHtml(target.ipa)}) không tốn lượt AI. Bạn vẫn có thể bấm bên dưới để AI soi kỹ âm <strong>${escapeHtml(target.phoneme.ipa)}</strong>.`;
+        showResult(
+          "pass",
+          `⚡ Đạt tức thì! ("${escapeHtml(sr.heard)}")`,
+          `Hybrid • Trình duyệt ${pct}%`,
+          extraHint,
+          true
+        );
+      } else {
+        await gradeWithAI(blob, target);
+      }
+    }
+
+    function updateRecordButton(recording) {
+      const btn = $("recordBtn");
+      const target = getCurrentTarget();
+      btn.classList.toggle("recording", recording);
+      btn.classList.toggle("phrase-mode", target.isPhrase && !recording);
+      $("recordIcon").textContent = recording ? "⏹️" : "🎤";
+      if (recording) {
+        $("recordLabel").textContent = "Đang thu... (Bấm để dừng)";
+      } else {
+        const shortText = target.text.length > 34 ? target.text.slice(0, 33) + "…" : target.text;
+        $("recordLabel").textContent = target.isPhrase ? `Đọc cụm: "${shortText}"` : `Đọc từ: "${shortText}"`;
+      }
+    }
+
+    function showResult(type, title, badge, bodyHtml, showAskAi = false) {
+      const card = $("resultCard");
+      card.className = "result-card show" + (type !== "neutral" ? " " + type : "");
+      $("resultTitle").innerHTML = title;
+      $("resultBadge").textContent = badge;
+      $("resultBody").innerHTML = bodyHtml;
+      $("askAiBtn").style.display = showAskAi && state.lastBlob ? "inline-flex" : "none";
+    }
+
+    function clearResult() {
+      $("resultCard").className = "result-card";
+      $("audioPlayback").style.display = "none";
+      $("askAiBtn").style.display = "none";
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    // ---------------------------------------------------------
+    // 11. Settings Modal & Events
+    // ---------------------------------------------------------
+    function openSettingsModal(focusTarget = null) {
+      $("sheetsUrlInput").value = state.sheetsUrl;
+      $("routePrefSelect").value = state.routePref;
+      $("apiKeyInput").value = state.localApiKey;
+      $("appPinInput").value = state.appPin;
+      $("localModelSelect").value = state.localModel;
+      updateConnectionStatusUI();
+      updateSheetsStatusUI();
+      $("settingsModal").classList.add("open");
+      if (focusTarget === "pin") setTimeout(() => $("appPinInput").focus(), 60);
+      else if (focusTarget === "sheets") setTimeout(() => $("sheetsUrlInput").focus(), 60);
+      else if (focusTarget === "key") setTimeout(() => $("apiKeyInput").focus(), 60);
+    }
+
+    function closeSettingsModal() {
+      $("settingsModal").classList.remove("open");
+    }
+
+    $("categoryTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      state.category = btn.dataset.cat;
+      document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.toggle("active", t === btn));
+      renderGrid();
+    });
+
+    $("searchInput").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      renderGrid();
+    });
+
+    $("modeSwitch").addEventListener("click", (e) => {
+      const btn = e.target.closest(".mode-btn");
+      if (!btn) return;
+      state.mode = btn.dataset.mode;
+      localStorage.setItem(STORAGE.mode, state.mode);
+      renderDetail();
+      if (isIOS && state.mode === "hybrid") {
+        showResult("neutral", "💡 Mẹo trên iPhone/Safari", "iOS", "Nếu Safari bị khựng ở Hybrid, gạt sang <strong>🧠 AI chi tiết</strong> là mượt ngay.");
+      }
+    });
+
+    // Clicking wordStage switches target back to single word (unless clicking inner buttons)
+    $("wordStage").addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      if (state.selectedPhraseIdx !== null) {
+        selectTargetPhrase(null, true);
+      } else {
+        speakText(getCurrentTarget().text, 1.0);
+      }
+    });
+
+    $("backToWordBtn").addEventListener("click", () => selectTargetPhrase(null, false));
+    $("newRoundBtn").addEventListener("click", () => rollNewRound(true));
+    $("swapWordBtn").addEventListener("click", (e) => { e.stopPropagation(); swapCurrentWord(); });
+    $("speakNormalBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const t = getCurrentTarget();
+      speakText(t.text, t.isPhrase ? 0.94 : 1.0);
+    });
+    $("speakSlowBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      speakText(getCurrentTarget().text, 0.7);
+    });
+    $("recordBtn").addEventListener("click", () => (state.isRecording ? stopRecording() : startRecording()));
+    $("releaseMicBtn").addEventListener("click", releaseWarmStream);
+    $("syncSheetsBtn").addEventListener("click", () => syncFromGoogleSheets(true, false));
+
+    $("askAiBtn").addEventListener("click", () => {
+      if (!state.lastBlob) return;
+      const target = state.lastRecordedTarget || getCurrentTarget();
+      gradeWithAI(state.lastBlob, target);
+    });
+
+    $("toggleMasterBtn").addEventListener("click", () => {
+      markMastered(state.selectedId, !state.mastered.has(state.selectedId));
+    });
+
+    $("resetProgressBtn").addEventListener("click", () => {
+      if (!confirm("Đặt lại toàn bộ tiến độ 44 âm và các cụm đã đạt?")) return;
+      state.mastered.clear();
+      state.masteredPhrases.clear();
+      localStorage.removeItem(STORAGE.mastered);
+      localStorage.removeItem(STORAGE.masteredPhrases);
+      renderAll();
+    });
+
+    $("prevBtn").addEventListener("click", () => {
+      state.selectedId = state.selectedId <= 1 ? 44 : state.selectedId - 1;
+      state.selectedPhraseIdx = null;
+      clearResult();
+      renderAll();
+    });
+
+    $("nextBtn").addEventListener("click", () => {
+      state.selectedId = state.selectedId >= 44 ? 1 : state.selectedId + 1;
+      state.selectedPhraseIdx = null;
+      clearResult();
+      renderAll();
+    });
+
+    $("settingsBtn").addEventListener("click", () => openSettingsModal(null));
+    $("statusPill").addEventListener("click", () => openSettingsModal("key"));
+    $("sheetsPill").addEventListener("click", () => openSettingsModal("sheets"));
+    $("closeModalBtn").addEventListener("click", closeSettingsModal);
+    $("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettingsModal(); });
+
+    $("toggleKeyVisBtn").addEventListener("click", () => {
+      const inp = $("apiKeyInput");
+      inp.type = inp.type === "password" ? "text" : "password";
+    });
+
+    $("recheckBtn").addEventListener("click", async () => {
+      $("cfStatusDetail").textContent = "Đang kiểm tra...";
+      await checkCloudflareBackend();
+    });
+
+    $("testSheetsBtn").addEventListener("click", async () => {
+      state.sheetsUrl = $("sheetsUrlInput").value.trim();
+      localStorage.setItem(STORAGE.sheetsUrl, state.sheetsUrl);
+      await syncFromGoogleSheets(true, false);
+    });
+
+    $("saveSettingsBtn").addEventListener("click", async () => {
+      const prevUrl = state.sheetsUrl;
+      state.sheetsUrl = $("sheetsUrlInput").value.trim();
+      state.routePref = $("routePrefSelect").value;
+      state.localApiKey = $("apiKeyInput").value.trim();
+      state.appPin = $("appPinInput").value.trim();
+      state.localModel = $("localModelSelect").value;
+
+      localStorage.setItem(STORAGE.sheetsUrl, state.sheetsUrl);
+      localStorage.setItem(STORAGE.routePref, state.routePref);
+      localStorage.setItem(STORAGE.apiKey, state.localApiKey);
+      localStorage.setItem(STORAGE.appPin, state.appPin);
+      localStorage.setItem(STORAGE.localModel, state.localModel);
+
+      if (!state.sheetsUrl) {
+        localStorage.removeItem(STORAGE.sheetsCache);
+        localStorage.removeItem(STORAGE.sheetsMeta);
+        state.phonemes = DEFAULT_PHONEMES;
+        state.sheetsMeta = null;
+        state.selectedPhraseIdx = null;
+        renderAll();
+      } else if (state.sheetsUrl !== prevUrl) {
+        await syncFromGoogleSheets(true, false);
+      }
+
+      updateConnectionStatusUI();
+      updateSheetsStatusUI();
+      closeSettingsModal();
+    });
+
+    $("clearKeyBtn").addEventListener("click", () => {
+      state.localApiKey = "";
+      localStorage.removeItem(STORAGE.apiKey);
+      $("apiKeyInput").value = "";
+      updateConnectionStatusUI();
+      showToast("Đã xóa API Key cục bộ.");
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if ($("settingsModal").classList.contains("open")) {
+        if (e.key === "Escape") closeSettingsModal();
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "r") { e.preventDefault(); state.isRecording ? stopRecording() : startRecording(); }
+      else if (key === "l") {
+        const t = getCurrentTarget();
+        speakText(t.text, t.isPhrase ? 0.94 : 1.0);
+      }
+      else if (key === "s") { speakText(getCurrentTarget().text, 0.7); }
+      else if (key === "n") { swapCurrentWord(); }
+      else if (key === "0") { selectTargetPhrase(null, true); }
+      else if (key >= "1" && key <= "9") {
+        const idx = Number(key) - 1;
+        const phrases = getActiveWord(getSelectedPhoneme()).p || [];
+        if (idx < phrases.length) selectTargetPhrase(idx, true);
+      }
+      else if (key === "arrowleft") { e.preventDefault(); $("prevBtn").click(); }
+      else if (key === "arrowright") { e.preventDefault(); $("nextBtn").click(); }
+    });
+
+    window.openSettingsModal = openSettingsModal;
+
+    // Boot
+    rollNewRound(true);
+    checkCloudflareBackend();
+    if (state.sheetsUrl.trim()) {
+      syncFromGoogleSheets(false, true);
+    }
+  </script>
+</body>
+</html>
