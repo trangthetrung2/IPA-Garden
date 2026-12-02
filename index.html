@@ -1059,8 +1059,8 @@
         <!-- Unified Record & Grading Zone -->
         <div class="record-zone">
           <div class="mode-switch" id="modeSwitch">
-            <button class="mode-btn active" data-mode="ai" type="button">Chấm AI</button>
-            <button class="mode-btn" data-mode="hybrid" type="button">Hybrid</button>
+            <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
+            <button class="mode-btn" data-mode="ai" type="button">Chấm AI</button>
             <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
           </div>
 
@@ -1180,7 +1180,7 @@
       mastered: "ipa44_mastered_v2",
       goldStars: "ipa44_gold_stars_v6",
       masteredPhrases: "ipa44_mastered_phrases_v3",
-      mode: "ipa44_grade_mode_v7",
+      mode: "ipa44_grade_mode_v8",
     };
 
     // Random sẵn từ đơn và câu cho toàn bộ 44 âm mỗi lần mở/tải lại trang
@@ -1209,7 +1209,7 @@
       activePhraseIdxByPhoneme: initialRandom.phraseMap,
       category: "all",
       search: "",
-      mode: localStorage.getItem(STORAGE.mode) || "ai", // Mặc định Chấm AI nghiêm khắc
+      mode: localStorage.getItem(STORAGE.mode) || "hybrid", // Mặc định Hybrid từ đầu
       mastered: new Set(JSON.parse(localStorage.getItem(STORAGE.mastered) || "[]")),
       goldStars: new Set(JSON.parse(localStorage.getItem(STORAGE.goldStars) || "[]")),
       masteredPhrases: new Set(JSON.parse(localStorage.getItem(STORAGE.masteredPhrases) || "[]")),
@@ -1234,6 +1234,12 @@
       },
       speechRec: null,
       speechResult: null,
+      speechInterimResult: null,
+      speechError: null,
+      speechEnded: false,
+      recSessionId: 0,
+      browserFinalizedSessionId: 0,
+      browserStopTimer: null,
       lastBlob: null,
       lastBlobUrl: null,
       lastRecordedTarget: null,
@@ -2260,22 +2266,25 @@
         return { matched: false, heard: alternatives[0]?.transcript || "", confidence: 0, ratio: 0 };
       }
 
+      const alt = alternatives[0];
+      if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
+
+      // Safari & interim results frequently leave confidence === 0; treat missing confidence as neutral-pass (0.9)
+      const hasRawConf = typeof alt.confidence === "number" && alt.confidence > 0;
+      const conf = hasRawConf ? alt.confidence : 0.9;
+      const confPass = !hasRawConf || conf >= 0.82;
+
       if (!target.isPhrase) {
         const targetNorm = normalizeForMatch(target.text);
         const validSet = new Set([targetNorm, ...(target.homophones || []).map(normalizeForMatch)]);
-        const alt = alternatives[0];
-        if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
         const transcript = normalizeForMatch(alt.transcript);
-        const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
-        if (validSet.has(transcript) && conf >= 0.88) {
+        if (validSet.has(transcript) && confPass) {
           return { matched: true, heard: alt.transcript, confidence: conf, ratio: 1 };
         }
         return { matched: false, heard: alt.transcript || "", confidence: conf, ratio: 0 };
       }
 
       const targetTokens = normalizeForMatch(target.text).split(" ").filter(Boolean);
-      const alt = alternatives[0];
-      if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
       const heardTokens = normalizeForMatch(alt.transcript).split(" ").filter(Boolean);
       if (!heardTokens.length || !targetTokens.length) {
         return { matched: false, heard: alt.transcript || "", confidence: 0, ratio: 0 };
@@ -2283,8 +2292,7 @@
       const common = lcsLength(targetTokens, heardTokens);
       const denom = Math.max(targetTokens.length, heardTokens.length);
       const ratio = common / denom;
-      const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
-      if (ratio === 1 && conf >= 0.88) {
+      if (ratio === 1 && confPass) {
         return { matched: true, heard: alt.transcript, confidence: conf, ratio };
       }
       return { matched: false, heard: alt.transcript || "", confidence: conf, ratio };
@@ -2378,15 +2386,206 @@
     }
 
     // ---------------------------------------------------------
-    // 9. Record & Grade Controller (On-Demand Mic)
+    // 9. Record & Grade Controller (On-Demand Mic + Reliable SpeechRecognition)
     // ---------------------------------------------------------
+    function cleanupSpeechRec() {
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
+      if (state.speechRec) {
+        const oldRec = state.speechRec;
+        state.speechRec = null;
+        try {
+          oldRec.onresult = null;
+          oldRec.onerror = null;
+          oldRec.onend = null;
+          oldRec.onaudiostart = null;
+          oldRec.onspeechstart = null;
+          oldRec.abort();
+        } catch {}
+      }
+    }
+
+    function describeSpeechError(errCode) {
+      switch (errCode) {
+        case "not-allowed":
+        case "service-not-allowed":
+          return {
+            title: "⚠️ Trình duyệt chặn nhận diện giọng nói",
+            badge: `Web Speech • ${errCode}`,
+            body: "Hãy cấp quyền <strong>Micro</strong> (và bật <strong>Dictation / Đọc chính tả</strong> nếu dùng Safari trên Mac/iPhone), hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.",
+          };
+        case "network":
+          return {
+            title: "⚠️ Trình duyệt không kết nối được máy chủ nhận diện giọng nói",
+            badge: "Web Speech • network",
+            body: "Trình duyệt hiện tại (như Brave/Arc hoặc mạng chặn Web Speech) không chạy được chế độ <strong>Nhanh</strong>. Hãy chuyển sang <strong>Chấm AI</strong> hoặc <strong>Hybrid</strong>.",
+          };
+        case "audio-capture":
+          return {
+            title: "⚠️ Không truy cập được Micro",
+            badge: "Web Speech • audio-capture",
+            body: "Micro đang bận hoặc chưa sẵn sàng. Hãy đóng ứng dụng khác dùng mic rồi thử lại.",
+          };
+        case "language-not-supported":
+          return {
+            title: "⚠️ Trình duyệt chưa hỗ trợ giọng en-US",
+            badge: "Web Speech",
+            body: "Hãy chuyển sang <strong>Chấm AI</strong> để chấm trực tiếp bằng Gemini.",
+          };
+        default:
+          return null;
+      }
+    }
+
+    function launchSpeechRecognition(target, effectiveMode, sessionId, allowRetry = true) {
+      cleanupSpeechRec();
+      const startedAt = performance.now();
+      let gotSpeechEvent = false;
+      let latestError = null;
+
+      try {
+        const rec = new SpeechRecognitionCls();
+        rec.lang = "en-US";
+        rec.interimResults = true; // Giữ phiên ổn định trên Safari/iOS & hiện chữ nghe trực tiếp
+        rec.maxAlternatives = 3;
+        rec.continuous = false;
+        state.speechRec = rec;
+
+        rec.onaudiostart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang nghe — hãy đọc rõ...";
+            $("meterBar").style.width = "32%";
+          }
+        };
+
+        rec.onspeechstart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          gotSpeechEvent = true;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang thu giọng đọc...";
+            $("meterBar").style.width = "72%";
+          }
+        };
+
+        rec.onresult = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          gotSpeechEvent = true;
+
+          // Gom toàn bộ kết quả (cả final lẫn interim) để không bị rớt chữ trên Safari
+          let finalTranscript = "";
+          let finalConf = 0;
+          let interimTranscript = "";
+          let lastAlts = [];
+
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const first = res?.[0];
+            if (!first) continue;
+            if (res.isFinal) {
+              finalTranscript += (finalTranscript ? " " : "") + first.transcript;
+              if (typeof first.confidence === "number" && first.confidence > 0) {
+                finalConf = first.confidence;
+              }
+            } else {
+              interimTranscript += (interimTranscript ? " " : "") + first.transcript;
+            }
+            if (i === event.results.length - 1) {
+              lastAlts = Array.from(res);
+            }
+          }
+
+          if (interimTranscript.trim()) {
+            state.speechInterimResult = matchBrowserTranscript(
+              [{ transcript: interimTranscript.trim(), confidence: 0 }],
+              target
+            );
+            if (effectiveMode === "browser" && state.isRecording) {
+              $("meterLabel").textContent = `Đang nghe: "${interimTranscript.trim()}"`;
+              $("meterBar").style.width = "88%";
+            }
+          }
+
+          if (finalTranscript.trim()) {
+            const alts = event.results.length === 1 && lastAlts.length
+              ? lastAlts
+              : [{ transcript: finalTranscript.trim(), confidence: finalConf }];
+            state.speechResult = matchBrowserTranscript(alts, target);
+            if (effectiveMode === "browser" && state.isRecording) {
+              stopRecording();
+            } else if (effectiveMode === "hybrid" && state.isRecording && state.speechResult.matched) {
+              // Khớp nhanh trong chế độ Hybrid -> dừng thu sớm cho mượt
+              setTimeout(() => {
+                if (sessionId === state.recSessionId && state.isRecording) stopRecording();
+              }, 160);
+            }
+          }
+        };
+
+        rec.onerror = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          latestError = event?.error || "unknown";
+          state.speechError = latestError;
+        };
+
+        rec.onend = () => {
+          if (sessionId !== state.recSessionId) return;
+          const elapsed = performance.now() - startedAt;
+
+          // Safari/Chrome đôi khi tự ngắt ngay lập tức (<350ms) lúc vừa khởi tạo mic -> tự thử lại 1 lần
+          if (
+            effectiveMode === "browser" &&
+            allowRetry &&
+            state.isRecording &&
+            elapsed < 350 &&
+            !gotSpeechEvent &&
+            !state.speechResult &&
+            !state.speechInterimResult &&
+            (!latestError || latestError === "aborted" || latestError === "no-speech")
+          ) {
+            state.speechError = null;
+            setTimeout(() => {
+              if (sessionId === state.recSessionId && state.isRecording) {
+                launchSpeechRecognition(target, effectiveMode, sessionId, false);
+              }
+            }, 140);
+            return;
+          }
+
+          state.speechEnded = true;
+          if (effectiveMode === "browser") {
+            finalizeBrowserOnly(target, sessionId);
+          }
+        };
+
+        rec.start();
+      } catch (err) {
+        state.speechError = err?.name || "start-failed";
+        state.speechEnded = true;
+        if (effectiveMode === "browser") {
+          finalizeBrowserOnly(target, sessionId);
+        }
+      }
+    }
+
     async function startRecording() {
       if (state.isRecording || state.gradingInFlight) return;
+      if ("speechSynthesis" in window) {
+        try { speechSynthesis.cancel(); } catch {}
+      }
+
       const target = getCurrentTarget();
+      const sessionId = ++state.recSessionId;
       state.lastRecordedTarget = target;
       state.speechResult = null;
+      state.speechInterimResult = null;
+      state.speechError = null;
+      state.speechEnded = false;
       state.audioChunks = [];
       resetSpeechStats();
+      cleanupSpeechRec();
 
       const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -2397,7 +2596,17 @@
       const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
 
       if (effectiveMode === "browser" && !SpeechRecognitionCls) {
-        showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Chấm AI</strong>.");
+        showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Hybrid</strong> hoặc <strong>Chấm AI</strong>.");
+        return;
+      }
+
+      // Chế độ Nhanh: gọi SpeechRecognition đồng bộ ngay trong cử chỉ bấm (không await) để Safari không chặn
+      if (effectiveMode === "browser") {
+        state.isRecording = true;
+        updateRecordButton(true);
+        clearResult();
+        $("meterLabel").textContent = "Đang khởi động nhận diện nhanh...";
+        launchSpeechRecognition(target, effectiveMode, sessionId, true);
         return;
       }
 
@@ -2410,10 +2619,18 @@
         }
       }
 
+      // Nếu người dùng đã bấm thao tác khác trong lúc chờ quyền micro thì dừng
+      if (sessionId !== state.recSessionId) {
+        releaseActiveStream();
+        return;
+      }
+
       state.isRecording = true;
       updateRecordButton(true);
       clearResult();
-      $("meterLabel").textContent = "Đang thu — hãy đọc tự nhiên...";
+      $("meterLabel").textContent = target.isIsolatedPhoneme && state.mode !== "ai"
+        ? "Âm đơn dùng AI soi khẩu hình — hãy đọc..."
+        : "Đang thu — hãy đọc tự nhiên...";
 
       if (useRecorder && stream) {
         const mime = pickSupportedMime();
@@ -2427,73 +2644,82 @@
         recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
         recorder.onstop = () => {
           releaseActiveStream();
-          handleRecordingFinished(target, effectiveMode);
+          handleRecordingFinished(target, effectiveMode, sessionId);
         };
         recorder.start(100);
 
         startVadMonitor(stream, target.silenceMs, () => {
-          if (state.isRecording) stopRecording();
+          if (state.isRecording && sessionId === state.recSessionId) stopRecording();
         });
       }
 
       if (useBrowser) {
-        try {
-          const rec = new SpeechRecognitionCls();
-          rec.lang = "en-US";
-          rec.interimResults = false;
-          rec.maxAlternatives = 3;
-          rec.continuous = false;
-          state.speechRec = rec;
-
-          rec.onresult = (event) => {
-            const alts = event.results?.[0] ? Array.from(event.results[0]) : [];
-            state.speechResult = matchBrowserTranscript(alts, target);
-            if (effectiveMode === "browser" && state.isRecording) stopRecording();
-          };
-          rec.onerror = () => { if (effectiveMode === "browser" && state.isRecording) stopRecording(); };
-          rec.onend = () => { if (effectiveMode === "browser" && state.isRecording) finalizeBrowserOnly(target); };
-          rec.start();
-        } catch {}
+        launchSpeechRecognition(target, effectiveMode, sessionId, false);
       }
     }
 
     function stopRecording() {
       if (!state.isRecording) return;
+      const sessionId = state.recSessionId;
       state.isRecording = false;
       updateRecordButton(false);
       if (state.vadRaf) cancelAnimationFrame(state.vadRaf);
       $("meterBar").style.width = "0%";
       $("meterLabel").textContent = "Đang xử lý...";
 
-      if (state.speechRec) { try { state.speechRec.stop(); } catch {} }
+      if (state.speechRec) {
+        try { state.speechRec.stop(); } catch {}
+      }
 
       if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
         state.mediaRecorder.stop();
       } else {
         releaseActiveStream();
-        if (state.mode === "browser") {
-          const target = state.lastRecordedTarget || getCurrentTarget();
-          setTimeout(() => finalizeBrowserOnly(target), 250);
-        }
+        // Chế độ Nhanh: chờ rec.onend trả về kết quả cuối (fallback tối đa 1.4s nếu trình duyệt không bắn onend)
+        const target = state.lastRecordedTarget || getCurrentTarget();
+        if (state.browserStopTimer) clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = setTimeout(() => {
+          finalizeBrowserOnly(target, sessionId);
+        }, 1400);
       }
     }
 
-    function finalizeBrowserOnly(target) {
+    function finalizeBrowserOnly(target, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
+      if (state.browserFinalizedSessionId === sessionId) return;
+      state.browserFinalizedSessionId = sessionId;
+
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
       state.isRecording = false;
       updateRecordButton(false);
       releaseActiveStream();
+      $("meterBar").style.width = "0%";
       $("meterLabel").textContent = "Bấm micro để đọc";
-      const sr = state.speechResult;
+
+      // Ưu tiên kết quả chính thức; nếu Safari ngắt sớm trước isFinal thì dùng kết quả interim vừa nghe được
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
       if (!sr || !sr.heard || !sr.heard.trim()) {
         triggerWeedFailFx();
-        showResult(
-          "fail",
-          "🔇 Chưa nghe thấy giọng đọc",
-          "Trình duyệt • Im lặng",
-          "Chưa nghe thấy giọng đọc. Hãy nói rõ gần micro rồi thử lại."
-        );
+        const errInfo = describeSpeechError(state.speechError);
+        if (errInfo) {
+          showResult("error", errInfo.title, errInfo.badge, errInfo.body, false);
+        } else {
+          showResult(
+            "fail",
+            "🔇 Chưa nghe thấy giọng đọc",
+            "Trình duyệt • Im lặng",
+            "Chưa nghe thấy giọng đọc. Hãy nói rõ gần micro rồi thử lại (hoặc chuyển sang <strong>Hybrid</strong>)."
+          );
+        }
         return;
       }
+
       if (sr.matched) {
         const crop = getCropForPhoneme(target.phoneme.id);
         markMastered(target.phoneme.id, true, { withFx: true });
@@ -2512,12 +2738,13 @@
           "fail",
           `❌ Chưa khớp "${escapeHtml(target.text)}"`,
           "Trình duyệt",
-          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc bật Chấm AI.`
+          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.`
         );
       }
     }
 
-    async function handleRecordingFinished(target, effectiveMode) {
+    async function handleRecordingFinished(target, effectiveMode, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
       $("meterLabel").textContent = "Bấm micro để đọc";
       const rawBlob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
 
@@ -2532,6 +2759,7 @@
       audioEl.style.display = "inline-block";
 
       if (!hasSpeech) {
+        cleanupSpeechRec();
         triggerWeedFailFx();
         showResult(
           "fail",
@@ -2543,15 +2771,25 @@
       }
 
       if (effectiveMode === "ai") {
+        cleanupSpeechRec();
         await gradeWithAI(cleanBlob, target);
         return;
       }
 
-      if (!state.speechResult && SpeechRecognitionCls) {
-        await new Promise((r) => setTimeout(r, target.isPhrase ? 300 : 200));
+      // Chế độ Hybrid: chờ tối đa ~450ms cho Web Speech trả kết quả nếu chưa kết thúc
+      if (!state.speechResult && !state.speechEnded && SpeechRecognitionCls) {
+        const waitMax = target.isPhrase ? 500 : 380;
+        const tStart = performance.now();
+        while (!state.speechResult && !state.speechEnded && performance.now() - tStart < waitMax) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
       }
+      cleanupSpeechRec();
 
-      const sr = state.speechResult;
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
       if (sr && sr.matched) {
         const crop = getCropForPhoneme(target.phoneme.id);
         markMastered(target.phoneme.id, true, { withFx: true });
