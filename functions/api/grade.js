@@ -1,322 +1,264 @@
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const PASS_SCORE_THRESHOLD = 80;
-const MAX_AUDIO_BASE64_LEN = 3_000_000;
+// Cloudflare Pages Function: /api/grade
+// Strict Phonetic Grading + Multi-Key Rotation (comma-separated GEMINI_API_KEY) + Thinking Reasoning
 
-const CORS_HEADERS = {
+const JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-App-Pin",
-  "Cache-Control": "no-store",
+  "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function jsonResponse(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
-    },
-  });
-}
-
-function normalizeMimeType(rawMime) {
-  if (!rawMime || typeof rawMime !== "string") return "audio/webm";
-  const base = rawMime.split(";")[0].trim().toLowerCase();
-  const allowed = new Set([
-    "audio/webm",
-    "audio/mp4",
-    "audio/m4a",
-    "audio/ogg",
-    "audio/wav",
-    "audio/mpeg",
-    "audio/aac",
-  ]);
-  return allowed.has(base) ? base : "audio/webm";
-}
-
-function extractJsonObject(text) {
-  if (!text || typeof text !== "string") return null;
-  const cleaned = text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const match = cleaned.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    try {
-      return JSON.parse(match[0]);
-    } catch {
-      return null;
-    }
-  }
-}
-
-async function callGeminiModel(apiKey, model, payload) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  return fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+function getApiKeys(env) {
+  const raw = String(env.GEMINI_API_KEY || "");
+  return raw
+    .split(/[\n,;]+/)
+    .map((k) => k.trim())
+    .filter(Boolean);
 }
 
 export async function onRequestOptions() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+  return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
 
 export async function onRequestGet({ env }) {
-  const hasKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim());
-  const requiresPin = Boolean(env.APP_PIN && env.APP_PIN.trim());
-  const model = (env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-
-  return jsonResponse({
-    ok: true,
-    version: 3,
-    strictMode: true,
-    supportsIsolatedPhoneme: true,
-    supportsPhrase: true,
-    configured: hasKey,
-    requiresPin,
-    model,
-    provider: "cloudflare-pages-function",
-  });
+  const keys = getApiKeys(env);
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      configured: keys.length > 0,
+      keyCount: keys.length,
+      model,
+    }),
+    { status: 200, headers: JSON_HEADERS }
+  );
 }
 
 export async function onRequestPost({ request, env }) {
-  const apiKey = (env.GEMINI_API_KEY || "").trim();
-  if (!apiKey) {
-    return jsonResponse(
-      {
-        error:
-          "Chưa cấu hình GEMINI_API_KEY trên Cloudflare Pages (Settings -> Variables and Secrets).",
-        code: "MISSING_SERVER_KEY",
-      },
-      500
-    );
-  }
-
-  let body;
   try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ error: "Dữ liệu JSON không hợp lệ." }, 400);
-  }
-
-  const serverPin = (env.APP_PIN || "").trim();
-  if (serverPin) {
-    const clientPin = (
-      request.headers.get("X-App-Pin") ||
-      body.pin ||
-      ""
-    ).trim();
-    if (clientPin !== serverPin) {
-      return jsonResponse(
-        {
-          error: "Sai hoặc thiếu mã PIN truy cập.",
-          code: "INVALID_PIN",
-          requiresPin: true,
-        },
-        401
+    const keys = getApiKeys(env);
+    if (!keys.length) {
+      return new Response(
+        JSON.stringify({
+          error: "Chưa cấu hình GEMINI_API_KEY trên Cloudflare Pages (Environment Variables).",
+        }),
+        { status: 500, headers: JSON_HEADERS }
       );
     }
-  }
 
-  const text = String(body.text || body.word || "").trim();
-  const targetWord = String(body.targetWord || body.word || text).trim();
-  const ipa = String(body.ipa || "").trim();
-  const targetPhoneme = String(body.targetPhoneme || ipa || "").trim();
-  const isIsolatedPhoneme = Boolean(body.isIsolatedPhoneme);
-  const isPhrase = !isIsolatedPhoneme && (Boolean(body.isPhrase) || text.includes(" "));
-  const audioBase64 = String(body.audioBase64 || "").trim();
-  const mimeType = normalizeMimeType(body.mimeType);
+    const body = await request.json();
+    const {
+      text = "",
+      word = "",
+      targetWord = "",
+      ipa = "",
+      targetPhoneme = "",
+      isIsolatedPhoneme = false,
+      isPhrase = false,
+      mimeType = "audio/webm",
+      audioBase64 = "",
+    } = body || {};
 
-  if (!text || !audioBase64) {
-    return jsonResponse(
-      { error: "Thiếu mục tiêu luyện đọc hoặc dữ liệu âm thanh (audioBase64)." },
-      400
-    );
-  }
+    const targetText = String(text || word || "").trim();
+    if (!targetText || !audioBase64) {
+      return new Response(
+        JSON.stringify({ error: "Thiếu dữ liệu âm thanh hoặc từ/câu mục tiêu." }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
 
-  if (audioBase64.length < 600) {
-    return jsonResponse(
-      { error: "Đoạn ghi âm quá ngắn hoặc rỗng — hãy bấm đọc rõ khoảng 1 giây." },
-      400
-    );
-  }
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const prompt = buildStrictRubricPrompt({
+      targetText,
+      targetWord,
+      ipa,
+      targetPhoneme,
+      isIsolatedPhoneme,
+      isPhrase,
+    });
 
-  if (audioBase64.length > MAX_AUDIO_BASE64_LEN) {
-    return jsonResponse(
-      { error: "Đoạn ghi âm quá dài. Hãy đọc gọn trong khoảng 1–7 giây." },
-      413
-    );
-  }
-
-  let prompt;
-  if (isIsolatedPhoneme) {
-    prompt = [
-      `You are an uncompromising, strict US English phonetician grading a Vietnamese learner producing an ISOLATED IPA phoneme.`,
-      `Target isolated IPA phoneme: ${targetPhoneme}.`,
-      `Listen closely to the raw acoustic audio and check ALL of the following:`,
-      `1) Exact vowel quality/length or consonant place/manner/voicing of ${targetPhoneme} in General American English.`,
-      `2) NO extra epenthetic vowel after voiceless consonants (e.g., /p, t, k, f, θ, s, ʃ, tʃ/ must be pure airflow/burst, NOT "pờ/tờ/kờ/sờ" with a loud schwa).`,
-      `3) NO wrong phoneme substitution (e.g., /iː/ vs /ɪ/, /æ/ vs /ɛ/, /θ/ vs /t/ or /s/, /ð/ vs /d/ or /z/, /ʃ/ vs /s/, /v/ vs /w/ or /b/, missing r-coloring on /ɜːr, ɪr, ɛr, ʊr/).`,
-      `4) If the user spoke a full word instead of isolating the sound, or audio is silent/noisy, fail it (ok=false, score<=45).`,
-      `Scoring rubric: 85-100 = crisp native-like isolated sound; 80-84 = acceptable; <=79 (and ok=false) = wrong vowel length/tenseness, wrong voicing, or added vowel tail.`,
-      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "IPA or phonetic description of what you actually heard", "tip": "1 concise Vietnamese articulatory correction under 22 words"}`,
-    ].join("\n");
-  } else if (isPhrase) {
-    prompt = [
-      `You are an uncompromising, strict US English pronunciation examiner grading a Vietnamese learner.`,
-      `Target phrase/sentence: "${text}" (${ipa}).`,
-      `Focus IPA phoneme: ${targetPhoneme} (especially inside "${targetWord}").`,
-      `Listen closely to the exact acoustic waveform (do NOT auto-correct mistakes based on context) and penalize strictly:`,
-      `1) Added extraneous consonants at word endings (epenthesis, e.g., reading "blue" as "blued" or "blues", "see" as "seed") -> MUST set ok=false and score<=55.`,
-      `2) Dropped/missing final consonants (ending sound deletion, e.g., missing /d, t, k, s, z, v, θ, l, n/) -> MUST set ok=false and score<=55.`,
-      `3) Mispronunciation of target phoneme ${targetPhoneme} or wrong word substitution -> MUST set ok=false and score<=60.`,
-      `4) Choppy word-by-word delivery without natural linking or wrong stress -> deduct 10-20 points.`,
-      `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
-      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "exact words/sounds heard including extra or missing endings", "tip": "1-2 concise Vietnamese sentences under 32 words pointing out the exact phoneme, extra/missing ending sound, or linking"}`,
-    ].join("\n");
-  } else {
-    prompt = [
-      `You are an uncompromising, strict US English pronunciation examiner grading a Vietnamese learner on a SINGLE word.`,
-      `Target word: "${text}" (${ipa}). Target IPA phoneme: ${targetPhoneme}.`,
-      `Listen closely to the raw acoustic audio (do NOT mentally auto-correct to the target word) and check EVERY sound from start to finish:`,
-      `1) EXTRA ENDING SOUND (Epenthesis): If the learner adds ANY consonant or syllable not in "${text}" (for example: reading "blue" as "blued" or "blues", "see" as "seed", "go" as "goes", "no" as "note"), you MUST set ok=false and score<=55, and report the extra sound in "heard" and "tip".`,
-      `2) MISSING ENDING SOUND: If the learner drops a required final consonant (for example: reading "need" as "knee", "test" as "tes", "five" as "fie", "safe" as "say", "back" as "ba"), you MUST set ok=false and score<=55.`,
-      `3) TARGET PHONEME ACCURACY: If ${targetPhoneme} has the wrong vowel length/tenseness, wrong voicing, or wrong tongue/lip placement, you MUST set ok=false and score<=60.`,
-      `If audio is silent or unintelligible, return ok=false, score=0, heard="", tip="Chưa nghe rõ giọng đọc, hãy nói gần micro hơn.".`,
-      `Return ONLY valid JSON: {"ok": boolean, "score": integer 0-100, "heard": "exact phonetic/word form heard, e.g. 'blued' if extra /d/ was added", "tip": "1 concise Vietnamese tip under 22 words naming the exact error"}`,
-    ].join("\n");
-  }
-
-  const payload = {
-    contents: [
-      {
-        parts: [
-          { text: prompt },
-          {
-            inline_data: {
-              mime_type: mimeType,
-              data: audioBase64,
+    const geminiPayload = {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: audioBase64,
+              },
             },
-          },
-        ],
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        thinkingConfig: {
+          thinkingBudget: 1024,
+        },
       },
-    ],
-    generationConfig: {
-      temperature: 0.05,
-      maxOutputTokens: isPhrase ? 450 : 350,
-      responseMimeType: "application/json",
-    },
-  };
+    };
 
-  let activeModel = (env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-  let geminiRes;
-  try {
-    geminiRes = await callGeminiModel(apiKey, activeModel, payload);
+    let lastErrorMsg = "Không gọi được Gemini API.";
+    let parsedResult = null;
 
-    if (
-      (geminiRes.status === 503 || geminiRes.status === 404) &&
-      activeModel !== FALLBACK_MODEL
-    ) {
-      activeModel = FALLBACK_MODEL;
-      geminiRes = await callGeminiModel(apiKey, activeModel, payload);
+    // Rotate through all configured Gemini API keys automatically on rate-limit / overload / key error
+    for (let i = 0; i < keys.length; i++) {
+      const apiKey = keys[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(geminiPayload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const errDetail = data?.error?.message || `HTTP ${res.status}`;
+          lastErrorMsg = `Key #${i + 1}: ${errDetail}`;
+          continue; // Try next key
+        }
+
+        const candidate = data?.candidates?.[0];
+        const parts = candidate?.content?.parts || [];
+        const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[parts.length - 1];
+        const rawText = String(textPart?.text || "").trim();
+
+        if (!rawText) {
+          lastErrorMsg = `Key #${i + 1}: Phản hồi rỗng từ model.`;
+          continue;
+        }
+
+        const cleanJson = rawText
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/i, "")
+          .replace(/\s*```$/i, "")
+          .trim();
+
+        const obj = JSON.parse(cleanJson);
+        const score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
+        const ok = score >= 80 && Boolean(obj.ok !== false);
+        const heard = String(obj.heard || "").trim();
+        const tip = String(obj.tip || (ok ? "Phát âm chuẩn xác!" : "Cần chỉnh lại khẩu hình.")).trim();
+
+        parsedResult = { ok, score, heard, tip };
+        break;
+      } catch (err) {
+        lastErrorMsg = `Key #${i + 1}: ${err.message || "Lỗi mạng"}`;
+      }
     }
+
+    if (!parsedResult) {
+      return new Response(
+        JSON.stringify({ error: `Tất cả ${keys.length} API key đều lỗi. Chi tiết: ${lastErrorMsg}` }),
+        { status: 502, headers: JSON_HEADERS }
+      );
+    }
+
+    return new Response(JSON.stringify(parsedResult), {
+      status: 200,
+      headers: JSON_HEADERS,
+    });
   } catch (err) {
-    return jsonResponse(
-      { error: "Không thể kết nối tới máy chủ Gemini.", detail: String(err) },
-      502
+    return new Response(
+      JSON.stringify({ error: err.message || "Lỗi xử lý yêu cầu chấm điểm." }),
+      { status: 500, headers: JSON_HEADERS }
     );
   }
+}
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text().catch(() => "");
-    let googleMsg = "";
-    try {
-      const errObj = JSON.parse(errText);
-      googleMsg = errObj?.error?.message || "";
-    } catch {}
+function buildStrictRubricPrompt({
+  targetText,
+  targetWord,
+  ipa,
+  targetPhoneme,
+  isIsolatedPhoneme,
+  isPhrase,
+}) {
+  const antiSilenceRule = `
+CRITICAL SILENCE & NOISE CHECK FIRST:
+- Listen carefully to the audio. If the audio contains ONLY silence, breathing, background fan/room noise, tapping, or unintelligible mumbling without actual English speech, you MUST immediately return:
+  {"ok": false, "score": 0, "heard": "", "tip": "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro."}
+- NEVER hallucinate or guess the target word from silence.`;
 
-    if (geminiRes.status === 429) {
-      return jsonResponse(
-        {
-          error:
-            "API đang chạm giới hạn lượt gọi miễn phí (429). Hãy đợi vài giây rồi thử lại.",
-          code: "RATE_LIMIT",
-        },
-        429
-      );
-    }
-    if (geminiRes.status === 401 || geminiRes.status === 403) {
-      return jsonResponse(
-        {
-          error:
-            "GEMINI_API_KEY trên Cloudflare không hợp lệ hoặc đã bị thu hồi.",
-          code: "INVALID_SERVER_KEY",
-        },
-        502
-      );
-    }
-    return jsonResponse(
-      {
-        error: `Gemini trả về lỗi (${geminiRes.status})${
-          googleMsg ? `: ${googleMsg}` : "."
-        }`,
-        detail: errText.slice(0, 300),
-      },
-      502
-    );
+  if (isIsolatedPhoneme) {
+    return `You are a strict, world-class English phonetics examiner (IPA / General American & RP specialist) grading an ISOLATED PHONEME production by a Vietnamese learner.
+
+Target Phoneme: ${targetText} (Example reference word: "${targetWord}")
+${antiSilenceRule}
+
+STRICT PHONETIC RUBRIC FOR ISOLATED PHONEME:
+1. Articulatory accuracy: Check exact tongue height/backness, lip rounding, and airflow.
+2. Vowel length & tension (if vowel): Strictly distinguish tense/long vs lax/short vowels (e.g. /iː/ vs /ɪ/, /uː/ vs /ʊ/, /ɑː/ vs /ʌ/, /æ/ vs /ɛ/). A Vietnamese-style flat vowel fails (< 65).
+3. Voicing & aspiration (if consonant): Strictly check vocal fold vibration (/p/ vs /b/, /t/ vs /d/, /k/ vs /ɡ/, /f/ vs /v/, /θ/ vs /ð/, /s/ vs /z/, /ʃ/ vs /ʒ/, /tʃ/ vs /dʒ/).
+4. Epenthetic schwa penalty (CRITICAL for Vietnamese learners): If the learner adds an extra vowel like /ə/ or /ɯ/ after a consonant (e.g., pronouncing /p/ as "pờ", /t/ as "tờ", /s/ as "sờ"), deduct 25-35 points and fail them (score <= 65).
+5. Scoring scale:
+   - 90-100: Native-like, crisp, textbook articulation.
+   - 80-89: Clear and accurate enough to pass, minor imperfection.
+   - 60-79: Noticeable accent distortion, wrong vowel length, or slight trailing schwa (FAIL).
+   - 0-59: Wrong phoneme, missing voicing distinction, or silence (FAIL).
+
+Return ONLY valid JSON with keys:
+- "ok": boolean (true ONLY if score >= 80)
+- "score": integer 0-100
+- "heard": short IPA or phonetic description of what the learner actually produced
+- "tip": 1-2 concise, actionable sentences in Vietnamese explaining exact tongue/lip/airflow adjustment.`;
   }
 
-  const geminiJson = await geminiRes.json();
-  const rawText =
-    geminiJson?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || "")
-      .join("")
-      .trim() || "";
+  if (isPhrase) {
+    return `You are a strict, world-class English pronunciation examiner grading a PHRASE/SENTENCE spoken by a Vietnamese learner.
 
-  const parsed = extractJsonObject(rawText);
-  if (!parsed) {
-    return jsonResponse(
-      {
-        error: "Không phân tích được phản hồi JSON từ AI.",
-        raw: rawText.slice(0, 200),
-      },
-      502
-    );
+Target Phrase: "${targetText}"
+IPA Reference: ${ipa}
+Focus Phoneme: ${targetPhoneme} (in key word "${targetWord}")
+${antiSilenceRule}
+
+STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE:
+1. Word accuracy & minimal pairs: Every word must be clearly articulated. Substitutions or dropped words fail (score <= 65).
+2. Focus phoneme accuracy (${targetPhoneme} in "${targetWord}"): Must be pronounced accurately without Vietnamese substitution.
+3. Final consonants & consonant clusters: Strictly penalize dropped word-final stops/fricatives (/t/, /d/, /k/, /s/, /z/, /θ/, /v/, /l/). Dropping final consonants caps score at 72 (FAIL).
+4. Word stress & sentence rhythm: Check proper primary stress on content words and natural stress-timing (not flat syllable-by-syllable staccato).
+5. Scoring scale:
+   - 90-100: Natural rhythm, crisp final consonants, accurate focus phoneme.
+   - 80-89: Clear and accurate overall with minor rhythm/linking imperfection.
+   - 60-79: Dropped final consonants, flat stress, or distorted focus phoneme (FAIL).
+   - 0-59: Missing words, wrong words, or silence (FAIL).
+
+Return ONLY valid JSON with keys:
+- "ok": boolean (true ONLY if score >= 80)
+- "score": integer 0-100
+- "heard": exact transcription of what you actually heard the learner say
+- "tip": 1-2 concise, specific sentences in Vietnamese pointing out which word/sound needs fixing.`;
   }
 
-  const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
-  const ok = Boolean(parsed.ok) && score >= PASS_SCORE_THRESHOLD;
+  return `You are a strict, world-class English pronunciation examiner grading a SINGLE WORD spoken by a Vietnamese learner.
 
-  return jsonResponse({
-    ok,
-    score,
-    isIsolatedPhoneme,
-    isPhrase,
-    heard: String(parsed.heard || "").trim(),
-    tip:
-      String(parsed.tip || "").trim() ||
-      (ok
-        ? isIsolatedPhoneme
-          ? "Phát âm âm riêng chuẩn khẩu hình, không dư âm phụ."
-          : isPhrase
-            ? "Phát âm cả câu tự nhiên, rõ âm mục tiêu và âm cuối."
-            : "Phát âm chuẩn xác, không dư hay thiếu âm cuối."
-        : isIsolatedPhoneme
-          ? "Chỉnh lại khẩu hình và tránh bật thêm âm 'ờ' phía sau."
-          : isPhrase
-            ? "Soi kỹ âm mục tiêu, không thêm/nuốt âm cuối và nối âm mượt hơn."
-            : "Chú ý giữ đúng âm mục tiêu và không thêm/bớt âm cuối."),
-    source: "cloudflare",
-    model: activeModel,
-  });
+Target Word: "${targetText}"
+Target IPA: ${ipa}
+Focus Phoneme: ${targetPhoneme}
+${antiSilenceRule}
+
+STRICT PHONETIC RUBRIC FOR SINGLE WORD:
+1. Minimal-pair strictness: If the pronunciation sounds like a different English word (e.g., "ship" vs "sheep", "bed" vs "bad", "think" vs "sink", "live" vs "leave", "blue" vs "blued"), score MUST be <= 55 (FAIL).
+2. Focus phoneme (${targetPhoneme}): Must match target vowel length/quality or consonant place/manner/voicing.
+3. Final consonants & endings: Strictly check word-final consonants and clusters (/t/, /d/, /k/, /p/, /s/, /z/, /ʃ/, /tʃ/, /dʒ/, /l/, /r/). Omitting final consonants or adding an extra Vietnamese /ə/ vowel after the final consonant caps score at 68 (FAIL).
+4. Lexical stress: Multi-syllable words must have stress on the exact right syllable.
+5. Scoring scale:
+   - 90-100: Native-like clarity, exact vowel/consonant quality, crisp ending.
+   - 80-89: Clear and accurate, minor non-distorting imperfection.
+   - 60-79: Weak/missing final consonant, slightly off vowel length, or slight trailing schwa (FAIL).
+   - 0-59: Wrong word/minimal pair error, wrong stress, or silence (FAIL).
+
+Return ONLY valid JSON with keys:
+- "ok": boolean (true ONLY if score >= 80)
+- "score": integer 0-100
+- "heard": exact English word(s) you actually heard
+- "tip": 1-2 concise, specific sentences in Vietnamese telling the learner how to fix mouth/tongue position or ending sound.`;
 }
