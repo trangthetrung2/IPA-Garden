@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/grade
-// Strict Phonetic Grading + Multi-Key Rotation (comma-separated GEMINI_API_KEY) + Thinking Reasoning
+// Strict Phonetic Grading + Multi-Key Rotation + Clean MIME Normalization + Safe Thinking Fallback
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -17,19 +17,91 @@ function getApiKeys(env) {
     .filter(Boolean);
 }
 
+function normalizeAudioMimeType(rawMime) {
+  const base = String(rawMime || "audio/webm")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (base === "audio/x-wav") return "audio/wav";
+  if (base === "audio/m4a" || base === "audio/x-m4a") return "audio/mp4";
+  const allowed = new Set([
+    "audio/wav",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/aac",
+    "audio/flac",
+  ]);
+  return allowed.has(base) ? base : "audio/webm";
+}
+
+function modelSupportsThinking(modelName) {
+  return /gemini-(2\.5|3)/i.test(String(modelName || ""));
+}
+
+function buildGeminiPayload(prompt, mimeType, audioBase64, useThinking) {
+  const generationConfig = {
+    temperature: 0,
+    responseMimeType: "application/json",
+  };
+  if (useThinking) {
+    generationConfig.thinkingConfig = {
+      thinkingBudget: 1024,
+    };
+  }
+  return {
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: prompt },
+          {
+            inline_data: {
+              mime_type: mimeType,
+              data: audioBase64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig,
+  };
+}
+
+function extractJsonObject(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("Không parse được JSON phản hồi từ model.");
+  }
+}
+
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
 
 export async function onRequestGet({ env }) {
   const keys = getApiKeys(env);
-  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
   return new Response(
     JSON.stringify({
       ok: true,
       configured: keys.length > 0,
       keyCount: keys.length,
       model,
+      thinkingEnabled: modelSupportsThinking(model),
     }),
     { status: 200, headers: JSON_HEADERS }
   );
@@ -68,7 +140,8 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+    const cleanMimeType = normalizeAudioMimeType(mimeType);
     const prompt = buildStrictRubricPrompt({
       targetText,
       targetWord,
@@ -78,30 +151,7 @@ export async function onRequestPost({ request, env }) {
       isPhrase,
     });
 
-    const geminiPayload = {
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            {
-              inline_data: {
-                mime_type: mimeType,
-                data: audioBase64,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: "application/json",
-        thinkingConfig: {
-          thinkingBudget: 1024,
-        },
-      },
-    };
-
+    let useThinking = modelSupportsThinking(model);
     let lastErrorMsg = "Không gọi được Gemini API.";
     let parsedResult = null;
 
@@ -113,22 +163,43 @@ export async function onRequestPost({ request, env }) {
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       try {
-        const res = await fetch(endpoint, {
+        let res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(geminiPayload),
+          body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, useThinking)),
         });
 
-        const data = await res.json().catch(() => ({}));
+        let data = await res.json().catch(() => ({}));
+
+        // If the configured model rejects thinkingConfig with 400, immediately retry on the same key without thinkingConfig
+        if (!res.ok && res.status === 400 && useThinking) {
+          const errDetail = String(data?.error?.message || "");
+          if (/thinking|budget|generationconfig|unknown name/i.test(errDetail)) {
+            useThinking = false;
+            res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, false)),
+            });
+            data = await res.json().catch(() => ({}));
+          }
+        }
+
         if (!res.ok) {
-          const errDetail = data?.error?.message || `HTTP ${res.status}`;
+          const errDetail = String(data?.error?.message || `HTTP ${res.status}`);
           lastErrorMsg = `Key #${i + 1}: ${errDetail}`;
-          continue; // Try next key
+          // Stop rotating if 400 is a genuine bad-request payload error (not an invalid API key)
+          if (res.status === 400 && !/api[_\s]?key/i.test(errDetail)) {
+            break;
+          }
+          continue;
         }
 
         const candidate = data?.candidates?.[0];
         const parts = candidate?.content?.parts || [];
-        const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[parts.length - 1];
+        const textPart =
+          parts.find((p) => typeof p.text === "string" && !p.thought && p.text.trim()) ||
+          parts[parts.length - 1];
         const rawText = String(textPart?.text || "").trim();
 
         if (!rawText) {
@@ -136,13 +207,7 @@ export async function onRequestPost({ request, env }) {
           continue;
         }
 
-        const cleanJson = rawText
-          .replace(/^```json\s*/i, "")
-          .replace(/^```\s*/i, "")
-          .replace(/\s*```$/i, "")
-          .trim();
-
-        const obj = JSON.parse(cleanJson);
+        const obj = extractJsonObject(rawText);
         const score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
         const ok = score >= 80 && Boolean(obj.ok !== false);
         const heard = String(obj.heard || "").trim();
@@ -157,7 +222,7 @@ export async function onRequestPost({ request, env }) {
 
     if (!parsedResult) {
       return new Response(
-        JSON.stringify({ error: `Tất cả ${keys.length} API key đều lỗi. Chi tiết: ${lastErrorMsg}` }),
+        JSON.stringify({ error: `Không chấm được (${keys.length} key). Chi tiết: ${lastErrorMsg}` }),
         { status: 502, headers: JSON_HEADERS }
       );
     }
