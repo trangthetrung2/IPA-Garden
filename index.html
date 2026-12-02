@@ -184,7 +184,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 30px;
+      height: 34px;
     }
 
     .journey-node {
@@ -199,11 +199,20 @@
       overflow: hidden;
       flex-shrink: 0;
     }
+    .journey-node.has-img {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      overflow: visible;
+    }
     .journey-node img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
     }
     .journey-node .node-fallback {
       font-size: 1.08rem;
@@ -213,7 +222,7 @@
     .road-lane {
       position: relative;
       flex: 1;
-      height: 28px;
+      height: 32px;
       display: flex;
       align-items: center;
     }
@@ -253,11 +262,21 @@
       pointer-events: none;
       z-index: 3;
     }
+    .truck-mover.has-img {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      border-radius: 0;
+      overflow: visible;
+    }
     .truck-mover img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
     }
     .truck-mover .truck-fallback {
       font-size: 1.05rem;
@@ -1271,6 +1290,7 @@
           img.src = src;
           img.style.display = "block";
           fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
         }
       });
 
@@ -1281,6 +1301,7 @@
           img.src = src;
           img.style.display = "block";
           fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
         }
       });
 
@@ -1291,6 +1312,7 @@
           img.src = src;
           img.style.display = "block";
           fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
         }
       });
     }
@@ -1627,7 +1649,7 @@
       // Truck runs smoothly along the road lane without overflowing edges
       const truck = $("truckMover");
       if (truck) {
-        truck.style.left = `clamp(14px, ${pct}%, calc(100% - 14px))`;
+        truck.style.left = `clamp(17px, ${pct}%, calc(100% - 17px))`;
       }
 
       const goldBadge = $("goldCountBadge");
@@ -1961,7 +1983,7 @@
         let silenceStart = 0;
         const startTime = performance.now();
         let lastFrameTime = startTime;
-        let minObservedRms = 1;
+        let floorInitialized = false;
 
         function tick() {
           if (!state.isRecording) {
@@ -1977,6 +1999,7 @@
           }
           const rms = Math.sqrt(sum / data.length);
           const now = performance.now();
+          const elapsed = now - startTime;
           const dt = Math.min(80, Math.max(0, now - lastFrameTime));
           lastFrameTime = now;
 
@@ -1985,20 +2008,28 @@
             state.speechStats.peakRms = rms;
           }
 
-          // Track quietest ambient noise floor (avoids tap/click spike at t=0)
-          if (rms > 0.0005 && rms < minObservedRms) {
-            minObservedRms = rms;
-            state.speechStats.noiseFloor = Math.min(0.018, Math.max(0.003, minObservedRms));
+          // Adaptive ambient noise floor (skips initial 120ms hardware warm-up zero/click frames; handles steady fan noise)
+          if (elapsed >= 120 && rms > 0.0005) {
+            if (!floorInitialized && rms < 0.065) {
+              state.speechStats.noiseFloor = Math.min(0.065, Math.max(0.003, rms));
+              floorInitialized = true;
+            } else if (floorInitialized) {
+              if (rms < state.speechStats.noiseFloor) {
+                state.speechStats.noiseFloor = Math.max(0.003, state.speechStats.noiseFloor * 0.8 + rms * 0.2);
+              } else if (rms < state.speechStats.noiseFloor * 1.35) {
+                state.speechStats.noiseFloor = Math.min(0.065, state.speechStats.noiseFloor * 0.96 + rms * 0.04);
+              }
+            }
           }
 
-          // Sensitive threshold (1.45x noise floor, min 0.011) so soft consonants /θ/, /f/, /s/, /h/ register easily
+          // Sensitive threshold (1.45x adaptive noise floor, min 0.011) so soft consonants /θ/, /f/, /s/, /h/ register easily
           const speechThreshold = Math.max(0.011, state.speechStats.noiseFloor * 1.45);
 
           $("meterBar").style.width = Math.min(100, Math.round(rms * 550)) + "%";
 
           if (rms > speechThreshold) {
             if (state.speechStats.firstVoiceOffsetSec === null) {
-              state.speechStats.firstVoiceOffsetSec = Math.max(0, (now - startTime) / 1000);
+              state.speechStats.firstVoiceOffsetSec = Math.max(0, elapsed / 1000);
             }
             state.speechStats.voicedMs += dt;
             silenceStart = 0;
@@ -2021,6 +2052,28 @@
         }
         state.vadRaf = requestAnimationFrame(tick);
       } catch {}
+    }
+
+    // Box-averaged downsample to 16kHz mono (cuts WAV upload size ~3x vs 48kHz with zero loss for AI speech analysis)
+    function downsampleMono(samples, inputRate, targetRate = 16000) {
+      if (!inputRate || inputRate <= targetRate) {
+        return { samples, sampleRate: inputRate || targetRate };
+      }
+      const ratio = inputRate / targetRate;
+      const newLen = Math.max(1, Math.floor(samples.length / ratio));
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+        let acc = 0;
+        let count = 0;
+        for (let j = start; j < end; j++) {
+          acc += samples[j];
+          count++;
+        }
+        out[i] = count > 0 ? acc / count : samples[start];
+      }
+      return { samples: out, sampleRate: targetRate };
     }
 
     // Encode mono 16-bit PCM WAV from Float32Array
@@ -2052,7 +2105,7 @@
       return new Blob([buffer], { type: "audio/wav" });
     }
 
-    // Verify speech presence AND trim leading dead silence (keeping 220ms safety pre-roll for initial consonants)
+    // Verify speech presence AND trim leading/trailing dead silence (keeps 220ms safety roll; no peak-spike bias)
     async function analyzeAndTrimAudio(rawBlob) {
       try {
         const AudioContextCls = window.AudioContext || window.webkitAudioContext;
@@ -2073,11 +2126,11 @@
           if (abs > peak) peak = abs;
         }
 
-        // Frame-level RMS scan (10ms frames) to locate true speech onset
+        // Frame-level RMS scan (10ms frames)
         const frameSize = Math.max(1, Math.floor(sr * 0.01));
         const totalFrames = Math.floor(ch.length / frameSize);
-        let minFrameRms = 1;
         const frameRmsList = new Float32Array(totalFrames);
+        const nonZeroRms = [];
 
         for (let f = 0; f < totalFrames; f++) {
           let sum = 0;
@@ -2088,37 +2141,63 @@
           }
           const r = Math.sqrt(sum / frameSize);
           frameRmsList[f] = r;
-          if (r > 0.0004 && r < minFrameRms) minFrameRms = r;
+          if (r > 0.0002) nonZeroRms.push(r);
         }
 
-        const noiseFloor = Math.min(0.018, Math.max(0.003, minFrameRms));
-        const onsetThreshold = Math.max(0.011, noiseFloor * 1.55, peak * 0.14);
+        // Robust 20th-percentile ambient noise floor (immune to single zero frames and loud mic clicks)
+        nonZeroRms.sort((a, b) => a - b);
+        const p20 = nonZeroRms.length ? nonZeroRms[Math.floor(nonZeroRms.length * 0.2)] : 0.005;
+        const noiseFloor = Math.min(0.065, Math.max(0.003, p20));
+        const onsetThreshold = Math.max(0.010, noiseFloor * 1.65);
 
         let firstSpeechFrame = -1;
+        let lastSpeechFrame = -1;
         let voicedFrames = 0;
         for (let f = 0; f < totalFrames; f++) {
           if (frameRmsList[f] >= onsetThreshold) {
-            if (firstSpeechFrame === -1) firstSpeechFrame = f;
             voicedFrames++;
+            // Confirm onset with either 2 adjacent frames or strong energy so tiny clicks don't anchor start
+            const isConfirmed =
+              (f + 1 < totalFrames && frameRmsList[f + 1] >= onsetThreshold * 0.85) ||
+              frameRmsList[f] >= onsetThreshold * 1.35;
+            if (firstSpeechFrame === -1 && isConfirmed) firstSpeechFrame = f;
+            if (isConfirmed) lastSpeechFrame = f;
           }
         }
+        if (firstSpeechFrame === -1 && voicedFrames > 0) {
+          for (let f = 0; f < totalFrames; f++) {
+            if (frameRmsList[f] >= onsetThreshold) {
+              firstSpeechFrame = f;
+              break;
+            }
+          }
+        }
+        if (lastSpeechFrame === -1) lastSpeechFrame = totalFrames - 1;
 
         const voicedDurationMs = voicedFrames * 10;
         const hasSpeech =
-          (peak >= 0.012 && voicedDurationMs >= 60) ||
+          (peak >= 0.012 && voicedDurationMs >= 50) ||
           (state.speechStats.measured && state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011);
 
         if (!hasSpeech) {
           return { hasSpeech: false, blob: rawBlob };
         }
 
-        // Trim leading silence only if > 0.35s before speech, keeping 220ms pre-roll so initial /h/, /s/, /θ/ are intact
-        if (firstSpeechFrame > 35) {
+        // Trim leading silence (>300ms) and excessive trailing silence (>600ms), preserving 220ms roll on both sides
+        const shouldTrimLead = firstSpeechFrame > 30;
+        const shouldTrimTail = (totalFrames - 1 - lastSpeechFrame) > 60;
+        if (shouldTrimLead || shouldTrimTail) {
           const preRollSamples = Math.floor(sr * 0.22);
-          const startSample = Math.max(0, firstSpeechFrame * frameSize - preRollSamples);
-          if (startSample > sr * 0.15 && ch.length - startSample > sr * 0.18) {
-            const trimmedSlice = ch.subarray(startSample);
-            const wavBlob = encodeMonoWav(trimmedSlice, sr);
+          const postRollSamples = Math.floor(sr * 0.22);
+          const startSample = shouldTrimLead ? Math.max(0, firstSpeechFrame * frameSize - preRollSamples) : 0;
+          const endSample = shouldTrimTail
+            ? Math.min(ch.length, (lastSpeechFrame + 1) * frameSize + postRollSamples)
+            : ch.length;
+
+          if (endSample - startSample > sr * 0.16 && (startSample > sr * 0.12 || ch.length - endSample > sr * 0.35)) {
+            const trimmedSlice = ch.subarray(startSample, endSample);
+            const { samples: dsSamples, sampleRate: dsRate } = downsampleMono(trimmedSlice, sr, 16000);
+            const wavBlob = encodeMonoWav(dsSamples, dsRate);
             return { hasSpeech: true, blob: wavBlob };
           }
         }
@@ -2260,7 +2339,7 @@
           targetPhoneme: target.phoneme.ipa,
           isIsolatedPhoneme: target.isIsolatedPhoneme,
           isPhrase: target.isPhrase,
-          mimeType: blob.type || state.audioMimeType || "audio/webm",
+          mimeType: String(blob.type || state.audioMimeType || "audio/webm").split(";")[0].trim(),
           audioBase64,
         };
 
@@ -2309,7 +2388,11 @@
       state.audioChunks = [];
       resetSpeechStats();
 
-      const effectiveMode = target.isIsolatedPhoneme ? "ai" : state.mode;
+      const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const effectiveMode = target.isIsolatedPhoneme
+        ? "ai"
+        : (state.mode === "hybrid" && isIOS ? "ai" : state.mode);
       const useBrowser = (effectiveMode === "browser" || effectiveMode === "hybrid") && Boolean(SpeechRecognitionCls);
       const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
 
@@ -2636,15 +2719,16 @@
       card.addEventListener("pointercancel", finishDrag);
     })();
 
-    // Khóa vuốt mép trái/phải & khóa kéo xuống đầu trang trên mobile
+    // Khóa vuốt mép trái/phải & khóa kéo xuống đầu trang trên mobile (không chặn bấm nút sát viền)
     (function lockBrowserSwipeMistakes() {
       let touchStartY = 0;
 
       document.addEventListener("touchstart", (e) => {
         if (!e.touches || e.touches.length !== 1) return;
-        const x = e.touches[0].pageX;
         touchStartY = e.touches[0].clientY;
-        if (x < 32 || x > window.innerWidth - 32) {
+        if (e.target && e.target.closest("button, input, select, audio, a, label")) return;
+        const x = e.touches[0].pageX;
+        if (x < 18 || x > window.innerWidth - 18) {
           e.preventDefault();
         }
       }, { passive: false });
