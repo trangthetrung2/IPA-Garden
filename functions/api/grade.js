@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/grade
-// Strict Phonetic Grading + Multi-Key Rotation + Clean MIME Normalization + Safe Thinking Fallback
+// Strict Phonetic Grading + Anti-Hallucination Verbatim Heard + Multi-Key Rotation + Clean MIME Normalization + Safe Thinking Fallback
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -56,13 +56,14 @@ function buildGeminiPayload(prompt, mimeType, audioBase64, useThinking) {
       {
         role: "user",
         parts: [
-          { text: prompt },
+          // Đưa audio lên trước text để model xử lý âm thanh trước khi thấy câu mẫu
           {
             inline_data: {
               mime_type: mimeType,
               data: audioBase64,
             },
           },
+          { text: prompt },
         ],
       },
     ],
@@ -158,7 +159,7 @@ export async function onRequestPost({ request, env }) {
     // Rotate through all configured Gemini API keys automatically on rate-limit / overload / key error
     for (let i = 0; i < keys.length; i++) {
       const apiKey = keys[i];
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -250,8 +251,15 @@ function buildStrictRubricPrompt({
   const antiSilenceRule = `
 CRITICAL SILENCE & NOISE CHECK FIRST:
 - Listen carefully to the audio. If the audio contains ONLY silence, breathing, background fan/room noise, tapping, or unintelligible mumbling without actual English speech, you MUST immediately return:
-  {"ok": false, "score": 0, "heard": "", "tip": "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro."}
-- NEVER hallucinate or guess the target word from silence.`;
+  {"heard": "", "ok": false, "score": 0, "tip": "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro."}
+- NEVER hallucinate or guess the target word/phrase from silence.`;
+
+  const strictVerbatimRule = `
+STRICT VERBATIM TRANSCRIPTION RULE FOR "heard" (DO THIS BEFORE GRADING):
+- Transcribe ONLY the exact words physically spoken and audible in the audio clip.
+- NEVER copy, auto-complete, or fill in unspoken words from the Target text.
+- If the speaker stops early or skips words (e.g., Target is "take my advice and bring a light jacket", but the audio only contains "take my advice"), "heard" MUST be "take my advice" — NEVER the full target sentence.
+- If the speaker mispronounces a word into another word (e.g., "ship" instead of "sheep"), write what was actually spoken in "heard".`;
 
   if (isIsolatedPhoneme) {
     return `You are a strict, world-class English phonetics examiner (IPA / General American & RP specialist) grading an ISOLATED PHONEME production by a Vietnamese learner.
@@ -265,15 +273,15 @@ STRICT PHONETIC RUBRIC FOR ISOLATED PHONEME:
 3. Voicing & aspiration (if consonant): Strictly check vocal fold vibration (/p/ vs /b/, /t/ vs /d/, /k/ vs /ɡ/, /f/ vs /v/, /θ/ vs /ð/, /s/ vs /z/, /ʃ/ vs /ʒ/, /tʃ/ vs /dʒ/).
 4. Epenthetic schwa penalty (CRITICAL for Vietnamese learners): If the learner adds an extra vowel like /ə/ or /ɯ/ after a consonant (e.g., pronouncing /p/ as "pờ", /t/ as "tờ", /s/ as "sờ"), deduct 25-35 points and fail them (score <= 65).
 5. Scoring scale:
-   - 90-100: Native-like, crisp, textbook articulation.
-   - 80-89: Clear and accurate enough to pass, minor imperfection.
-   - 60-79: Noticeable accent distortion, wrong vowel length, or slight trailing schwa (FAIL).
-   - 0-59: Wrong phoneme, missing voicing distinction, or silence (FAIL).
+  - 90-100: Native-like, crisp, textbook articulation.
+  - 80-89: Clear and accurate enough to pass, minor imperfection.
+  - 60-79: Noticeable accent distortion, wrong vowel length, or slight trailing schwa (FAIL).
+  - 0-59: Wrong phoneme, missing voicing distinction, or silence (FAIL).
 
-Return ONLY valid JSON with keys:
+Return ONLY valid JSON with keys in this EXACT order:
+- "heard": short IPA or phonetic description of what the learner actually produced (NEVER copy Target if not actually heard)
 - "ok": boolean (true ONLY if score >= 80)
 - "score": integer 0-100
-- "heard": short IPA or phonetic description of what the learner actually produced
 - "tip": 1-2 concise, actionable sentences in Vietnamese explaining exact tongue/lip/airflow adjustment.`;
   }
 
@@ -284,23 +292,24 @@ Target Phrase: "${targetText}"
 IPA Reference: ${ipa}
 Focus Phoneme: ${targetPhoneme} (in key word "${targetWord}")
 ${antiSilenceRule}
+${strictVerbatimRule}
 
-STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE:
-1. Word accuracy & minimal pairs: Every word must be clearly articulated. Substitutions or dropped words fail (score <= 65).
+STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE (compare your verbatim "heard" against Target Phrase):
+1. Completeness & word accuracy: Every word in the Target Phrase must be physically spoken. Dropped/missing words or incomplete sentences MUST fail (score <= 55, ok = false) and explicitly mention the missing part in "tip".
 2. Focus phoneme accuracy (${targetPhoneme} in "${targetWord}"): Must be pronounced accurately without Vietnamese substitution.
 3. Final consonants & consonant clusters: Strictly penalize dropped word-final stops/fricatives (/t/, /d/, /k/, /s/, /z/, /θ/, /v/, /l/). Dropping final consonants caps score at 72 (FAIL).
 4. Word stress & sentence rhythm: Check proper primary stress on content words and natural stress-timing (not flat syllable-by-syllable staccato).
 5. Scoring scale:
-   - 90-100: Natural rhythm, crisp final consonants, accurate focus phoneme.
-   - 80-89: Clear and accurate overall with minor rhythm/linking imperfection.
-   - 60-79: Dropped final consonants, flat stress, or distorted focus phoneme (FAIL).
-   - 0-59: Missing words, wrong words, or silence (FAIL).
+  - 90-100: Complete sentence, natural rhythm, crisp final consonants, accurate focus phoneme.
+  - 80-89: Complete sentence, clear and accurate overall with minor rhythm/linking imperfection.
+  - 60-79: Complete words but dropped final consonants, flat stress, or distorted focus phoneme (FAIL).
+  - 0-59: Incomplete sentence, missing/skipped words, wrong words, or silence (FAIL).
 
-Return ONLY valid JSON with keys:
+Return ONLY valid JSON with keys in this EXACT order:
+- "heard": exact verbatim transcription of ONLY the words physically spoken in the audio (NEVER auto-complete missing words from Target Phrase)
 - "ok": boolean (true ONLY if score >= 80)
 - "score": integer 0-100
-- "heard": exact transcription of what you actually heard the learner say
-- "tip": 1-2 concise, specific sentences in Vietnamese pointing out which word/sound needs fixing.`;
+- "tip": 1-2 concise, specific sentences in Vietnamese pointing out missing words or which word/sound needs fixing.`;
   }
 
   return `You are a strict, world-class English pronunciation examiner grading a SINGLE WORD spoken by a Vietnamese learner.
@@ -309,21 +318,22 @@ Target Word: "${targetText}"
 Target IPA: ${ipa}
 Focus Phoneme: ${targetPhoneme}
 ${antiSilenceRule}
+${strictVerbatimRule}
 
-STRICT PHONETIC RUBRIC FOR SINGLE WORD:
+STRICT PHONETIC RUBRIC FOR SINGLE WORD (compare your verbatim "heard" against Target Word):
 1. Minimal-pair strictness: If the pronunciation sounds like a different English word (e.g., "ship" vs "sheep", "bed" vs "bad", "think" vs "sink", "live" vs "leave", "blue" vs "blued"), score MUST be <= 55 (FAIL).
 2. Focus phoneme (${targetPhoneme}): Must match target vowel length/quality or consonant place/manner/voicing.
 3. Final consonants & endings: Strictly check word-final consonants and clusters (/t/, /d/, /k/, /p/, /s/, /z/, /ʃ/, /tʃ/, /dʒ/, /l/, /r/). Omitting final consonants or adding an extra Vietnamese /ə/ vowel after the final consonant caps score at 68 (FAIL).
 4. Lexical stress: Multi-syllable words must have stress on the exact right syllable.
 5. Scoring scale:
-   - 90-100: Native-like clarity, exact vowel/consonant quality, crisp ending.
-   - 80-89: Clear and accurate, minor non-distorting imperfection.
-   - 60-79: Weak/missing final consonant, slightly off vowel length, or slight trailing schwa (FAIL).
-   - 0-59: Wrong word/minimal pair error, wrong stress, or silence (FAIL).
+  - 90-100: Native-like clarity, exact vowel/consonant quality, crisp ending.
+  - 80-89: Clear and accurate, minor non-distorting imperfection.
+  - 60-79: Weak/missing final consonant, slightly off vowel length, or slight trailing schwa (FAIL).
+  - 0-59: Wrong word/minimal pair error, wrong stress, or silence (FAIL).
 
-Return ONLY valid JSON with keys:
+Return ONLY valid JSON with keys in this EXACT order:
+- "heard": exact verbatim English word(s) physically spoken in the audio (NEVER copy Target Word if not actually spoken)
 - "ok": boolean (true ONLY if score >= 80)
 - "score": integer 0-100
-- "heard": exact English word(s) you actually heard
 - "tip": 1-2 concise, specific sentences in Vietnamese telling the learner how to fix mouth/tongue position or ending sound.`;
 }
