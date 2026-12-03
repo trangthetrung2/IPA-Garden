@@ -2690,7 +2690,7 @@
       if (state.gradingInFlight) return;
       state.gradingInFlight = true;
       const t0 = performance.now();
-      showResult("neutral", "⏳ Đang phân tích sóng âm...", "Azure Speech", "Đang đo từng âm vị IPA & độ rõ...");
+      showResult("neutral", "⏳ Đang phân tích sóng âm...", "Azure Speech", "Đang đo từng âm vị IPA, trọng âm & ngữ điệu...");
 
       try {
         const audioBase64 = await blobToBase64(blob);
@@ -2700,6 +2700,7 @@
           targetWord: target.targetWord,
           ipa: target.ipa,
           targetPhoneme: target.phoneme.ipa,
+          homophones: target.homophones || [],
           isIsolatedPhoneme: target.isIsolatedPhoneme,
           isPhrase: target.isPhrase,
           mimeType: "audio/wav",
@@ -2710,17 +2711,38 @@
         const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
         const heardLine = result.heard ? `Hệ thống nghe thành: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
 
-        // Chip điểm từng âm vị từ Azure Speech (nếu có)
-        let phonemeHtml = "";
+        // Chip điểm từng âm vị + trạng thái trọng âm / ngữ điệu
+        const tags = [];
         if (Array.isArray(result.phonemes) && result.phonemes.length > 0) {
-          const pills = result.phonemes.map((ph) => {
+          result.phonemes.forEach((ph) => {
             const color = ph.score >= 80 ? "#4ade80" : ph.score >= 60 ? "#facc15" : "#f87171";
             const border = ph.score >= 80 ? "rgba(34,197,94,0.4)" : ph.score >= 60 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
-            return `<span style="display:inline-block;padding:1px 6px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}</span>`;
-          }).join("");
-          phonemeHtml = `<div style="margin:5px 0 4px;">${pills}</div>`;
+            tags.push(
+              `<span style="display:inline-block;padding:1px 6px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}</span>`
+            );
+          });
+        }
+        if (result.stressInfo && result.stressInfo.checked) {
+          const sOk = result.stressInfo.ok;
+          const sColor = sOk ? "#38bdf8" : "#f87171";
+          const sBorder = sOk ? "rgba(56,189,248,0.45)" : "rgba(239,68,68,0.5)";
+          const sLabel = sOk
+            ? `Trọng âm: Đúng (tiết ${result.stressInfo.expectedSyllable}) ✓`
+            : `Trọng âm: Lệch sang tiết ${result.stressInfo.detectedSyllable} ✗`;
+          tags.push(
+            `<span style="display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${sBorder};color:${sColor};">${sLabel}</span>`
+          );
+        }
+        if (typeof result.prosodyScore === "number") {
+          const pScore = result.prosodyScore;
+          const pColor = pScore >= 80 ? "#4ade80" : pScore >= 65 ? "#facc15" : "#f87171";
+          const pBorder = pScore >= 80 ? "rgba(34,197,94,0.4)" : pScore >= 65 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
+          tags.push(
+            `<span style="display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${pBorder};color:${pColor};">Ngữ điệu: ${pScore}</span>`
+          );
         }
 
+        const phonemeHtml = tags.length ? `<div style="margin:5px 0 4px;">${tags.join("")}</div>` : "";
         const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong>${phonemeHtml}<br/>${escapeHtml(result.tip)}`;
 
         if (result.ok) {
