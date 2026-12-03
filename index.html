@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>IPA 44 Studio — Nông Trại 44 Âm</title>
+  <title>IPA Garden</title>
   <style>
     :root {
       --bg: #090e1a;
@@ -21,7 +21,7 @@
       --vowel: #a78bfa;
       --voiceless: #38bdf8;
       --voiced: #34d399;
-      --shadow: 0 14px 36px rgba(2, 6, 23, 0.55);
+      --shadow: 0 14px 36px rgba(2, 6, 23, 0.58);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -37,7 +37,32 @@
       overscroll-behavior-y: none;
     }
 
+    /* Optional custom background layer (bg.jpg / bg.png / bg.webp / bg.jpeg) */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+      pointer-events: none;
+    }
+    .bg-layer.active {
+      opacity: 1;
+    }
+    .bg-layer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(9, 14, 26, 0.72) 0%, rgba(9, 14, 26, 0.84) 55%, rgba(9, 14, 26, 0.92) 100%);
+      backdrop-filter: blur(2px);
+    }
+
     .app {
+      position: relative;
+      z-index: 1;
       max-width: 780px;
       margin: 0 auto;
       padding: 12px 12px 44px;
@@ -58,8 +83,8 @@
     }
 
     .brand-title {
-      font-size: 1.04rem;
-      font-weight: 800;
+      font-size: 1.06rem;
+      font-weight: 850;
       letter-spacing: -0.02em;
       display: flex;
       align-items: center;
@@ -116,50 +141,152 @@
       border: 1px solid var(--border);
     }
 
-    /* Compact Progress Bar */
+    /* =========================================================
+       FARM-TO-CITY PROGRESS ROAD STRIP (Compact ~38px height)
+       ========================================================= */
     .progress-strip {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 13px;
-      background: rgba(17, 24, 39, 0.72);
+      flex-direction: column;
+      gap: 5px;
+      padding: 7px 12px 8px;
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(10px);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 13px;
       margin-bottom: 12px;
     }
+
+    .progress-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
     .progress-meta {
-      font-size: 0.8rem;
-      font-weight: 700;
+      font-size: 0.78rem;
+      font-weight: 750;
       white-space: nowrap;
       display: flex;
       align-items: center;
       gap: 6px;
     }
     .gold-counter {
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       color: var(--gold);
-      background: rgba(250, 204, 21, 0.12);
-      border: 1px solid rgba(250, 204, 21, 0.32);
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.35);
       padding: 1px 7px;
       border-radius: 999px;
     }
-    .progress-bar {
+
+    .journey-track-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+    }
+
+    .journey-node {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: #090e1a;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .journey-node.has-img {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      overflow: visible;
+    }
+    .journey-node img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+    }
+    .journey-node .node-fallback {
+      font-size: 1.08rem;
+      line-height: 1;
+    }
+
+    .road-lane {
+      position: relative;
       flex: 1;
-      height: 7px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 6px;
       background: #1e293b;
       border-radius: 999px;
       overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.15);
     }
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      background: linear-gradient(90deg, #22c55e, #38bdf8, #facc15);
       border-radius: 999px;
-      transition: width 0.3s ease;
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .truck-mover {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      transform: translate(-50%, -56%);
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #090e1a;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .truck-mover.has-img {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      border-radius: 0;
+      overflow: visible;
+    }
+    .truck-mover img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
+    }
+    .truck-mover .truck-fallback {
+      font-size: 1.05rem;
+      line-height: 1;
+      transform: scaleX(-1);
+      display: inline-block;
     }
 
     /* =========================================================
-       THE BIG FOCUS CARD + SWIPE PHYSICS + FARM FX
+       THE BIG FOCUS CARD + SWIPE PHYSICS + RICH WATER & SUN FX
        ========================================================= */
     .focus-scene {
       position: relative;
@@ -170,7 +297,8 @@
 
     .focus-card {
       position: relative;
-      background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(15, 23, 42, 0.98));
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.94), rgba(15, 23, 42, 0.96));
+      backdrop-filter: blur(10px);
       border: 1.5px solid rgba(56, 189, 248, 0.32);
       border-radius: 22px;
       padding: 14px 14px 13px;
@@ -186,17 +314,15 @@
       -webkit-user-select: none;
     }
 
-    /* Green tint when current phoneme is harvested */
     .focus-card.mastered {
-      background: linear-gradient(180deg, rgba(20, 83, 45, 0.32), rgba(15, 23, 42, 0.98));
-      border-color: rgba(34, 197, 94, 0.48);
+      background: linear-gradient(180deg, rgba(20, 83, 45, 0.36), rgba(15, 23, 42, 0.96));
+      border-color: rgba(34, 197, 94, 0.52);
     }
 
-    /* Golden Star Harvest (>= 90 score) */
     .focus-card.gold-star {
-      background: linear-gradient(180deg, rgba(113, 63, 18, 0.34), rgba(20, 83, 45, 0.24) 55%, rgba(15, 23, 42, 0.98));
-      border-color: rgba(250, 204, 21, 0.72);
-      box-shadow: 0 14px 36px rgba(250, 204, 21, 0.14), var(--shadow);
+      background: linear-gradient(180deg, rgba(113, 63, 18, 0.38), rgba(20, 83, 45, 0.26) 55%, rgba(15, 23, 42, 0.96));
+      border-color: rgba(250, 204, 21, 0.78);
+      box-shadow: 0 14px 36px rgba(250, 204, 21, 0.16), var(--shadow);
     }
 
     .fc-overlay {
@@ -229,37 +355,121 @@
       78% { transform: translateX(3px) rotate(0.4deg); }
     }
 
-    /* Particle Burst Layer (water drops / sunbeams on harvest) */
+    /* Rich Watering & Sunlight Harvest FX Layer */
     .fx-layer {
       position: absolute;
-      inset: 0;
+      inset: -12px;
       pointer-events: none;
-      overflow: visible;
+      overflow: hidden;
+      border-radius: 24px;
       z-index: 40;
     }
-    .farm-particle {
+
+    .sun-glow-burst {
       position: absolute;
       left: 50%;
-      top: 42%;
-      font-size: 1.25rem;
-      line-height: 1;
-      opacity: 0;
-      transform: translate(-50%, -50%) scale(0.4);
-      animation: particleBurst 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+      top: 32%;
+      width: 280px;
+      height: 280px;
+      transform: translate(-50%, -50%) scale(0.2);
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(253, 224, 71, 0.62) 0%,
+        rgba(250, 204, 21, 0.28) 38%,
+        rgba(56, 189, 248, 0.12) 65%,
+        transparent 75%
+      );
+      animation: sunBurstAnim 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    @keyframes particleBurst {
+    .sun-glow-burst.gold {
+      background: radial-gradient(
+        circle,
+        rgba(254, 240, 138, 0.82) 0%,
+        rgba(250, 204, 21, 0.42) 42%,
+        rgba(34, 197, 94, 0.16) 68%,
+        transparent 78%
+      );
+    }
+    @keyframes sunBurstAnim {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); }
+      55% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+    }
+
+    .sun-ray {
+      position: absolute;
+      left: 50%;
+      top: 32%;
+      width: 4px;
+      height: 110px;
+      border-radius: 999px;
+      transform-origin: 50% 0%;
+      background: linear-gradient(180deg, rgba(254, 240, 138, 0.9), rgba(250, 204, 21, 0));
+      animation: rayShoot 0.85s ease-out forwards;
+    }
+    @keyframes rayShoot {
+      0% { opacity: 0; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(0.2); }
+      35% { opacity: 0.95; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(1); }
+      100% { opacity: 0; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(1.25); }
+    }
+
+    .water-droplet {
+      position: absolute;
+      width: 10px;
+      height: 14px;
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+      background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 65%, #0284c7);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+      opacity: 0;
+      animation: dropletArc 0.88s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
+    }
+    @keyframes dropletArc {
       0% {
         opacity: 1;
-        transform: translate(-50%, -50%) scale(0.5) rotate(0deg);
+        transform: translate(0, 0) scale(0.5);
       }
-      70% {
+      45% {
         opacity: 1;
+        transform: translate(var(--dx-mid), var(--dy-mid)) scale(1.05);
       }
       100% {
         opacity: 0;
-        transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1.18) rotate(var(--rot));
+        transform: translate(var(--dx-end), var(--dy-end)) scale(0.65);
       }
+    }
+
+    .water-ripple {
+      position: absolute;
+      left: 50%;
+      top: 36%;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(56, 189, 248, 0.8);
+      transform: translate(-50%, -50%) scale(0.3);
+      animation: rippleWave 0.85s ease-out forwards;
+    }
+    @keyframes rippleWave {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.3); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
+    }
+
+    .crop-float-badge {
+      position: absolute;
+      left: 50%;
+      top: 34%;
+      font-size: 2rem;
+      line-height: 1;
+      transform: translate(-50%, -50%) scale(0.4);
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+      animation: cropPopFloat 0.95s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
+    }
+    @keyframes cropPopFloat {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.35); }
+      35% { opacity: 1; transform: translate(-50%, -65%) scale(1.25); }
+      75% { opacity: 1; transform: translate(-50%, -82%) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -105%) scale(0.95); }
     }
 
     /* Top Row: Left swipe hint | Center current IPA + crop | Right master pill */
@@ -348,10 +558,10 @@
 
     /* Stage Display Inside Big Card */
     .stage-box {
-      background: rgba(9, 14, 26, 0.65);
+      background: rgba(9, 14, 26, 0.68);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 16px 14px 14px;
+      padding: 15px 14px 14px;
       text-align: center;
       display: flex;
       flex-direction: column;
@@ -429,7 +639,7 @@
     }
     .tip-inline strong { color: var(--primary); }
 
-    /* Compact Phrase Selector Pills */
+    /* Word & Phrase Selector Pills at Top of Stage */
     .phrase-pills {
       display: flex;
       flex-wrap: wrap;
@@ -440,14 +650,14 @@
     .phrase-pill-btn {
       padding: 5px 11px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.77rem;
       font-weight: 700;
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--muted);
     }
     .phrase-pill-btn.active {
-      background: rgba(56, 189, 248, 0.2);
+      background: rgba(56, 189, 248, 0.22);
       border-color: var(--primary);
       color: var(--text);
     }
@@ -620,7 +830,8 @@
        44-PLOT IPA FARM GARDEN BELOW
        ========================================================= */
     .directory-panel {
-      background: rgba(17, 24, 39, 0.82);
+      background: rgba(17, 24, 39, 0.84);
+      backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 13px;
@@ -679,18 +890,18 @@
       justify-content: center;
       padding: 9px 5px 8px;
       border-radius: 13px;
-      background: #0f172a;
+      background: rgba(15, 23, 42, 0.9);
       border: 1px solid var(--border);
       text-align: center;
       gap: 2px;
     }
     .card.mastered {
-      background: rgba(34, 197, 94, 0.16);
-      border-color: rgba(34, 197, 94, 0.5);
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.52);
     }
     .card.gold-star {
-      background: linear-gradient(180deg, rgba(250, 204, 21, 0.18), rgba(34, 197, 94, 0.16));
-      border-color: rgba(250, 204, 21, 0.78);
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.2), rgba(34, 197, 94, 0.18));
+      border-color: rgba(250, 204, 21, 0.8);
       box-shadow: 0 0 12px rgba(250, 204, 21, 0.16);
     }
     .card.selected {
@@ -698,14 +909,14 @@
       box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.55);
     }
     .card.selected:not(.mastered) {
-      background: rgba(56, 189, 248, 0.15);
+      background: rgba(56, 189, 248, 0.16);
     }
     .card.selected.mastered:not(.gold-star) {
-      background: rgba(34, 197, 94, 0.24);
+      background: rgba(34, 197, 94, 0.26);
     }
     .card.selected.gold-star {
       border-color: #fde047;
-      box-shadow: 0 0 0 1.5px rgba(250, 204, 21, 0.75);
+      box-shadow: 0 0 0 1.5px rgba(250, 204, 21, 0.78);
     }
 
     .card.just-bloomed .crop-icon {
@@ -779,24 +990,47 @@
   </style>
 </head>
 <body>
+  <div id="bgLayer" class="bg-layer"></div>
+
   <div class="app">
     <!-- Topbar -->
     <header class="topbar">
-      <div class="brand-title">IPA 44 Studio</div>
+      <div class="brand-title">IPA Garden</div>
       <div id="statusPill" class="status-pill">
         <span class="status-dot"></span>
         <span id="statusText">Đang kết nối AI...</span>
       </div>
     </header>
 
-    <!-- Progress Strip -->
+    <!-- Farm-to-City Progress Strip -->
     <section class="progress-strip">
-      <div class="progress-meta">
-        <span>Thu hoạch: <span id="progressText">0 / 44</span></span>
-        <span id="goldCountBadge" class="gold-counter" style="display:none;">⭐ 0</span>
+      <div class="progress-top-row">
+        <div class="progress-meta">
+          <span>Thu hoạch: <span id="progressText">0 / 44</span></span>
+          <span id="goldCountBadge" class="gold-counter" style="display:none;">⭐ 0</span>
+        </div>
+        <button id="resetProgressBtn" class="btn btn-ghost" style="padding:3px 9px;font-size:0.72rem;">Đặt lại</button>
       </div>
-      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
-      <button id="resetProgressBtn" class="btn btn-ghost" style="padding:4px 9px;font-size:0.73rem;">Đặt lại</button>
+
+      <div class="journey-track-wrap">
+        <div class="journey-node" title="Làng quê vườn tược">
+          <img id="farmStartImg" alt="Farm" style="display:none;" />
+          <span id="farmStartFallback" class="node-fallback">🏡</span>
+        </div>
+
+        <div class="road-lane">
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+          <div id="truckMover" class="truck-mover" title="Xe chở nông sản">
+            <img id="truckMoverImg" alt="Truck" style="display:none;" />
+            <span id="truckMoverFallback" class="truck-fallback">🚚</span>
+          </div>
+        </div>
+
+        <div class="journey-node" title="Thành phố">
+          <img id="cityEndImg" alt="City" style="display:none;" />
+          <span id="cityEndFallback" class="node-fallback">🏙️</span>
+        </div>
+      </div>
     </section>
 
     <!-- THE BIG FOCUS STUDIO CARD -->
@@ -836,16 +1070,15 @@
           </button>
 
           <div class="meter-row">
-            <span id="meterLabel">Micro sẵn sàng</span>
+            <span id="meterLabel">Bấm micro để đọc</span>
             <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
           </div>
 
           <div class="micro-options">
             <label>
               <input type="checkbox" id="autoStopCheck" checked />
-              <span id="autoStopLabel">Tự ngắt khi im lặng</span>
+              <span id="autoStopLabel">Tự ngắt sau 550ms im lặng cuối</span>
             </label>
-            <button id="releaseMicBtn" class="btn btn-ghost" style="padding:3px 8px;font-size:0.71rem;display:none;" type="button">Tắt mic</button>
           </div>
         </div>
 
@@ -947,7 +1180,7 @@
       mastered: "ipa44_mastered_v2",
       goldStars: "ipa44_gold_stars_v6",
       masteredPhrases: "ipa44_mastered_phrases_v3",
-      mode: "ipa44_grade_mode_v5",
+      mode: "ipa44_grade_mode_v8",
     };
 
     // Random sẵn từ đơn và câu cho toàn bộ 44 âm mỗi lần mở/tải lại trang
@@ -976,7 +1209,7 @@
       activePhraseIdxByPhoneme: initialRandom.phraseMap,
       category: "all",
       search: "",
-      mode: localStorage.getItem(STORAGE.mode) || "hybrid",
+      mode: localStorage.getItem(STORAGE.mode) || "hybrid", // Mặc định Hybrid từ đầu
       mastered: new Set(JSON.parse(localStorage.getItem(STORAGE.mastered) || "[]")),
       goldStars: new Set(JSON.parse(localStorage.getItem(STORAGE.goldStars) || "[]")),
       masteredPhrases: new Set(JSON.parse(localStorage.getItem(STORAGE.masteredPhrases) || "[]")),
@@ -984,7 +1217,7 @@
       cfHealth: { checked: false, available: false, configured: false, model: "" },
       isRecording: false,
       isSwiping: false,
-      warmStream: null,
+      activeStream: null,
       mediaRecorder: null,
       audioChunks: [],
       audioMimeType: "audio/webm",
@@ -996,10 +1229,17 @@
         heardVoice: false,
         peakRms: 0,
         voicedMs: 0,
-        noiseFloor: 0.012,
+        noiseFloor: 0.008,
+        firstVoiceOffsetSec: null,
       },
       speechRec: null,
       speechResult: null,
+      speechInterimResult: null,
+      speechError: null,
+      speechEnded: false,
+      recSessionId: 0,
+      browserFinalizedSessionId: 0,
+      browserStopTimer: null,
       lastBlob: null,
       lastBlobUrl: null,
       lastRecordedTarget: null,
@@ -1024,7 +1264,67 @@
     }
 
     // ---------------------------------------------------------
-    // 0. Farm Audio & Particle FX (Web Audio API — zero assets)
+    // 0A. Auto-detect Local Custom Images (bg.* & Journey Icons)
+    // ---------------------------------------------------------
+    function probeOptionalImage(candidates, onFound) {
+      let idx = 0;
+      function tryNext() {
+        if (idx >= candidates.length) return;
+        const src = candidates[idx++];
+        const img = new Image();
+        img.onload = () => onFound(src);
+        img.onerror = tryNext;
+        img.src = src;
+      }
+      tryNext();
+    }
+
+    function initCustomVisualAssets() {
+      // 1. Background image: bg.jpg / bg.png / bg.webp / bg.jpeg in same folder
+      probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
+        const bgEl = $("bgLayer");
+        if (!bgEl) return;
+        bgEl.style.backgroundImage = `url("${src}")`;
+        bgEl.classList.add("active");
+      });
+
+      // 2. Progress journey icons (farm-start.*, truck-mover.*, city-end.*)
+      probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg"], (src) => {
+        const img = $("farmStartImg");
+        const fb = $("farmStartFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+
+      probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg"], (src) => {
+        const img = $("truckMoverImg");
+        const fb = $("truckMoverFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+
+      probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg"], (src) => {
+        const img = $("cityEndImg");
+        const fb = $("cityEndFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 0B. Rich Farm Watering & Sunlight Audio + Visual FX
     // ---------------------------------------------------------
     function playFarmSound(type) {
       try {
@@ -1037,23 +1337,21 @@
         const now = ctx.currentTime;
 
         if (type === "gold") {
-          // Tiếng "tưng-tinh-tíng!" thu hoạch nông sản Sao Vàng
-          const notes = [880, 1174.66, 1567.98];
+          const notes = [880, 1174.66, 1567.98, 1760];
           notes.forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = "triangle";
-            osc.frequency.setValueAtTime(freq, now + idx * 0.075);
-            gain.gain.setValueAtTime(0.001, now + idx * 0.075);
-            gain.gain.linearRampToValueAtTime(0.18, now + idx * 0.075 + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.075 + 0.34);
+            osc.frequency.setValueAtTime(freq, now + idx * 0.068);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.068);
+            gain.gain.linearRampToValueAtTime(0.18, now + idx * 0.068 + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.068 + 0.34);
             osc.connect(gain);
             gain.connect(ctx.destination);
-            osc.start(now + idx * 0.075);
-            osc.stop(now + idx * 0.075 + 0.36);
+            osc.start(now + idx * 0.068);
+            osc.stop(now + idx * 0.068 + 0.36);
           });
         } else if (type === "harvest") {
-          // Tiếng "tưng-tinh!" nhặt nông sản
           const notes = [783.99, 1174.66];
           notes.forEach((freq, idx) => {
             const osc = ctx.createOscillator();
@@ -1069,7 +1367,6 @@
             osc.stop(now + idx * 0.085 + 0.32);
           });
         } else {
-          // Tiếng "bụp-bụp" trầm nhẹ vui tai khi nhổ nhầm cỏ dại
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = "triangle";
@@ -1090,25 +1387,59 @@
       const fxLayer = $("fxLayer");
       if (!fxLayer) return;
 
-      const items = isGold
-        ? ["💧", "✨", "⭐", cropEmoji, "☀️", "✨", "💧", cropEmoji, "⭐", "✨"]
-        : ["💧", "✨", cropEmoji, "☀️", "💧", "✨", cropEmoji, "💦"];
+      // 1. Warm Sunlight Radial Glow
+      const glow = document.createElement("div");
+      glow.className = "sun-glow-burst" + (isGold ? " gold" : "");
+      fxLayer.appendChild(glow);
+      setTimeout(() => glow.remove(), 980);
 
-      items.forEach((sym, i) => {
-        const span = document.createElement("span");
-        span.className = "farm-particle";
-        span.textContent = sym;
-        const angle = (Math.PI * 2 * i) / items.length + (Math.random() - 0.5) * 0.45;
-        const dist = 75 + Math.random() * 85;
-        const tx = Math.round(Math.cos(angle) * dist);
-        const ty = Math.round(Math.sin(angle) * dist - 18);
-        const rot = Math.round((Math.random() - 0.5) * 65);
-        span.style.setProperty("--tx", `${tx}px`);
-        span.style.setProperty("--ty", `${ty}px`);
-        span.style.setProperty("--rot", `${rot}deg`);
-        fxLayer.appendChild(span);
-        setTimeout(() => span.remove(), 900);
-      });
+      // 2. Rotating Sunbeams
+      const rayCount = isGold ? 12 : 8;
+      for (let i = 0; i < rayCount; i++) {
+        const ray = document.createElement("div");
+        ray.className = "sun-ray";
+        const deg = Math.round((360 / rayCount) * i);
+        ray.style.setProperty("--ray-deg", `${deg}deg`);
+        fxLayer.appendChild(ray);
+        setTimeout(() => ray.remove(), 880);
+      }
+
+      // 3. Water Ripple Ring
+      const ripple = document.createElement("div");
+      ripple.className = "water-ripple";
+      fxLayer.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 880);
+
+      // 4. Sparkling Water Droplets Arching Outward
+      const dropCount = isGold ? 14 : 10;
+      for (let i = 0; i < dropCount; i++) {
+        const drop = document.createElement("div");
+        drop.className = "water-droplet";
+        const side = i % 2 === 0 ? 1 : -1;
+        const spread = 35 + Math.random() * 115;
+        const midX = side * spread * 0.55;
+        const endX = side * spread;
+        const midY = -(35 + Math.random() * 55);
+        const endY = 30 + Math.random() * 65;
+
+        drop.style.left = `calc(50% + ${(Math.random() - 0.5) * 40}px)`;
+        drop.style.top = `36%`;
+        drop.style.setProperty("--dx-mid", `${Math.round(midX)}px`);
+        drop.style.setProperty("--dy-mid", `${Math.round(midY)}px`);
+        drop.style.setProperty("--dx-end", `${Math.round(endX)}px`);
+        drop.style.setProperty("--dy-end", `${Math.round(endY)}px`);
+        drop.style.animationDelay = `${(i % 4) * 0.03}s`;
+
+        fxLayer.appendChild(drop);
+        setTimeout(() => drop.remove(), 950);
+      }
+
+      // 5. Harvested Crop / Golden Star Pop Badge
+      const badge = document.createElement("div");
+      badge.className = "crop-float-badge";
+      badge.textContent = isGold ? `${cropEmoji}⭐` : cropEmoji;
+      fxLayer.appendChild(badge);
+      setTimeout(() => badge.remove(), 980);
     }
 
     function triggerWeedFailFx() {
@@ -1154,8 +1485,7 @@
           homophones: [],
           phoneme,
           wordObj,
-          silenceMs: 850,
-          maxMs: 6800,
+          silenceMs: 750,
         };
       }
 
@@ -1174,7 +1504,6 @@
           phoneme,
           wordObj,
           silenceMs: 550,
-          maxMs: 3600,
         };
       }
 
@@ -1192,7 +1521,6 @@
         phoneme,
         wordObj,
         silenceMs: 550,
-        maxMs: 3000,
       };
     }
 
@@ -1203,6 +1531,17 @@
       }
       clearResult();
       renderBigCard();
+    }
+
+    function selectWordForPhoneme(wordIdx) {
+      const p = getSelectedPhoneme();
+      if (!p.words[wordIdx]) return;
+      state.activeWordIdx[p.id] = wordIdx;
+      const wObj = p.words[wordIdx];
+      const pLen = wObj && Array.isArray(wObj.p) ? wObj.p.length : 0;
+      state.activePhraseIdxByPhoneme[p.id] = pLen > 0 ? Math.floor(Math.random() * pLen) : 0;
+      clearResult();
+      renderAll();
     }
 
     // Giữ nguyên state.practiceLevel (Âm / Từ đơn / Câu) khi chuyển sang âm khác
@@ -1252,19 +1591,6 @@
         state.isSwiping = false;
         switchPhoneme(direction, true);
       }, 260);
-    }
-
-    function swapCurrentWord() {
-      const p = getSelectedPhoneme();
-      if (!p.words.length) return;
-      const cur = state.activeWordIdx[p.id] ?? 0;
-      const next = (cur + 1) % p.words.length;
-      state.activeWordIdx[p.id] = next;
-      const nextWord = p.words[next];
-      const pLen = nextWord && Array.isArray(nextWord.p) ? nextWord.p.length : 0;
-      state.activePhraseIdxByPhoneme[p.id] = pLen > 0 ? Math.floor(Math.random() * pLen) : 0;
-      clearResult();
-      renderAll();
     }
 
     // ---------------------------------------------------------
@@ -1321,8 +1647,16 @@
     function renderProgress() {
       const count = state.mastered.size;
       const goldCount = state.goldStars.size;
+      const pct = Math.min(100, Math.max(0, (count / 44) * 100));
+
       $("progressText").textContent = `${count} / 44`;
-      $("progressFill").style.width = `${(count / 44) * 100}%`;
+      $("progressFill").style.width = `${pct}%`;
+
+      // Truck runs smoothly along the road lane without overflowing edges
+      const truck = $("truckMover");
+      if (truck) {
+        truck.style.left = `clamp(17px, ${pct}%, calc(100% - 17px))`;
+      }
 
       const goldBadge = $("goldCountBadge");
       if (goldCount > 0) {
@@ -1350,15 +1684,12 @@
       const isGold = mastered && state.goldStars.has(p.id);
       const cropIcon = mastered ? getCropForPhoneme(p.id) : "🌱";
 
-      // Green / Gold tint on big focus card
       const focusCard = $("focusCard");
       focusCard.classList.toggle("mastered", mastered);
       focusCard.classList.toggle("gold-star", isGold);
 
-      // Center crop + IPA label in top row
       $("focusTopIpa").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
 
-      // Master toggle button
       const mBtn = $("toggleMasterBtn");
       if (isGold) {
         mBtn.textContent = `⭐ Đạt chuẩn`;
@@ -1371,7 +1702,6 @@
         mBtn.className = "master-pill";
       }
 
-      // Fixed 3-button level tabs (Âm / Từ đơn / Câu)
       document.querySelectorAll("#levelTabs .level-tab-btn").forEach((btn) => {
         const lvl = btn.dataset.level;
         btn.classList.toggle("active", lvl === state.practiceLevel);
@@ -1380,7 +1710,6 @@
         }
       });
 
-      // Stage Box Content
       const stageBox = $("stageBox");
       const catLabel = p.category === "monophthong" ? "Nguyên âm đơn" : p.category === "diphthong" ? "Nguyên âm đôi" : "Phụ âm";
       const vClass = p.voicing === "Nguyên âm" ? "vowel" : p.voicing === "Vô thanh" ? "voiceless" : "voiced";
@@ -1408,19 +1737,29 @@
           speakText(t.speakText, 0.4);
         });
       } else if (state.practiceLevel === "word") {
+        // Pills hiển thị từng từ rõ ràng ở trên đầu giống bên Câu (vd: here • clear • near)
+        const wordPillsHtml = p.words.map((item, idx) => {
+          const isAct = idx === wordIdx;
+          return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}" data-widx="${idx}">${escapeHtml(item.w)}</button>`;
+        }).join("");
+
         stageBox.innerHTML = `
+          <div class="phrase-pills" id="wordPills">${wordPillsHtml}</div>
           <div class="stage-main-word">${escapeHtml(wObj.w)}</div>
           <div class="stage-sub-ipa">${escapeHtml(wObj.t)}</div>
           <div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>
           <div class="stage-controls">
             <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
             <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
-            <button id="swapWordBtn" class="btn" type="button">Đổi từ (${wordIdx + 1}/${p.words.length})</button>
           </div>
         `;
+        $("wordPills").addEventListener("click", (e) => {
+          const btn = e.target.closest(".phrase-pill-btn");
+          if (!btn) return;
+          selectWordForPhoneme(Number(btn.dataset.widx));
+        });
         $("listenNormalBtn").addEventListener("click", () => speakText(wObj.w, 1.0));
         $("listenSlowBtn").addEventListener("click", () => speakText(wObj.w, 0.4));
-        $("swapWordBtn").addEventListener("click", () => swapCurrentWord());
       } else {
         const rawIdx = state.activePhraseIdxByPhoneme[p.id] ?? 0;
         const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
@@ -1450,9 +1789,10 @@
         $("listenSlowBtn").addEventListener("click", () => speakText(en, 0.4));
       }
 
-      // Record Button & Mode Switch
       const target = getCurrentTarget();
-      $("autoStopLabel").textContent = target.isPhrase ? "Tự ngắt khi im lặng (850ms)" : "Tự ngắt khi im lặng (550ms)";
+      $("autoStopLabel").textContent = target.isPhrase
+        ? "Tự ngắt sau 750ms im lặng cuối"
+        : "Tự ngắt sau 550ms im lặng cuối";
       updateRecordButton(state.isRecording);
 
       document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
@@ -1590,7 +1930,7 @@
     }
 
     // ---------------------------------------------------------
-    // 6. Audio Recording, Real-Time Loudness Gate & VAD
+    // 6. On-Demand Mic, Sensitive VAD, Leading-Silence Trim & WAV Export
     // ---------------------------------------------------------
     function pickSupportedMime() {
       if (typeof MediaRecorder === "undefined") return "";
@@ -1598,32 +1938,26 @@
       return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
     }
 
-    async function ensureWarmStream() {
-      if (state.warmStream && state.warmStream.active) return state.warmStream;
+    // Mở mic đúng lúc bấm đọc và giải phóng hoàn toàn sau khi xong (không giữ mic chạy ngầm)
+    async function acquireFreshStream() {
+      releaseActiveStream();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: false,
+          autoGainControl: true,
           channelCount: 1,
         },
       });
-      state.warmStream = stream;
-      $("releaseMicBtn").style.display = "inline-flex";
+      state.activeStream = stream;
       return stream;
     }
 
-    function releaseWarmStream() {
-      if (state.warmStream) {
-        state.warmStream.getTracks().forEach((t) => t.stop());
-        state.warmStream = null;
+    function releaseActiveStream() {
+      if (state.activeStream) {
+        state.activeStream.getTracks().forEach((t) => t.stop());
+        state.activeStream = null;
       }
-      if (state.audioCtx) {
-        state.audioCtx.close().catch(() => {});
-        state.audioCtx = null;
-      }
-      $("releaseMicBtn").style.display = "none";
-      $("meterLabel").textContent = "Micro đã tắt";
       $("meterBar").style.width = "0%";
     }
 
@@ -1633,11 +1967,13 @@
         heardVoice: false,
         peakRms: 0,
         voicedMs: 0,
-        noiseFloor: 0.012,
+        noiseFloor: 0.008,
+        firstVoiceOffsetSec: null,
       };
     }
 
-    function startVadMonitor(stream, silenceMs, maxMs, onSilenceStop) {
+    // Không giới hạn thời gian cứng — chỉ tự ngắt sau silenceMs im lặng cuối câu (nếu bật) hoặc khi bấm dừng
+    function startVadMonitor(stream, silenceMs, onSilenceStop) {
       try {
         const AudioContextCls = window.AudioContext || window.webkitAudioContext;
         if (!state.audioCtx) state.audioCtx = new AudioContextCls();
@@ -1653,6 +1989,7 @@
         let silenceStart = 0;
         const startTime = performance.now();
         let lastFrameTime = startTime;
+        let floorInitialized = false;
 
         function tick() {
           if (!state.isRecording) {
@@ -1668,6 +2005,7 @@
           }
           const rms = Math.sqrt(sum / data.length);
           const now = performance.now();
+          const elapsed = now - startTime;
           const dt = Math.min(80, Math.max(0, now - lastFrameTime));
           lastFrameTime = now;
 
@@ -1676,17 +2014,33 @@
             state.speechStats.peakRms = rms;
           }
 
-          if (now - startTime <= 160) {
-            state.speechStats.noiseFloor = Math.min(0.025, Math.max(0.008, rms));
+          // Adaptive ambient noise floor (skips initial 120ms hardware warm-up zero/click frames; handles steady fan noise)
+          if (elapsed >= 120 && rms > 0.0005) {
+            if (!floorInitialized && rms < 0.065) {
+              state.speechStats.noiseFloor = Math.min(0.065, Math.max(0.003, rms));
+              floorInitialized = true;
+            } else if (floorInitialized) {
+              if (rms < state.speechStats.noiseFloor) {
+                state.speechStats.noiseFloor = Math.max(0.003, state.speechStats.noiseFloor * 0.8 + rms * 0.2);
+              } else if (rms < state.speechStats.noiseFloor * 1.35) {
+                state.speechStats.noiseFloor = Math.min(0.065, state.speechStats.noiseFloor * 0.96 + rms * 0.04);
+              }
+            }
           }
-          const speechThreshold = Math.max(0.028, state.speechStats.noiseFloor * 2.2);
 
-          $("meterBar").style.width = Math.min(100, Math.round(rms * 420)) + "%";
+          // Sensitive threshold (1.45x adaptive noise floor, min 0.011) so soft consonants /θ/, /f/, /s/, /h/ register easily
+          const speechThreshold = Math.max(0.011, state.speechStats.noiseFloor * 1.45);
+
+          $("meterBar").style.width = Math.min(100, Math.round(rms * 550)) + "%";
 
           if (rms > speechThreshold) {
+            if (state.speechStats.firstVoiceOffsetSec === null) {
+              state.speechStats.firstVoiceOffsetSec = Math.max(0, elapsed / 1000);
+            }
             state.speechStats.voicedMs += dt;
             silenceStart = 0;
-            if (state.speechStats.voicedMs >= 130) {
+            // 65ms activation catches crisp plosives /p/, /t/, /k/
+            if (state.speechStats.voicedMs >= 65) {
               state.speechStats.heardVoice = true;
               heardVoice = true;
               $("meterLabel").textContent = "Đang thu giọng đọc...";
@@ -1700,40 +2054,166 @@
             }
           }
 
-          if (now - startTime >= maxMs) {
-            try { source.disconnect(); } catch {}
-            onSilenceStop();
-            return;
-          }
           state.vadRaf = requestAnimationFrame(tick);
         }
         state.vadRaf = requestAnimationFrame(tick);
       } catch {}
     }
 
-    async function verifyAudioHasSpeech(blob) {
-      if (state.speechStats.measured) {
-        return state.speechStats.heardVoice && state.speechStats.peakRms >= 0.028;
+    // Box-averaged downsample to 16kHz mono (cuts WAV upload size ~3x vs 48kHz with zero loss for AI speech analysis)
+    function downsampleMono(samples, inputRate, targetRate = 16000) {
+      if (!inputRate || inputRate <= targetRate) {
+        return { samples, sampleRate: inputRate || targetRate };
       }
+      const ratio = inputRate / targetRate;
+      const newLen = Math.max(1, Math.floor(samples.length / ratio));
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+        let acc = 0;
+        let count = 0;
+        for (let j = start; j < end; j++) {
+          acc += samples[j];
+          count++;
+        }
+        out[i] = count > 0 ? acc / count : samples[start];
+      }
+      return { samples: out, sampleRate: targetRate };
+    }
+
+    // Encode mono 16-bit PCM WAV from Float32Array
+    function encodeMonoWav(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, samples.length * 2, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    // Verify speech presence AND trim leading/trailing dead silence (keeps 220ms safety roll; no peak-spike bias)
+    async function analyzeAndTrimAudio(rawBlob) {
       try {
         const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextCls) return true;
+        if (!AudioContextCls) {
+          return { hasSpeech: rawBlob.size >= 400, blob: rawBlob };
+        }
         if (!state.audioCtx) state.audioCtx = new AudioContextCls();
-        const arrBuf = await blob.arrayBuffer();
+        if (state.audioCtx.state === "suspended") await state.audioCtx.resume();
+
+        const arrBuf = await rawBlob.arrayBuffer();
         const audioBuf = await state.audioCtx.decodeAudioData(arrBuf);
         const ch = audioBuf.getChannelData(0);
+        const sr = audioBuf.sampleRate;
+
         let peak = 0;
-        let voicedSamples = 0;
-        const step = Math.max(1, Math.floor(ch.length / 4000));
-        for (let i = 0; i < ch.length; i += step) {
+        for (let i = 0; i < ch.length; i++) {
           const abs = Math.abs(ch[i]);
           if (abs > peak) peak = abs;
-          if (abs >= 0.03) voicedSamples++;
         }
-        const voicedDurationMs = (voicedSamples * step / audioBuf.sampleRate) * 1000;
-        return peak >= 0.032 && voicedDurationMs >= 120;
+
+        // Frame-level RMS scan (10ms frames)
+        const frameSize = Math.max(1, Math.floor(sr * 0.01));
+        const totalFrames = Math.floor(ch.length / frameSize);
+        const frameRmsList = new Float32Array(totalFrames);
+        const nonZeroRms = [];
+
+        for (let f = 0; f < totalFrames; f++) {
+          let sum = 0;
+          const base = f * frameSize;
+          for (let j = 0; j < frameSize; j++) {
+            const v = ch[base + j];
+            sum += v * v;
+          }
+          const r = Math.sqrt(sum / frameSize);
+          frameRmsList[f] = r;
+          if (r > 0.0002) nonZeroRms.push(r);
+        }
+
+        // Robust 20th-percentile ambient noise floor (immune to single zero frames and loud mic clicks)
+        nonZeroRms.sort((a, b) => a - b);
+        const p20 = nonZeroRms.length ? nonZeroRms[Math.floor(nonZeroRms.length * 0.2)] : 0.005;
+        const noiseFloor = Math.min(0.065, Math.max(0.003, p20));
+        const onsetThreshold = Math.max(0.010, noiseFloor * 1.65);
+
+        let firstSpeechFrame = -1;
+        let lastSpeechFrame = -1;
+        let voicedFrames = 0;
+        for (let f = 0; f < totalFrames; f++) {
+          if (frameRmsList[f] >= onsetThreshold) {
+            voicedFrames++;
+            // Confirm onset with either 2 adjacent frames or strong energy so tiny clicks don't anchor start
+            const isConfirmed =
+              (f + 1 < totalFrames && frameRmsList[f + 1] >= onsetThreshold * 0.85) ||
+              frameRmsList[f] >= onsetThreshold * 1.35;
+            if (firstSpeechFrame === -1 && isConfirmed) firstSpeechFrame = f;
+            if (isConfirmed) lastSpeechFrame = f;
+          }
+        }
+        if (firstSpeechFrame === -1 && voicedFrames > 0) {
+          for (let f = 0; f < totalFrames; f++) {
+            if (frameRmsList[f] >= onsetThreshold) {
+              firstSpeechFrame = f;
+              break;
+            }
+          }
+        }
+        if (lastSpeechFrame === -1) lastSpeechFrame = totalFrames - 1;
+
+        const voicedDurationMs = voicedFrames * 10;
+        const hasSpeech =
+          (peak >= 0.012 && voicedDurationMs >= 50) ||
+          (state.speechStats.measured && state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011);
+
+        if (!hasSpeech) {
+          return { hasSpeech: false, blob: rawBlob };
+        }
+
+        // Trim leading silence (>300ms) and excessive trailing silence (>600ms), preserving 220ms roll on both sides
+        const shouldTrimLead = firstSpeechFrame > 30;
+        const shouldTrimTail = (totalFrames - 1 - lastSpeechFrame) > 60;
+        if (shouldTrimLead || shouldTrimTail) {
+          const preRollSamples = Math.floor(sr * 0.22);
+          const postRollSamples = Math.floor(sr * 0.22);
+          const startSample = shouldTrimLead ? Math.max(0, firstSpeechFrame * frameSize - preRollSamples) : 0;
+          const endSample = shouldTrimTail
+            ? Math.min(ch.length, (lastSpeechFrame + 1) * frameSize + postRollSamples)
+            : ch.length;
+
+          if (endSample - startSample > sr * 0.16 && (startSample > sr * 0.12 || ch.length - endSample > sr * 0.35)) {
+            const trimmedSlice = ch.subarray(startSample, endSample);
+            const { samples: dsSamples, sampleRate: dsRate } = downsampleMono(trimmedSlice, sr, 16000);
+            const wavBlob = encodeMonoWav(dsSamples, dsRate);
+            return { hasSpeech: true, blob: wavBlob };
+          }
+        }
+
+        return { hasSpeech: true, blob: rawBlob };
       } catch {
-        return true;
+        const fallbackOk = state.speechStats.measured
+          ? state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011
+          : rawBlob.size >= 450;
+        return { hasSpeech: fallbackOk, blob: rawBlob };
       }
     }
 
@@ -1786,22 +2266,25 @@
         return { matched: false, heard: alternatives[0]?.transcript || "", confidence: 0, ratio: 0 };
       }
 
+      const alt = alternatives[0];
+      if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
+
+      // Safari & interim results frequently leave confidence === 0; treat missing confidence as neutral-pass (0.9)
+      const hasRawConf = typeof alt.confidence === "number" && alt.confidence > 0;
+      const conf = hasRawConf ? alt.confidence : 0.9;
+      const confPass = !hasRawConf || conf >= 0.82;
+
       if (!target.isPhrase) {
         const targetNorm = normalizeForMatch(target.text);
         const validSet = new Set([targetNorm, ...(target.homophones || []).map(normalizeForMatch)]);
-        const alt = alternatives[0];
-        if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
         const transcript = normalizeForMatch(alt.transcript);
-        const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
-        if (validSet.has(transcript) && conf >= 0.88) {
+        if (validSet.has(transcript) && confPass) {
           return { matched: true, heard: alt.transcript, confidence: conf, ratio: 1 };
         }
         return { matched: false, heard: alt.transcript || "", confidence: conf, ratio: 0 };
       }
 
       const targetTokens = normalizeForMatch(target.text).split(" ").filter(Boolean);
-      const alt = alternatives[0];
-      if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
       const heardTokens = normalizeForMatch(alt.transcript).split(" ").filter(Boolean);
       if (!heardTokens.length || !targetTokens.length) {
         return { matched: false, heard: alt.transcript || "", confidence: 0, ratio: 0 };
@@ -1809,8 +2292,7 @@
       const common = lcsLength(targetTokens, heardTokens);
       const denom = Math.max(targetTokens.length, heardTokens.length);
       const ratio = common / denom;
-      const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
-      if (ratio === 1 && conf >= 0.88) {
+      if (ratio === 1 && confPass) {
         return { matched: true, heard: alt.transcript, confidence: conf, ratio };
       }
       return { matched: false, heard: alt.transcript || "", confidence: conf, ratio };
@@ -1853,7 +2335,7 @@
       if (state.gradingInFlight) return;
       state.gradingInFlight = true;
       const t0 = performance.now();
-      showResult("neutral", "⏳ AI đang soi âm thanh...", "Gemini AI", "Đang phân tích khẩu hình & âm cuối...");
+      showResult("neutral", "⏳ Giám khảo AI đang phân tích...", "Gemini AI", "Đang soi khẩu hình, trường độ & âm cuối...");
 
       try {
         const audioBase64 = await blobToBase64(blob);
@@ -1865,7 +2347,7 @@
           targetPhoneme: target.phoneme.ipa,
           isIsolatedPhoneme: target.isIsolatedPhoneme,
           isPhrase: target.isPhrase,
-          mimeType: blob.type || state.audioMimeType || "audio/webm",
+          mimeType: String(blob.type || state.audioMimeType || "audio/webm").split(";")[0].trim(),
           audioBase64,
         };
 
@@ -1904,110 +2386,340 @@
     }
 
     // ---------------------------------------------------------
-    // 9. Record & Grade Controller
+    // 9. Record & Grade Controller (On-Demand Mic + Reliable SpeechRecognition)
     // ---------------------------------------------------------
+    function cleanupSpeechRec() {
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
+      if (state.speechRec) {
+        const oldRec = state.speechRec;
+        state.speechRec = null;
+        try {
+          oldRec.onresult = null;
+          oldRec.onerror = null;
+          oldRec.onend = null;
+          oldRec.onaudiostart = null;
+          oldRec.onspeechstart = null;
+          oldRec.abort();
+        } catch {}
+      }
+    }
+
+    function describeSpeechError(errCode) {
+      switch (errCode) {
+        case "not-allowed":
+        case "service-not-allowed":
+          return {
+            title: "⚠️ Trình duyệt chặn nhận diện giọng nói",
+            badge: `Web Speech • ${errCode}`,
+            body: "Hãy cấp quyền <strong>Micro</strong> (và bật <strong>Dictation / Đọc chính tả</strong> nếu dùng Safari trên Mac/iPhone), hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.",
+          };
+        case "network":
+          return {
+            title: "⚠️ Trình duyệt không kết nối được máy chủ nhận diện giọng nói",
+            badge: "Web Speech • network",
+            body: "Trình duyệt hiện tại (như Brave/Arc hoặc mạng chặn Web Speech) không chạy được chế độ <strong>Nhanh</strong>. Hãy chuyển sang <strong>Chấm AI</strong> hoặc <strong>Hybrid</strong>.",
+          };
+        case "audio-capture":
+          return {
+            title: "⚠️ Không truy cập được Micro",
+            badge: "Web Speech • audio-capture",
+            body: "Micro đang bận hoặc chưa sẵn sàng. Hãy đóng ứng dụng khác dùng mic rồi thử lại.",
+          };
+        case "language-not-supported":
+          return {
+            title: "⚠️ Trình duyệt chưa hỗ trợ giọng en-US",
+            badge: "Web Speech",
+            body: "Hãy chuyển sang <strong>Chấm AI</strong> để chấm trực tiếp bằng Gemini.",
+          };
+        default:
+          return null;
+      }
+    }
+
+    function launchSpeechRecognition(target, effectiveMode, sessionId, allowRetry = true) {
+      cleanupSpeechRec();
+      const startedAt = performance.now();
+      let gotSpeechEvent = false;
+      let latestError = null;
+
+      try {
+        const rec = new SpeechRecognitionCls();
+        rec.lang = "en-US";
+        rec.interimResults = true; // Giữ phiên ổn định trên Safari/iOS & hiện chữ nghe trực tiếp
+        rec.maxAlternatives = 3;
+        rec.continuous = false;
+        state.speechRec = rec;
+
+        rec.onaudiostart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang nghe — hãy đọc rõ...";
+            $("meterBar").style.width = "32%";
+          }
+        };
+
+        rec.onspeechstart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          gotSpeechEvent = true;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang thu giọng đọc...";
+            $("meterBar").style.width = "72%";
+          }
+        };
+
+        rec.onresult = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          gotSpeechEvent = true;
+
+          // Gom toàn bộ kết quả (cả final lẫn interim) để không bị rớt chữ trên Safari
+          let finalTranscript = "";
+          let finalConf = 0;
+          let interimTranscript = "";
+          let lastAlts = [];
+
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const first = res?.[0];
+            if (!first) continue;
+            if (res.isFinal) {
+              finalTranscript += (finalTranscript ? " " : "") + first.transcript;
+              if (typeof first.confidence === "number" && first.confidence > 0) {
+                finalConf = first.confidence;
+              }
+            } else {
+              interimTranscript += (interimTranscript ? " " : "") + first.transcript;
+            }
+            if (i === event.results.length - 1) {
+              lastAlts = Array.from(res);
+            }
+          }
+
+          if (interimTranscript.trim()) {
+            state.speechInterimResult = matchBrowserTranscript(
+              [{ transcript: interimTranscript.trim(), confidence: 0 }],
+              target
+            );
+            if (effectiveMode === "browser" && state.isRecording) {
+              $("meterLabel").textContent = `Đang nghe: "${interimTranscript.trim()}"`;
+              $("meterBar").style.width = "88%";
+            }
+          }
+
+          if (finalTranscript.trim()) {
+            const alts = event.results.length === 1 && lastAlts.length
+              ? lastAlts
+              : [{ transcript: finalTranscript.trim(), confidence: finalConf }];
+            state.speechResult = matchBrowserTranscript(alts, target);
+            if (effectiveMode === "browser" && state.isRecording) {
+              stopRecording();
+            } else if (effectiveMode === "hybrid" && state.isRecording && state.speechResult.matched) {
+              // Khớp nhanh trong chế độ Hybrid -> dừng thu sớm cho mượt
+              setTimeout(() => {
+                if (sessionId === state.recSessionId && state.isRecording) stopRecording();
+              }, 160);
+            }
+          }
+        };
+
+        rec.onerror = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          latestError = event?.error || "unknown";
+          state.speechError = latestError;
+        };
+
+        rec.onend = () => {
+          if (sessionId !== state.recSessionId) return;
+          const elapsed = performance.now() - startedAt;
+
+          // Safari/Chrome đôi khi tự ngắt ngay lập tức (<350ms) lúc vừa khởi tạo mic -> tự thử lại 1 lần
+          if (
+            effectiveMode === "browser" &&
+            allowRetry &&
+            state.isRecording &&
+            elapsed < 350 &&
+            !gotSpeechEvent &&
+            !state.speechResult &&
+            !state.speechInterimResult &&
+            (!latestError || latestError === "aborted" || latestError === "no-speech")
+          ) {
+            state.speechError = null;
+            setTimeout(() => {
+              if (sessionId === state.recSessionId && state.isRecording) {
+                launchSpeechRecognition(target, effectiveMode, sessionId, false);
+              }
+            }, 140);
+            return;
+          }
+
+          state.speechEnded = true;
+          if (effectiveMode === "browser") {
+            finalizeBrowserOnly(target, sessionId);
+          }
+        };
+
+        rec.start();
+      } catch (err) {
+        state.speechError = err?.name || "start-failed";
+        state.speechEnded = true;
+        if (effectiveMode === "browser") {
+          finalizeBrowserOnly(target, sessionId);
+        }
+      }
+    }
+
     async function startRecording() {
       if (state.isRecording || state.gradingInFlight) return;
+      if ("speechSynthesis" in window) {
+        try { speechSynthesis.cancel(); } catch {}
+      }
+
       const target = getCurrentTarget();
+      const sessionId = ++state.recSessionId;
       state.lastRecordedTarget = target;
       state.speechResult = null;
+      state.speechInterimResult = null;
+      state.speechError = null;
+      state.speechEnded = false;
       state.audioChunks = [];
       resetSpeechStats();
+      cleanupSpeechRec();
 
-      const effectiveMode = target.isIsolatedPhoneme ? "ai" : state.mode;
+      const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const effectiveMode = target.isIsolatedPhoneme
+        ? "ai"
+        : (state.mode === "hybrid" && isIOS ? "ai" : state.mode);
       const useBrowser = (effectiveMode === "browser" || effectiveMode === "hybrid") && Boolean(SpeechRecognitionCls);
       const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
 
       if (effectiveMode === "browser" && !SpeechRecognitionCls) {
-        showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Chấm AI</strong>.");
+        showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Hybrid</strong> hoặc <strong>Chấm AI</strong>.");
+        return;
+      }
+
+      // Chế độ Nhanh: gọi SpeechRecognition đồng bộ ngay trong cử chỉ bấm (không await) để Safari không chặn
+      if (effectiveMode === "browser") {
+        state.isRecording = true;
+        updateRecordButton(true);
+        clearResult();
+        $("meterLabel").textContent = "Đang khởi động nhận diện nhanh...";
+        launchSpeechRecognition(target, effectiveMode, sessionId, true);
         return;
       }
 
       let stream = null;
       if (useRecorder) {
-        try { stream = await ensureWarmStream(); }
+        try { stream = await acquireFreshStream(); }
         catch {
           showResult("error", "⚠️ Chưa cấp quyền Micro", "Micro", "Hãy cho phép trình duyệt dùng micro.");
           return;
         }
       }
 
+      // Nếu người dùng đã bấm thao tác khác trong lúc chờ quyền micro thì dừng
+      if (sessionId !== state.recSessionId) {
+        releaseActiveStream();
+        return;
+      }
+
       state.isRecording = true;
       updateRecordButton(true);
       clearResult();
-      $("meterLabel").textContent = "Đang thu — hãy đọc rõ...";
+      $("meterLabel").textContent = target.isIsolatedPhoneme && state.mode !== "ai"
+        ? "Âm đơn dùng AI soi khẩu hình — hãy đọc..."
+        : "Đang thu — hãy đọc tự nhiên...";
 
       if (useRecorder && stream) {
         const mime = pickSupportedMime();
         state.audioMimeType = mime || "audio/webm";
-        const options = { audioBitsPerSecond: 16000 };
+        // High-clarity 48kbps audio so AI hears crisp fricatives /θ/, /s/, /ʃ/ & final consonants
+        const options = { audioBitsPerSecond: 48000 };
         if (mime) options.mimeType = mime;
 
         const recorder = new MediaRecorder(stream, options);
         state.mediaRecorder = recorder;
         recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
-        recorder.onstop = () => handleRecordingFinished(target, effectiveMode);
+        recorder.onstop = () => {
+          releaseActiveStream();
+          handleRecordingFinished(target, effectiveMode, sessionId);
+        };
         recorder.start(100);
 
-        startVadMonitor(stream, target.silenceMs, target.maxMs, () => {
-          if (state.isRecording) stopRecording();
+        startVadMonitor(stream, target.silenceMs, () => {
+          if (state.isRecording && sessionId === state.recSessionId) stopRecording();
         });
       }
 
       if (useBrowser) {
-        try {
-          const rec = new SpeechRecognitionCls();
-          rec.lang = "en-US";
-          rec.interimResults = false;
-          rec.maxAlternatives = 3;
-          rec.continuous = false;
-          state.speechRec = rec;
-
-          rec.onresult = (event) => {
-            const alts = event.results?.[0] ? Array.from(event.results[0]) : [];
-            state.speechResult = matchBrowserTranscript(alts, target);
-            if (effectiveMode === "browser" && state.isRecording) stopRecording();
-          };
-          rec.onerror = () => { if (effectiveMode === "browser" && state.isRecording) stopRecording(); };
-          rec.onend = () => { if (effectiveMode === "browser" && state.isRecording) finalizeBrowserOnly(target); };
-          rec.start();
-        } catch {}
+        launchSpeechRecognition(target, effectiveMode, sessionId, false);
       }
     }
 
     function stopRecording() {
       if (!state.isRecording) return;
+      const sessionId = state.recSessionId;
       state.isRecording = false;
       updateRecordButton(false);
       if (state.vadRaf) cancelAnimationFrame(state.vadRaf);
       $("meterBar").style.width = "0%";
       $("meterLabel").textContent = "Đang xử lý...";
 
-      if (state.speechRec) { try { state.speechRec.stop(); } catch {} }
+      if (state.speechRec) {
+        try { state.speechRec.stop(); } catch {}
+      }
 
       if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
         state.mediaRecorder.stop();
-      } else if (state.mode === "browser") {
+      } else {
+        releaseActiveStream();
+        // Chế độ Nhanh: chờ rec.onend trả về kết quả cuối (fallback tối đa 1.4s nếu trình duyệt không bắn onend)
         const target = state.lastRecordedTarget || getCurrentTarget();
-        setTimeout(() => finalizeBrowserOnly(target), 250);
+        if (state.browserStopTimer) clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = setTimeout(() => {
+          finalizeBrowserOnly(target, sessionId);
+        }, 1400);
       }
     }
 
-    function finalizeBrowserOnly(target) {
+    function finalizeBrowserOnly(target, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
+      if (state.browserFinalizedSessionId === sessionId) return;
+      state.browserFinalizedSessionId = sessionId;
+
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
       state.isRecording = false;
       updateRecordButton(false);
-      $("meterLabel").textContent = "Micro sẵn sàng";
-      const sr = state.speechResult;
+      releaseActiveStream();
+      $("meterBar").style.width = "0%";
+      $("meterLabel").textContent = "Bấm micro để đọc";
+
+      // Ưu tiên kết quả chính thức; nếu Safari ngắt sớm trước isFinal thì dùng kết quả interim vừa nghe được
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
       if (!sr || !sr.heard || !sr.heard.trim()) {
         triggerWeedFailFx();
-        showResult(
-          "fail",
-          "🔇 Chưa nghe thấy giọng đọc",
-          "Trình duyệt • Im lặng",
-          "Chưa nghe thấy giọng đọc. Hãy nói to và rõ hơn gần micro rồi thử lại."
-        );
+        const errInfo = describeSpeechError(state.speechError);
+        if (errInfo) {
+          showResult("error", errInfo.title, errInfo.badge, errInfo.body, false);
+        } else {
+          showResult(
+            "fail",
+            "🔇 Chưa nghe thấy giọng đọc",
+            "Trình duyệt • Im lặng",
+            "Chưa nghe thấy giọng đọc. Hãy nói rõ gần micro rồi thử lại (hoặc chuyển sang <strong>Hybrid</strong>)."
+          );
+        }
         return;
       }
+
       if (sr.matched) {
         const crop = getCropForPhoneme(target.phoneme.id);
         markMastered(target.phoneme.id, true, { withFx: true });
@@ -2026,44 +2738,58 @@
           "fail",
           `❌ Chưa khớp "${escapeHtml(target.text)}"`,
           "Trình duyệt",
-          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc bật Chấm AI.`
+          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.`
         );
       }
     }
 
-    async function handleRecordingFinished(target, effectiveMode) {
-      $("meterLabel").textContent = "Micro sẵn sàng";
-      const blob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
+    async function handleRecordingFinished(target, effectiveMode, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
+      $("meterLabel").textContent = "Bấm micro để đọc";
+      const rawBlob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
+
+      const { hasSpeech, blob: cleanBlob } = await analyzeAndTrimAudio(rawBlob);
+
       if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
-      state.lastBlob = blob;
-      state.lastBlobUrl = URL.createObjectURL(blob);
+      state.lastBlob = cleanBlob;
+      state.lastBlobUrl = URL.createObjectURL(cleanBlob);
 
       const audioEl = $("audioPlayback");
       audioEl.src = state.lastBlobUrl;
       audioEl.style.display = "inline-block";
 
-      const hasSpeech = blob.size >= 450 && (await verifyAudioHasSpeech(blob));
       if (!hasSpeech) {
+        cleanupSpeechRec();
         triggerWeedFailFx();
         showResult(
           "fail",
           "🔇 Chưa nghe thấy giọng đọc",
           "Micro • Im lặng",
-          "Chưa nghe thấy giọng đọc. Hãy nói to và rõ hơn gần micro rồi thử lại."
+          "Chưa nghe thấy giọng đọc. Hãy đọc rõ gần micro rồi thử lại."
         );
         return;
       }
 
       if (effectiveMode === "ai") {
-        await gradeWithAI(blob, target);
+        cleanupSpeechRec();
+        await gradeWithAI(cleanBlob, target);
         return;
       }
 
-      if (!state.speechResult && SpeechRecognitionCls) {
-        await new Promise((r) => setTimeout(r, target.isPhrase ? 300 : 200));
+      // Chế độ Hybrid: chờ tối đa ~450ms cho Web Speech trả kết quả nếu chưa kết thúc
+      if (!state.speechResult && !state.speechEnded && SpeechRecognitionCls) {
+        const waitMax = target.isPhrase ? 500 : 380;
+        const tStart = performance.now();
+        while (!state.speechResult && !state.speechEnded && performance.now() - tStart < waitMax) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
       }
+      cleanupSpeechRec();
 
-      const sr = state.speechResult;
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
       if (sr && sr.matched) {
         const crop = getCropForPhoneme(target.phoneme.id);
         markMastered(target.phoneme.id, true, { withFx: true });
@@ -2077,7 +2803,7 @@
           true
         );
       } else {
-        await gradeWithAI(blob, target);
+        await gradeWithAI(cleanBlob, target);
       }
     }
 
@@ -2231,15 +2957,16 @@
       card.addEventListener("pointercancel", finishDrag);
     })();
 
-    // Khóa vuốt mép trái/phải (tránh back trang) & khóa kéo xuống đầu trang (tránh pull-to-refresh)
+    // Khóa vuốt mép trái/phải & khóa kéo xuống đầu trang trên mobile (không chặn bấm nút sát viền)
     (function lockBrowserSwipeMistakes() {
       let touchStartY = 0;
 
       document.addEventListener("touchstart", (e) => {
         if (!e.touches || e.touches.length !== 1) return;
-        const x = e.touches[0].pageX;
         touchStartY = e.touches[0].clientY;
-        if (x < 32 || x > window.innerWidth - 32) {
+        if (e.target && e.target.closest("button, input, select, audio, a, label")) return;
+        const x = e.touches[0].pageX;
+        if (x < 18 || x > window.innerWidth - 18) {
           e.preventDefault();
         }
       }, { passive: false });
@@ -2285,7 +3012,6 @@
     });
 
     $("recordBtn").addEventListener("click", () => (state.isRecording ? stopRecording() : startRecording()));
-    $("releaseMicBtn").addEventListener("click", releaseWarmStream);
 
     $("askAiBtn").addEventListener("click", () => {
       if (!state.lastBlob) return;
@@ -2330,6 +3056,7 @@
     });
 
     // Boot
+    initCustomVisualAssets();
     renderAll();
     checkCloudflareBackend();
   </script>
