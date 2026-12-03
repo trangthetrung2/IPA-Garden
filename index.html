@@ -68,8 +68,6 @@
       padding: 12px 12px 44px;
     }
 
-
-
     button {
       font-family: inherit;
       cursor: pointer;
@@ -700,7 +698,7 @@
       justify-content: center;
       gap: 10px;
       background: linear-gradient(135deg, #2563eb, #0284c7);
-      box-shadow: 0 8px 22px rgba(2, 132, 199, 0.36);
+      box-shadow: 0 8px 22px rgba(2, 132, 209, 0.36);
     }
     .record-btn.phrase-mode {
       background: linear-gradient(135deg, #0284c7, #7c3aed);
@@ -1097,7 +1095,7 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    const PHONEMES_API_URL = "https://script.google.com/macros/s/AKfycbyNnNIETPCrtdF4x8Lw_3Qo7MpzbM4fsoWJWj_o77N-RuflarGoxJA9Am4TTbNU1EU_/exec";
+    const PHONEMES_JSON_URL = "./phonemes.json";
 
     // 44 loài hoa & trái cây độc nhất cho 44 âm (không trùng lặp)
     const FARM_CROPS = ["🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑", "🍉", "🍍", "🥭", "🫐", "🌹", "🌷", "🪷", "🌼", "🌺", "🍒", "🥝", "🍋", "🍌", "🍐", "🍏", "🍈", "🥥", "🍅", "🍆", "🥑", "🌽", "🥕", "🫑", "🥒", "🥦", "🍄", "🌰", "🥜", "🫛", "🫚", "🧅", "🧄", "🥔", "🍠", "💐", "🪻", "🏵️"];
@@ -1481,20 +1479,23 @@
         });
     }
 
-    async function loadPhonemesFromApi() {
+    async function loadPhonemesFromJson() {
       state.isLoadingData = true;
       state.loadError = null;
       renderAll();
 
       try {
-        const res = await fetch(PHONEMES_API_URL, { method: "GET" });
+        const res = await fetch(PHONEMES_JSON_URL, {
+          method: "GET",
+          cache: "no-store",
+        });
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
         const raw = await res.json();
         const list = normalizePhonemesPayload(raw);
         if (!list.length) {
-          throw new Error("API trả về danh sách rỗng hoặc sai cấu trúc.");
+          throw new Error("File ./phonemes.json trả về danh sách rỗng hoặc sai cấu trúc.");
         }
 
         const randomSelections = buildRandomSessionSelections(list);
@@ -1509,7 +1510,7 @@
         state.phonemes = [];
         state.selectedId = null;
         state.isLoadingData = false;
-        state.loadError = err?.message || "Không thể tải dữ liệu âm từ Google Apps Script.";
+        state.loadError = err?.message || "Không thể tải dữ liệu âm từ ./phonemes.json.";
         renderAll();
       }
     }
@@ -1899,7 +1900,7 @@
 
       if (state.isLoadingData) {
         $("focusTopIpa").textContent = "⏳ Đang tải...";
-        $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ Google Apps Script...</div>`;
+        $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ ./phonemes.json...</div>`;
         $("indexLabel").textContent = "Đang tải...";
         return;
       }
@@ -1914,7 +1915,7 @@
             <button id="retryLoadBtn" class="btn" type="button">Tải lại dữ liệu</button>
           </div>
         `;
-        $("retryLoadBtn").addEventListener("click", loadPhonemesFromApi);
+        $("retryLoadBtn").addEventListener("click", loadPhonemesFromJson);
         $("indexLabel").textContent = "0 / 0";
         return;
       }
@@ -3323,7 +3324,7 @@
 
     // Boot
     initCustomVisualAssets();
-    loadPhonemesFromApi();
+    loadPhonemesFromJson();
   </script>
 </body>
 </html>
