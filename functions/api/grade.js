@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/grade
-// Gemini 3.5 Flash Lite + Blind Acoustic & Stress Audit (Word & Phrase) + Deterministic JS Stress/Accent Caps + Multi-Key Rotation
+// Azure Speech Pronunciation Assessment (Phoneme-Level Acoustic Scoring) + Vietnamese IPA Tip Engine
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -9,302 +9,186 @@ const JSON_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const THINKING_BUDGET_TOKENS = 512;
+const REQUEST_TIMEOUT_MS = 8000;
 
-const CONTRACTIONS = [
-  [/\bi'm\b/g, "i am"],
-  [/\byou've\b/g, "you have"],
-  [/\byou're\b/g, "you are"],
-  [/\bwe're\b/g, "we are"],
-  [/\bwe'll\b/g, "we will"],
-  [/\bthey're\b/g, "they are"],
-  [/\bshe's\b/g, "she is"],
-  [/\bhe's\b/g, "he is"],
-  [/\bit's\b/g, "it is"],
-  [/\bdon't\b/g, "do not"],
-  [/\bcan't\b/g, "cannot"],
-  [/\bwon't\b/g, "will not"],
-  [/\bdoesn't\b/g, "does not"],
-  [/\bcancelled\b/g, "canceled"],
-  [/\bcolour\b/g, "color"],
-  [/\bfavourite\b/g, "favorite"],
-];
+// Từ điển hướng dẫn sửa khẩu hình tiếng Việt cho toàn bộ hệ thống âm vị IPA & SAPI
+const PHONEME_TIPS = {
+  // Nguyên âm đơn (Monophthongs)
+  "iː": "Âm /iː/ dài: kéo khóe miệng sang hai bên như đang cười, căng lưỡi và ngân dài hơi hơn âm 'i' tiếng Việt.",
+  "iy": "Âm /iː/ dài: kéo khóe miệng sang hai bên như đang cười, căng lưỡi và ngân dài hơi hơn âm 'i' tiếng Việt.",
+  "ɪ": "Âm /ɪ/ ngắn: thả lỏng môi và lưỡi, phát âm ngắn gọn dứt khoát giữa 'i' và 'ê', không kéo dài.",
+  "ih": "Âm /ɪ/ ngắn: thả lỏng môi và lưỡi, phát âm ngắn gọn dứt khoát giữa 'i' và 'ê', không kéo dài.",
+  "uː": "Âm /uː/ dài: chu tròn môi nhỏ về phía trước, đẩy cuống lưỡi lên cao và ngân dài hơi.",
+  "uw": "Âm /uː/ dài: chu tròn môi nhỏ về phía trước, đẩy cuống lưỡi lên cao và ngân dài hơi.",
+  "ʊ": "Âm /ʊ/ ngắn: thả lỏng môi (không chu chặt), đẩy nhẹ hơi ngắn gọn giữa 'u' và 'ư'.",
+  "uh": "Âm /ʊ/ ngắn: thả lỏng môi (không chu chặt), đẩy nhẹ hơi ngắn gọn giữa 'u' và 'ư'.",
+  "e": "Âm /e/: mở miệng vừa phải tự nhiên, phát âm gọn như 'e' nhưng dứt khoát, không kéo thành 'ê'.",
+  "ɛ": "Âm /ɛ/: mở miệng tự nhiên, hạ nhẹ hàm dưới, phát âm ngắn gọn.",
+  "eh": "Âm /ɛ/: mở miệng tự nhiên, hạ nhẹ hàm dưới, phát âm ngắn gọn.",
+  "ə": "Âm /ə/ (schwa): thả lỏng hoàn toàn môi và lưỡi, đọc thật nhẹ và lướt nhanh ở âm tiết không nhấn trọng âm.",
+  "ax": "Âm /ə/ (schwa): thả lỏng hoàn toàn môi và lưỡi, đọc thật nhẹ và lướt nhanh ở âm tiết không nhấn trọng âm.",
+  "ɜː": "Âm /ɜː/ dài: hơi chu nhẹ môi, cong đầu lưỡi về phía sau (không chạm vòm miệng) và ngân dài.",
+  "er": "Âm /ɜː/ hoặc /ər/: cong nhẹ đầu lưỡi về phía sau (không chạm vòm miệng) để tạo độ rền đặc trưng.",
+  "ɔː": "Âm /ɔː/ dài: tròn môi và hạ hàm dưới, phát âm sâu từ cuống họng và ngân dài hơn 'o' Việt.",
+  "ao": "Âm /ɔː/ dài: tròn môi và hạ hàm dưới, phát âm sâu từ cuống họng và ngân dài hơn 'o' Việt.",
+  "æ": "Âm /æ/: mở rộng miệng cả chiều ngang lẫn chiều dọc, hạ thấp hàm dưới, phát âm lai giữa 'a' và 'e'.",
+  "ae": "Âm /æ/: mở rộng miệng cả chiều ngang lẫn chiều dọc, hạ thấp hàm dưới, phát âm lai giữa 'a' và 'e'.",
+  "ʌ": "Âm /ʌ/: mở miệng tự nhiên, bật hơi ngắn và dứt khoát từ giữa khoang miệng (gần như 'ă' ngắn).",
+  "ah": "Âm /ʌ/: mở miệng tự nhiên, bật hơi ngắn và dứt khoát từ giữa khoang miệng (gần như 'ă' ngắn).",
+  "ɑː": "Âm /ɑː/ dài: mở rộng khẩu hình theo chiều dọc, hạ thấp lưỡi và kéo dài âm 'a' sâu trong họng.",
+  "aa": "Âm /ɑː/ dài: mở rộng khẩu hình theo chiều dọc, hạ thấp lưỡi và kéo dài âm 'a' sâu trong họng.",
+  "ɒ": "Âm /ɒ/ ngắn: tròn môi nhẹ, hạ hàm dưới và bật âm 'o' ngắn dứt khoát.",
 
-function normalizeForMatch(str) {
-  let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
-  for (let i = 0; i < CONTRACTIONS.length; i++) {
-    s = s.replace(CONTRACTIONS[i][0], CONTRACTIONS[i][1]);
-  }
-  return s
-    .replace(/-/g, " ")
-    .replace(/[^a-z0-9\s]/g, "")
+  // Nguyên âm đôi (Diphthongs)
+  "eɪ": "Âm đôi /eɪ/: bắt đầu bằng /e/ rồi lướt nhanh sang /ɪ/ (nâng nhẹ hàm), tránh đọc thành 'ê' phẳng.",
+  "ey": "Âm đôi /eɪ/: bắt đầu bằng /e/ rồi lướt nhanh sang /ɪ/ (nâng nhẹ hàm), tránh đọc thành 'ê' phẳng.",
+  "aɪ": "Âm đôi /aɪ/: mở rộng miệng ở /a/ rồi khép dần về /ɪ/, đọc liền mạch hai khẩu hình.",
+  "ay": "Âm đôi /aɪ/: mở rộng miệng ở /a/ rồi khép dần về /ɪ/, đọc liền mạch hai khẩu hình.",
+  "ɔɪ": "Âm đôi /ɔɪ/: tròn môi ở /ɔ/ rồi kéo khóe miệng sang ngang về /ɪ/.",
+  "oy": "Âm đôi /ɔɪ/: tròn môi ở /ɔ/ rồi kéo khóe miệng sang ngang về /ɪ/.",
+  "əʊ": "Âm đôi /oʊ/: bắt đầu từ giữa khoang miệng rồi thu tròn môi nhỏ lại về /ʊ/, không đọc thành 'ô' cứng.",
+  "oʊ": "Âm đôi /oʊ/: bắt đầu từ giữa khoang miệng rồi thu tròn môi nhỏ lại về /ʊ/, không đọc thành 'ô' cứng.",
+  "ow": "Âm đôi /oʊ/: bắt đầu từ giữa khoang miệng rồi thu tròn môi nhỏ lại về /ʊ/, không đọc thành 'ô' cứng.",
+  "aʊ": "Âm đôi /aʊ/: mở rộng miệng ở /a/ rồi thu tròn môi dần về /ʊ/.",
+  "aw": "Âm đôi /aʊ/: mở rộng miệng ở /a/ rồi thu tròn môi dần về /ʊ/.",
+  "ɪə": "Âm đôi /ɪə/: đọc /ɪ/ ngắn rồi thả lỏng hàm lướt nhẹ về /ə/.",
+  "eə": "Âm đôi /eə/: mở miệng ở /e/ rồi thả lỏng hàm lướt về /ə/ (nếu có /r/ cuối thì cong nhẹ lưỡi).",
+  "ʊə": "Âm đôi /ʊə/: chu nhẹ môi ở /ʊ/ rồi thả lỏng lướt sang /ə/ (giọng Mỹ kéo cong lưỡi sang /r/).",
+
+  // Phụ âm hay sai ở người Việt
+  "p": "Âm /p/: mím chặt hai môi, nén hơi rồi bật mạnh luồng gió ra ngoài (không rung cổ họng, không thêm 'ờ').",
+  "b": "Âm /b/: mím môi và bật âm có rung dây thanh quản.",
+  "t": "Âm /t/: đặt đầu lưỡi chạm chân răng trên, bật luồng gió mạnh và sắc gọn, không đọc thành 'tờ'.",
+  "d": "Âm /d/: đặt đầu lưỡi chạm chân răng trên, bật âm có rung cổ họng.",
+  "k": "Âm /k/: nâng cuống lưỡi chạm vòm mềm và bật mạnh luồng hơi ra ngoài (không thêm 'ờ' ở đuôi).",
+  "g": "Âm /g/: nâng cuống lưỡi chạm vòm mềm và bật âm có rung cổ họng.",
+  "f": "Âm /f/: đặt nhẹ răng cửa trên chạm môi dưới, thổi luồng gió đều ra ngoài (không đọc thành 'ph' hai môi).",
+  "v": "Âm /v/: đặt nhẹ răng cửa trên chạm môi dưới và rung dây thanh quản rõ ràng.",
+  "θ": "Âm /θ/ (th vô thanh): đưa nhẹ đầu lưỡi ra giữa hai hàm răng và thổi gió đều, không đọc thành 'thờ' hay 's'.",
+  "th": "Âm /θ/ (th vô thanh): đưa nhẹ đầu lưỡi ra giữa hai hàm răng và thổi gió đều, không đọc thành 'thờ' hay 's'.",
+  "ð": "Âm /ð/ (th hữu thanh): đặt nhẹ đầu lưỡi giữa hai hàm răng và rung cổ họng (không đọc thành 'dờ').",
+  "dh": "Âm /ð/ (th hữu thanh): đặt nhẹ đầu lưỡi giữa hai hàm răng và rung cổ họng (không đọc thành 'dờ').",
+  "s": "Âm /s/: khép nhẹ hai hàm răng, đẩy luồng gió xì sắc gọn qua kẽ răng (không rung cổ họng).",
+  "z": "Âm /z/: giữ khẩu hình giống /s/ nhưng phải rung rõ dây thanh quản tạo tiếng vo ve.",
+  "ʃ": "Âm /ʃ/ (sh): chu tròn môi hướng về trước, nâng mặt lưỡi và thổi luồng gió dày (như ra hiệu im lặng).",
+  "sh": "Âm /ʃ/ (sh): chu tròn môi hướng về trước, nâng mặt lưỡi và thổi luồng gió dày (như ra hiệu im lặng).",
+  "ʒ": "Âm /ʒ/: chu tròn môi giống /ʃ/ nhưng rung mạnh dây thanh quản.",
+  "zh": "Âm /ʒ/: chu tròn môi giống /ʃ/ nhưng rung mạnh dây thanh quản.",
+  "tʃ": "Âm /tʃ/ (ch): chu môi nhẹ, đặt đầu lưỡi chạm lợi trên chặn hơi rồi bật mạnh luồng gió ra.",
+  "ch": "Âm /tʃ/ (ch): chu môi nhẹ, đặt đầu lưỡi chạm lợi trên chặn hơi rồi bật mạnh luồng gió ra.",
+  "dʒ": "Âm /dʒ/ (j): giữ khẩu hình giống /tʃ/ nhưng bật âm kèm rung dây thanh quản.",
+  "jh": "Âm /dʒ/ (j): giữ khẩu hình giống /tʃ/ nhưng bật âm kèm rung dây thanh quản.",
+  "r": "Âm /r/: hơi chu môi, uốn cong đầu lưỡi về phía sau (tuyệt đối không để đầu lưỡi chạm vòm miệng).",
+  "l": "Âm /l/: chạm chắc đầu lưỡi lên chân răng hàm trên; nếu đứng cuối từ phải giữ đầu lưỡi chạm lợi, tránh nuốt thành 'u/o'.",
+  "w": "Âm /w/: chu tròn môi nhỏ như huýt sáo rồi mở nhanh sang nguyên âm kế tiếp.",
+  "j": "Âm /j/ (y): nâng phần giữa lưỡi sát vòm cứng và lướt nhanh sang nguyên âm sau.",
+  "y": "Âm /j/ (y): nâng phần giữa lưỡi sát vòm cứng và lướt nhanh sang nguyên âm sau.",
+  "ŋ": "Âm /ŋ/ (ng): nâng cuống lưỡi chạm vòm mềm và đẩy âm thoát qua đường mũi.",
+  "ng": "Âm /ŋ/ (ng): nâng cuống lưỡi chạm vòm mềm và đẩy âm thoát qua đường mũi.",
+  "h": "Âm /h/: mở miệng tự nhiên, đẩy nhẹ một luồng hơi ấm từ cổ họng ra ngoài.",
+  "hh": "Âm /h/: mở miệng tự nhiên, đẩy nhẹ một luồng hơi ấm từ cổ họng ra ngoài.",
+};
+
+function getSpeechConfigs(env) {
+  const rawKeys = String(env.AZURE_SPEECH_KEY || "")
+    .split(/[\n,;]+/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const region = String(env.AZURE_SPEECH_REGION || "japaneast").trim().toLowerCase();
+  return rawKeys.map((key) => ({ key, region }));
+}
+
+function normalizeText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s']/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function analyzePhraseCoverage(targetText, heardText) {
-  const targetTokens = normalizeForMatch(targetText).split(" ").filter(Boolean);
-  const heardTokens = normalizeForMatch(heardText).split(" ").filter(Boolean);
-  const m = targetTokens.length;
-  const n = heardTokens.length;
-
-  if (m === 0) {
-    return { coverage: 1, matchedCount: 0, totalCount: 0, missingWords: [] };
+function base64ToUint8Array(base64) {
+  const clean = String(base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
   }
+  return bytes;
+}
 
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        targetTokens[i - 1] === heardTokens[j - 1]
-          ? dp[i - 1][j - 1] + 1
-          : Math.max(dp[i - 1][j], dp[i][j - 1]);
-    }
+function encodeUtf8Base64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
   }
+  return btoa(binary);
+}
 
-  const matchedIndices = new Set();
-  let i = m;
-  let j = n;
-  while (i > 0 && j > 0) {
-    if (targetTokens[i - 1] === heardTokens[j - 1]) {
-      matchedIndices.add(i - 1);
-      i--;
-      j--;
-    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
-      i--;
-    } else {
-      j--;
-    }
+function formatPhonemeLabel(sym) {
+  const clean = String(sym || "").replace(/^\/+|\/+$/g, "").trim();
+  return clean ? `/${clean}/` : "";
+}
+
+function lookupPhonemeTip(sym, isWordFinal = false) {
+  const raw = String(sym || "").replace(/^\/+|\/+$/g, "").trim();
+  const lower = raw.toLowerCase();
+  if (isWordFinal && lower === "l") {
+    return "Lỗi nuốt âm /l/ cuối (Dark L): khi kết thúc từ, bạn phải đưa đầu lưỡi chạm hẳn lên chân răng trên, không buông lưỡi thành âm 'u/o'.";
   }
-
-  const missingWords = [];
-  for (let k = 0; k < m; k++) {
-    if (!matchedIndices.has(k)) missingWords.push(targetTokens[k]);
-  }
-
-  const matchedCount = dp[m][n];
-  return {
-    coverage: matchedCount / m,
-    matchedCount,
-    totalCount: m,
-    missingWords,
-  };
-}
-
-// Parse primary stress syllable index from IPA string (e.g. "/kəmˈpeər/" -> 2, "/ˈoʊt.miːl/" -> 1)
-function analyzeExpectedWordStress(ipa) {
-  const cleaned = String(ipa || "")
-    .replace(/^\/+|\/+$/g, "")
-    .replace(/^\[+\vert{}\]+$/g, "")
-    .trim();
-  if (!cleaned) return { totalSyllables: 0, primarySyllable: 0 };
-
-  const vowelRegex = /[aeiouɑɒɔəɛɜɪʊʌæ]+/gi;
-  const allMatches = cleaned.match(vowelRegex) || [];
-  const totalSyllables = allMatches.length;
-
-  const stressPos = cleaned.search(/[ˈ']/);
-  if (stressPos === -1 || totalSyllables < 2) {
-    return { totalSyllables, primarySyllable: totalSyllables === 1 ? 1 : 0 };
-  }
-
-  const beforeStress = cleaned.slice(0, stressPos);
-  const syllablesBefore = (beforeStress.match(vowelRegex) || []).length;
-  return {
-    totalSyllables,
-    primarySyllable: syllablesBefore + 1,
-  };
-}
-
-function parseSyllableOrdinal(label) {
-  const s = String(label || "").toLowerCase().trim();
-  if (s.startsWith("1")) return 1;
-  if (s.startsWith("2")) return 2;
-  if (s.startsWith("3")) return 3;
-  if (s.startsWith("4")) return 4;
-  return 0;
-}
-
-function maskSensitiveError(msg) {
-  return String(msg || "Lỗi mạng").replace(/key=[^&\s"']+/gi, "key=***");
-}
-
-function getApiKeys(env) {
-  const raw = String(env.GEMINI_API_KEY || "");
-  return raw
-    .split(/[\n,;]+/)
-    .map((k) => k.trim())
-    .filter(Boolean);
-}
-
-function normalizeAudioMimeType(rawMime) {
-  const base = String(rawMime || "audio/webm")
-    .split(";")[0]
-    .trim()
-    .toLowerCase();
-  if (base === "audio/x-wav") return "audio/wav";
-  if (base === "audio/m4a" || base === "audio/x-m4a") return "audio/mp4";
-  const allowed = new Set([
-    "audio/wav",
-    "audio/webm",
-    "audio/mp4",
-    "audio/ogg",
-    "audio/mpeg",
-    "audio/mp3",
-    "audio/aac",
-    "audio/flac",
-  ]);
-  return allowed.has(base) ? base : "audio/webm";
-}
-
-function modelSupportsThinking(modelName) {
-  return /gemini-(2\.5|3|4)/i.test(String(modelName || ""));
-}
-
-function getApiBase() {
   return (
-    "https://" +
-    ["generativelanguage", "googleapis", "com"].join(".") +
-    "/v1beta/models/"
+    PHONEME_TIPS[raw] ||
+    PHONEME_TIPS[lower] ||
+    `Âm ${formatPhonemeLabel(raw)} chưa chuẩn xác, hãy chú ý đặt đúng vị trí lưỡi và độ mở của môi.`
   );
 }
 
-function buildGeminiPayload(prompt, mimeType, audioBase64, useThinking) {
-  const generationConfig = {
-    temperature: 0,
-    responseMimeType: "application/json",
+async function callAzurePronunciation({ key, region, referenceText, wavBytes }) {
+  const assessmentConfig = {
+    ReferenceText: referenceText,
+    GradingSystem: "HundredMark",
+    Granularity: "Phoneme",
+    Dimension: "Comprehensive",
+    EnableMiscue: true,
+    PhonemeAlphabet: "IPA",
   };
-  if (useThinking) {
-    generationConfig.thinkingConfig = {
-      thinkingBudget: THINKING_BUDGET_TOKENS,
-    };
-  }
-  return {
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            inline_data: {
-              mime_type: mimeType,
-              data: audioBase64,
-            },
-          },
-          { text: prompt },
-        ],
-      },
-    ],
-    generationConfig,
-  };
-}
 
-function extractJsonObject(rawText) {
-  const cleaned = String(rawText || "")
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
+  const url = `https://${encodeURIComponent(
+    region
+  )}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Ocp-Apim-Subscription-Key": key,
+        "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
+        "Pronunciation-Assessment": encodeUtf8Base64(JSON.stringify(assessmentConfig)),
+        Accept: "application/json",
+      },
+      body: wavBytes,
+      signal: controller.signal,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.Message || data?.error?.message || `HTTP ${res.status}`;
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
-    throw new Error("Không parse được JSON phản hồi từ model.");
-  }
-}
-
-async function callGeminiOnce(endpoint, prompt, cleanMimeType, audioBase64, thinkingState) {
-  let res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      buildGeminiPayload(prompt, cleanMimeType, audioBase64, thinkingState.enabled)
-    ),
-  });
-
-  let data = await res.json().catch(() => ({}));
-
-  if (!res.ok && res.status === 400 && thinkingState.enabled) {
-    const errDetail = String(data?.error?.message || "");
-    if (/thinking|budget|generationconfig|unknown name/i.test(errDetail)) {
-      thinkingState.enabled = false;
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, false)),
-      });
-      data = await res.json().catch(() => ({}));
+    return data;
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      throw new Error("Quá thời gian phản hồi từ Azure Speech (timeout).");
     }
-  }
-
-  if (!res.ok) {
-    const errDetail = maskSensitiveError(data?.error?.message || `HTTP ${res.status}`);
-    const err = new Error(errDetail);
-    err.status = res.status;
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  const candidate = data?.candidates?.[0];
-  const parts = candidate?.content?.parts || [];
-  const textPart =
-    parts.find((p) => typeof p.text === "string" && !p.thought && p.text.trim()) ||
-    parts[parts.length - 1];
-  const rawText = String(textPart?.text || "").trim();
-
-  if (!rawText) {
-    throw new Error("Phản hồi rỗng từ model.");
-  }
-
-  return extractJsonObject(rawText);
-}
-
-async function runAcrossKeys({
-  keys,
-  modelName,
-  prompt,
-  cleanMimeType,
-  audioBase64,
-  enableThinking,
-}) {
-  const apiBase = getApiBase();
-  const thinkingState = {
-    enabled: Boolean(enableThinking && modelSupportsThinking(modelName)),
-  };
-  const startIdx = Math.floor(Math.random() * keys.length);
-  let lastError = "Không gọi được Gemini API.";
-
-  for (let offset = 0; offset < keys.length; offset++) {
-    const idx = (startIdx + offset) % keys.length;
-    const apiKey = keys[idx];
-    const endpoint =
-      apiBase +
-      encodeURIComponent(modelName) +
-      ":generateContent?key=" +
-      encodeURIComponent(apiKey);
-
-    try {
-      const obj = await callGeminiOnce(
-        endpoint,
-        prompt,
-        cleanMimeType,
-        audioBase64,
-        thinkingState
-      );
-      return { ok: true, data: obj, modelUsed: modelName, keyIndex: idx + 1 };
-    } catch (err) {
-      const errDetail = maskSensitiveError(err.message || "Lỗi mạng");
-      lastError = `[${modelName} | Key #${idx + 1}] ${errDetail}`;
-      if (err.status === 400 && !/api[_\s]?key|quota|limit|not found/i.test(errDetail)) {
-        break;
-      }
-    }
-  }
-
-  return { ok: false, error: lastError };
 }
 
 export async function onRequestOptions() {
@@ -312,17 +196,14 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet({ env }) {
-  const keys = getApiKeys(env);
-  const model = env.GEMINI_MODEL || DEFAULT_MODEL;
+  const configs = getSpeechConfigs(env);
   return new Response(
     JSON.stringify({
       ok: true,
-      configured: keys.length > 0,
-      keyCount: keys.length,
-      model,
-      thinkingEnabled: modelSupportsThinking(model),
-      thinkingBudget: THINKING_BUDGET_TOKENS,
-      blindWordAndPhraseAudit: true,
+      engine: "Azure Speech Pronunciation Assessment",
+      configured: configs.length > 0,
+      keyCount: configs.length,
+      region: configs[0]?.region || null,
     }),
     { status: 200, headers: JSON_HEADERS }
   );
@@ -330,11 +211,11 @@ export async function onRequestGet({ env }) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    const keys = getApiKeys(env);
-    if (!keys.length) {
+    const configs = getSpeechConfigs(env);
+    if (!configs.length) {
       return new Response(
         JSON.stringify({
-          error: "Chưa cấu hình GEMINI_API_KEY trên Cloudflare Pages (Environment Variables).",
+          error: "Chưa cấu hình AZURE_SPEECH_KEY trên Cloudflare Pages (Variables and Secrets).",
         }),
         { status: 500, headers: JSON_HEADERS }
       );
@@ -345,183 +226,178 @@ export async function onRequestPost({ request, env }) {
       text = "",
       word = "",
       targetWord = "",
-      ipa = "",
       targetPhoneme = "",
       isIsolatedPhoneme = false,
       isPhrase = false,
-      mimeType = "audio/webm",
       audioBase64 = "",
     } = body || {};
 
-    const targetText = String(text || word || "").trim();
-    if (!targetText || !audioBase64) {
+    const rawTarget = String(text || word || "").trim();
+    const referenceText = isIsolatedPhoneme && targetWord ? String(targetWord).trim() : rawTarget;
+
+    if (!referenceText || !audioBase64) {
       return new Response(
         JSON.stringify({ error: "Thiếu dữ liệu âm thanh hoặc từ/câu mục tiêu." }),
         { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    const model = env.GEMINI_MODEL || DEFAULT_MODEL;
-    const cleanMimeType = normalizeAudioMimeType(mimeType);
-
-    let blindHeard = null;
-    let coverageInfo = null;
-    let blindWordAudit = null;
-
-    // STEP 1A (Phrase): Blind verbatim transcription without showing target sentence
-    if (isPhrase) {
-      const blindRes = await runAcrossKeys({
-        keys,
-        modelName: model,
-        prompt: buildBlindTranscriptionPrompt(),
-        cleanMimeType,
-        audioBase64,
-        enableThinking: false,
-      });
-
-      if (!blindRes.ok) {
-        return new Response(
-          JSON.stringify({
-            error: `Không chép mù được (${keys.length} key). Chi tiết: ${blindRes.error}`,
-          }),
-          { status: 502, headers: JSON_HEADERS }
-        );
-      }
-
-      blindHeard = String(blindRes.data.heard || "").trim();
-
-      if (!blindHeard) {
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            score: 0,
-            heard: "",
-            tip: "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro.",
-          }),
-          { status: 200, headers: JSON_HEADERS }
-        );
-      }
-
-      coverageInfo = analyzePhraseCoverage(targetText, blindHeard);
-    }
-
-    // STEP 1B (Single Word): Blind acoustic, stress & Vietnamese tone audit WITHOUT showing target word
-    if (!isPhrase && !isIsolatedPhoneme) {
-      const wordAuditRes = await runAcrossKeys({
-        keys,
-        modelName: model,
-        prompt: buildBlindWordAcousticAuditPrompt(),
-        cleanMimeType,
-        audioBase64,
-        enableThinking: false,
-      });
-
-      if (wordAuditRes.ok && wordAuditRes.data) {
-        blindWordAudit = {
-          heard: String(wordAuditRes.data.heard || "").trim(),
-          stressedSyllable: String(wordAuditRes.data.stressedSyllable || "").trim(),
-          vietnameseToneOrAccent: String(
-            wordAuditRes.data.vietnameseToneOrAccent || "none"
-          )
-            .toLowerCase()
-            .trim(),
-          acousticNotes: String(wordAuditRes.data.acousticNotes || "").trim(),
-        };
-
-        if (!blindWordAudit.heard) {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              score: 0,
-              heard: "",
-              tip: "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro.",
-            }),
-            { status: 200, headers: JSON_HEADERS }
-          );
-        }
-      }
-    }
-
-    // STEP 2 (All modes): Strict phonetic grading using blind acoustic evidence
-    const prompt = buildStrictRubricPrompt({
-      targetText,
-      targetWord,
-      ipa,
-      targetPhoneme,
-      isIsolatedPhoneme,
-      isPhrase,
-      blindHeard,
-      coverageInfo,
-      blindWordAudit,
-    });
-
-    const gradeRes = await runAcrossKeys({
-      keys,
-      modelName: model,
-      prompt,
-      cleanMimeType,
-      audioBase64,
-      enableThinking: true,
-    });
-
-    if (!gradeRes.ok) {
+    const wavBytes = base64ToUint8Array(audioBase64);
+    if (wavBytes.length < 100) {
       return new Response(
         JSON.stringify({
-          error: `Không chấm được (${keys.length} key). Chi tiết: ${gradeRes.error}`,
+          ok: false,
+          score: 0,
+          heard: "",
+          tip: "Đoạn ghi âm quá ngắn hoặc trống. Hãy bấm micro và đọc rõ ràng hơn.",
         }),
-        { status: 502, headers: JSON_HEADERS }
+        { status: 200, headers: JSON_HEADERS }
       );
     }
 
-    const obj = gradeRes.data;
-    let score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
-    const heard =
-      isPhrase && blindHeard !== null
-        ? blindHeard
-        : String(obj.heard || blindWordAudit?.heard || "").trim();
-    let ok = score >= 80 && Boolean(obj.ok !== false);
-    let tip = String(obj.tip || (ok ? "Phát âm chuẩn xác!" : "Cần chỉnh lại khẩu hình.")).trim();
+    let azureData = null;
+    let lastError = "Không kết nối được Azure Speech.";
 
-    // Deterministic JS enforcement for Phrase coverage
-    if (isPhrase && coverageInfo && coverageInfo.totalCount >= 2 && coverageInfo.coverage < 1) {
-      const maxAllowed = Math.min(75, Math.round(coverageInfo.coverage * 100));
-      if (score > maxAllowed) {
-        score = maxAllowed;
-      }
-      ok = false;
-      if (coverageInfo.missingWords.length && !/thiếu|bỏ sót|chưa đọc/i.test(tip)) {
-        const missingPreview = coverageInfo.missingWords.slice(0, 5).join(", ");
-        tip = `Bạn đọc thiếu từ (${missingPreview}). ${tip}`;
+    for (let i = 0; i < configs.length; i++) {
+      try {
+        azureData = await callAzurePronunciation({
+          key: configs[i].key,
+          region: configs[i].region,
+          referenceText,
+          wavBytes,
+        });
+        break;
+      } catch (err) {
+        lastError = `[Azure Key #${i + 1}] ${err.message || "Lỗi mạng"}`;
+        if (err.status !== 429 && err.status !== 401 && err.status !== 403 && err.status < 500) {
+          break;
+        }
       }
     }
 
-    // Deterministic JS enforcement for Single Word lexical stress & Vietnamese L1 tone/accent
-    if (!isPhrase && !isIsolatedPhoneme && blindWordAudit) {
-      const expectedStress = analyzeExpectedWordStress(ipa);
-      const heardStressOrd = parseSyllableOrdinal(blindWordAudit.stressedSyllable);
-      const isFlatStress = /flat|equal/i.test(blindWordAudit.stressedSyllable);
+    if (!azureData) {
+      return new Response(JSON.stringify({ error: lastError }), {
+        status: 502,
+        headers: JSON_HEADERS,
+      });
+    }
 
-      // 1. Wrong primary stress on multi-syllable word (e.g. "CỐM phè" instead of "com-PARE")
-      if (
-        expectedStress.totalSyllables >= 2 &&
-        expectedStress.primarySyllable > 0 &&
-        ((heardStressOrd > 0 && heardStressOrd !== expectedStress.primarySyllable) || isFlatStress)
-      ) {
-        if (score > 58) score = 58;
-        ok = false;
-        if (!/trọng âm|nhấn/i.test(tip)) {
-          tip = `Sai trọng âm (từ này phải nhấn mạnh âm tiết thứ ${expectedStress.primarySyllable}, không nhấn âm tiết ${heardStressOrd || 1} hay đọc ngang). ${tip}`;
+    const status = String(azureData.RecognitionStatus || "");
+    const best = azureData.NBest?.[0];
+
+    if (status !== "Success" || !best) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          score: 0,
+          heard: "",
+          tip: "Chưa nhận diện được giọng đọc rõ ràng. Hãy đưa micro lại gần và đọc dứt khoát hơn.",
+          modelUsed: "Azure Speech",
+        }),
+        { status: 200, headers: JSON_HEADERS }
+      );
+    }
+
+    const heard = String(best.Display || azureData.DisplayText || "").trim();
+    const pron = best.PronunciationAssessment || {};
+    const words = Array.isArray(best.Words) ? best.Words : [];
+
+    let score = Math.max(
+      0,
+      Math.min(100, Math.round(Number(pron.PronScore ?? pron.AccuracyScore ?? 0)))
+    );
+
+    // Thu thập điểm từng âm vị & tìm lỗi cụ thể
+    const phonemeDetails = [];
+    const omittedWords = [];
+    const weakWords = [];
+    let weakestPhoneme = null;
+    let targetPhonemeMatch = null;
+    const cleanFocusPhoneme = String(targetPhoneme || "").replace(/^\/+|\/+$/g, "").trim();
+
+    for (let wIdx = 0; wIdx < words.length; wIdx++) {
+      const wObj = words[wIdx];
+      const wText = String(wObj.Word || "");
+      const wAssess = wObj.PronunciationAssessment || {};
+      const wScore = Math.round(Number(wAssess.AccuracyScore ?? 0));
+      const errType = String(wAssess.ErrorType || "None");
+
+      if (errType === "Omission") {
+        omittedWords.push(wText);
+      } else if (wScore < 75 || errType === "Mispronunciation") {
+        weakWords.push({ word: wText, score: wScore });
+      }
+
+      const phList = Array.isArray(wObj.Phonemes) ? wObj.Phonemes : [];
+      for (let pIdx = 0; pIdx < phList.length; pIdx++) {
+        const pObj = phList[pIdx];
+        const pSym = String(pObj.Phoneme || "");
+        const pScore = Math.round(Number(pObj.PronunciationAssessment?.AccuracyScore ?? 0));
+        const isWordFinal = pIdx === phList.length - 1;
+
+        const item = {
+          word: wText,
+          phoneme: pSym,
+          score: pScore,
+          isWordFinal,
+        };
+        phonemeDetails.push(item);
+
+        if (cleanFocusPhoneme && pSym === cleanFocusPhoneme) {
+          if (!targetPhonemeMatch || pScore < targetPhonemeMatch.score) {
+            targetPhonemeMatch = item;
+          }
+        }
+        if (!weakestPhoneme || pScore < weakestPhoneme.score) {
+          weakestPhoneme = item;
         }
       }
+    }
 
-      // 2. Heavy Vietnamese tonal contour or L1 vowel/ending substitution detected blindly
-      if (blindWordAudit.vietnameseToneOrAccent === "heavy") {
-        if (score > 60) score = 60;
-        ok = false;
-      } else if (blindWordAudit.vietnameseToneOrAccent === "mild") {
-        if (score > 74) score = 74;
-        ok = false;
+    // Kiểm tra từ đơn đọc nhầm sang từ khác (vd: "endure" -> "enjoy")
+    if (!isPhrase && normalizeText(heard) !== normalizeText(referenceText)) {
+      if (score > 62) score = 62;
+    }
+
+    // Kiểm tra đọc thiếu từ trong câu/cụm từ
+    if (isPhrase && omittedWords.length > 0) {
+      const cap = Math.max(30, Math.round(((words.length - omittedWords.length) / Math.max(1, words.length)) * 85));
+      if (score > cap) score = cap;
+    }
+
+    const ok = score >= 80 && omittedWords.length === 0;
+    let tip = "";
+
+    if (ok) {
+      if (targetPhonemeMatch) {
+        tip = `Chuẩn xác! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100, khẩu hình và độ rõ rất tốt.`;
+      } else if (weakestPhoneme && weakestPhoneme.score < 82) {
+        tip = `Đạt chuẩn (${score}/100)! Để tự nhiên như bản xứ hơn, bạn có thể nhấn rõ thêm âm ${formatPhonemeLabel(weakestPhoneme.phoneme)} (${weakestPhoneme.score}/100).`;
+      } else {
+        tip = "Phát âm chuẩn xác, rõ âm tiết và giữ đúng nhịp điệu!";
       }
+    } else if (omittedWords.length > 0) {
+      tip = `Bạn đọc thiếu từ (${omittedWords.slice(0, 4).join(", ")}). Hãy đọc đầy đủ từng từ và không nuốt âm cuối.`;
+    } else if (!isPhrase && normalizeText(heard) !== normalizeText(referenceText)) {
+      const targetTip = weakestPhoneme ? lookupPhonemeTip(weakestPhoneme.phoneme, weakestPhoneme.isWordFinal) : "";
+      tip = `Hệ thống nghe thành "${heard}" thay vì "${referenceText}". ${targetTip}`;
+    } else if (targetPhonemeMatch && targetPhonemeMatch.score < 78) {
+      tip = `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(
+        targetPhonemeMatch.phoneme,
+        targetPhonemeMatch.isWordFinal
+      )}`;
+    } else if (weakestPhoneme && weakestPhoneme.score < 80) {
+      const posNote = weakestPhoneme.isWordFinal ? " ở cuối từ" : "";
+      const wordNote = isPhrase ? ` trong từ "${weakestPhoneme.word}"` : "";
+      tip = `Âm ${formatPhonemeLabel(weakestPhoneme.phoneme)}${posNote}${wordNote} bị yếu (${weakestPhoneme.score}/100). ${lookupPhonemeTip(
+        weakestPhoneme.phoneme,
+        weakestPhoneme.isWordFinal
+      )}`;
+    } else if (weakWords.length > 0) {
+      const worstWord = weakWords.sort((a, b) => a.score - b.score)[0];
+      tip = `Từ "${worstWord.word}" chưa rõ (${worstWord.score}/100), hãy chú ý nhấn đúng trọng âm và bật rõ phụ âm cuối.`;
+    } else {
+      tip = "Âm tiết hoặc trọng âm chưa thật sự sắc nét, hãy đọc chậm lại một nhịp và nhấn rõ âm chính.";
     }
 
     return new Response(
@@ -530,158 +406,18 @@ export async function onRequestPost({ request, env }) {
         score,
         heard,
         tip,
-        modelUsed: gradeRes.modelUsed,
+        phonemes: phonemeDetails,
+        accuracyScore: Math.round(Number(pron.AccuracyScore ?? score)),
+        fluencyScore: Math.round(Number(pron.FluencyScore ?? score)),
+        completenessScore: Math.round(Number(pron.CompletenessScore ?? 100)),
+        modelUsed: "Azure Speech",
       }),
       { status: 200, headers: JSON_HEADERS }
     );
   } catch (err) {
     return new Response(
-      JSON.stringify({ error: maskSensitiveError(err.message || "Lỗi xử lý yêu cầu chấm điểm.") }),
+      JSON.stringify({ error: err.message || "Lỗi xử lý yêu cầu chấm điểm Azure Speech." }),
       { status: 500, headers: JSON_HEADERS }
     );
   }
-}
-
-function buildBlindTranscriptionPrompt() {
-  return `Listen carefully to the audio clip and transcribe ONLY the exact English words physically spoken and audible.
-STRICT RULES:
-- Do NOT guess, infer, correct grammar, or add any unspoken words.
-- If a word is skipped or cut off, do NOT fill it in.
-- If the audio contains only silence, breathing, or background noise without English speech, return {"heard": ""}.
-Return ONLY valid JSON: {"heard": "..."}`;
-}
-
-function buildBlindWordAcousticAuditPrompt() {
-  return `You are a blind phonetician analyzing a single spoken word WITHOUT knowing the target spelling. Listen purely to the raw acoustics (pitch contour, syllable loudness, vowel quality, consonant aspiration, and endings).
-
-Analyze and return ONLY valid JSON:
-- "heard": the closest English word or phonetic spelling of what was physically spoken (return "" if silence/noise only)
-- "stressedSyllable": which syllable actually had the highest pitch, volume, and duration? Must be one of: "1st", "2nd", "3rd", "4th", "flat_equal", or "single_syllable"
-- "vietnameseToneOrAccent": "heavy" if you hear Vietnamese lexical tones (e.g., sharp high-rising sắc tone, low-falling huyền tone, glottal nặng tone), unreduced full vowels instead of schwa /ə/, dark-/l/ turned into "u/o", or unaspirated stops; "mild" if slight Vietnamese accent; "none" ONLY if natural English prosody and articulation
-- "acousticNotes": 1 short sentence describing the exact pitch pattern, vowel sounds, and ending consonants heard.`;
-}
-
-function buildStrictRubricPrompt({
-  targetText,
-  targetWord,
-  ipa,
-  targetPhoneme,
-  isIsolatedPhoneme,
-  isPhrase,
-  blindHeard = null,
-  coverageInfo = null,
-  blindWordAudit = null,
-}) {
-  const antiSilenceRule = `
-CRITICAL SILENCE & NOISE CHECK FIRST:
-- Listen carefully to the raw audio waveform. If the audio contains ONLY silence, breathing, background fan/room noise, tapping, or unintelligible mumbling without actual English speech, you MUST immediately return:
-  {"heard": "", "flaws": "silence or noise only", "score": 0, "ok": false, "tip": "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro."}
-- NEVER hallucinate or guess the target word/phrase from silence.`;
-
-  const vietnameseL1Catalog = `
-MANDATORY VIETNAMESE L1 INTERFERENCE CHECKLIST (INSPECT EVERY DETAIL):
-1. Vietnamese Tonal Contour & Wrong Lexical Stress (LỖI DẤU THANH & NGƯỢC TRỌNG ÂM):
-   - Applying Vietnamese tones (dấu sắc high-rising, dấu huyền low-falling, dấu nặng glottalized) onto English syllables (e.g. "compare" read as "cốm phè" with high pitch on 1st syllable and falling pitch on 2nd instead of weak /kəm/ + stressed /ˈpeər/) is a MAJOR error. Cap score <= 58 (FAIL).
-   - Failing to reduce unstressed syllables to weak schwa /ə/ or /ɪ/ (e.g. pronouncing "com-" as full Vietnamese "cốm/com" instead of weak /kəm/) caps score <= 65 (FAIL).
-2. Dark /l/ vocalization (LỖI NUỐT ÂM /l/ CUỐI):
-   - Turning syllable-final or word-final /l/ into Vietnamese "u/o/w" without tongue-tip contact on the alveolar ridge (e.g., "oatmeal" -> "ấu miu", "meal" -> "miu", "feel" -> "phiu", "school" -> "xì-cu") caps score <= 65 (FAIL).
-3. Flat Vietnamese vowel / diphthong substitution (LỖI NGUYÊN ÂM KIỂU VIỆT):
-   - Replacing /oʊ/ with Vietnamese "ấu/ô", /eɪ/ with "ây/ê", /eə/ or /er/ with flat Vietnamese "è" without rhotic /r/ or glide, or collapsing /iː/ vs /ɪ/, /uː/ vs /ʊ/, /æ/ vs /ɛ/ caps score <= 65 (FAIL).
-4. Missing aspiration & dropped final consonants (LỖI THIẾU BẬT HƠI / RỚT ÂM CUỐI):
-   - Unaspirated initial/stressed /p/, /t/, /k/ (sounding like Vietnamese p/t/c), dropped final /r/, /t/, /d/, /k/, /s/, /z/, /θ/, /v/, or adding trailing Vietnamese "ờ" caps score <= 65 (FAIL).`;
-
-  if (isIsolatedPhoneme) {
-    return `You are an uncompromising, world-class English phonetics examiner grading an ISOLATED PHONEME production by a Vietnamese learner.
-
-Target Phoneme: ${targetText} (Example reference word: "${targetWord}")
-${antiSilenceRule}
-
-STRICT PHONETIC RUBRIC FOR ISOLATED PHONEME:
-1. Articulatory precision: Verify exact tongue height/backness, lip rounding/spreading, and airstream mechanism.
-2. Vowel length & tension (if vowel): Strictly separate tense/long vs lax/short vowels (/iː/ vs /ɪ/, /uː/ vs /ʊ/, /ɑː/ vs /ʌ/, /æ/ vs /ɛ/). A flat Vietnamese vowel fails (score <= 65).
-3. Voicing & aspiration (if consonant): Strictly verify vocal fold vibration and aspiration (/p/ vs /b/, /t/ vs /d/, /k/ vs /ɡ/, /f/ vs /v/, /θ/ vs /ð/, /s/ vs /z/, /ʃ/ vs /ʒ/, /tʃ/ vs /dʒ/).
-4. Epenthetic schwa penalty (CRITICAL): If the learner adds an extra vowel /ə/ or /ɯ/ after a consonant ("pờ", "tờ", "kờ", "sờ"), deduct 30+ points and fail them (score <= 65).
-5. Scoring scale:
-  - 90-100: Textbook, native-like articulation, zero trailing vowel.
-  - 80-89: Clear and accurate enough to pass, minor imperfection.
-  - 60-79: Noticeable Vietnamese accent distortion, wrong vowel length, or slight trailing schwa (FAIL).
-  - 0-59: Wrong phoneme, missing voicing/aspiration contrast, or silence (FAIL).
-
-Return ONLY valid JSON with keys in this EXACT order (diagnose flaws BEFORE assigning score):
-- "heard": short IPA or phonetic transcription of what the learner actually produced
-- "flaws": detailed acoustic/articulatory flaws found, or "none" ONLY if truly native-like
-- "score": integer 0-100 (MUST match the severity of "flaws")
-- "ok": boolean (true ONLY if score >= 80)
-- "tip": 1-2 concise, actionable sentences in Vietnamese explaining exact tongue, lip, or airflow adjustment.`;
-  }
-
-  if (isPhrase) {
-    const missingLine =
-      coverageInfo && coverageInfo.missingWords.length > 0
-        ? `Detected Missing/Skipped Words: [${coverageInfo.missingWords.join(", ")}] (${coverageInfo.matchedCount}/${coverageInfo.totalCount} words spoken)`
-        : `All target words detected in blind transcript.`;
-
-    return `You are an uncompromising, world-class English pronunciation examiner grading a PHRASE/SENTENCE spoken by a Vietnamese learner.
-
-Target Phrase: "${targetText}"
-IPA Reference: ${ipa}
-Focus Phoneme: ${targetPhoneme} (in key word "${targetWord}")
-Verified Blind Transcript (what was physically spoken): "${blindHeard || ""}"
-${missingLine}
-${antiSilenceRule}
-${vietnameseL1Catalog}
-
-STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE:
-1. Completeness & word accuracy: Compare the Verified Blind Transcript against the Target Phrase. Any missing/skipped words MUST fail (ok = false), scale score proportionally to words spoken, and mention the exact missing word(s) in "tip".
-2. Focus phoneme accuracy (${targetPhoneme} in "${targetWord}"): Must be articulated accurately without Vietnamese substitution.
-3. Final consonants, dark /l/, and clusters across ALL words: Any dropped final consonant or dark-/l/ vocalization caps score <= 72 (FAIL).
-4. Word stress & sentence rhythm: Penalize Vietnamese tonal contours or flat syllable-by-syllable staccato.
-5. Scoring scale:
-  - 90-100: Complete sentence, natural connected rhythm, crisp final consonants, accurate focus phoneme.
-  - 80-89: Complete sentence, clear and accurate overall with minor rhythm/linking imperfection.
-  - 60-79: Complete words, BUT has dropped final consonants, vocalized dark /l/, flat stress, or distorted focus phoneme (FAIL).
-  - 0-59: Incomplete sentence, missing/skipped words, heavy Vietnamese tones, or silence (FAIL).
-
-Return ONLY valid JSON with keys in this EXACT order (diagnose flaws BEFORE assigning score):
-- "heard": repeat the Verified Blind Transcript verbatim
-- "flaws": detailed list of missing words, dropped endings, tonal contours, or phonetic distortions found, or "none" ONLY if native-like
-- "score": integer 0-100 (MUST match the severity of "flaws")
-- "ok": boolean (true ONLY if score >= 80 and no words are missing)
-- "tip": 1-2 concise, specific sentences in Vietnamese pointing out missing words (if any) or exact word/sound adjustments needed.`;
-  }
-
-  const blindEvidenceBlock = blindWordAudit
-    ? `
-BLIND ACOUSTIC AUDIT (captured BEFORE target word was revealed — treat as ground-truth acoustic evidence):
-- Blind Heard: "${blindWordAudit.heard}"
-- Detected Stressed Syllable: "${blindWordAudit.stressedSyllable}"
-- Vietnamese Tone/Accent Level: "${blindWordAudit.vietnameseToneOrAccent}"
-- Acoustic Notes: "${blindWordAudit.acousticNotes}"`
-    : "";
-
-  return `You are an uncompromising, world-class English pronunciation examiner grading a SINGLE WORD spoken by a Vietnamese learner. Do NOT forgive Vietnamese tonal pronunciation just because the word is recognizable.
-
-Target Word: "${targetText}"
-Target IPA: ${ipa}
-Focus Phoneme: ${targetPhoneme}
-${blindEvidenceBlock}
-${antiSilenceRule}
-${vietnameseL1Catalog}
-
-STRICT PHONETIC RUBRIC FOR SINGLE WORD:
-1. Blind Evidence Cross-Check (CRITICAL): Compare the Detected Stressed Syllable and Vietnamese Tone/Accent Level against Target IPA (${ipa}). If the learner stressed the wrong syllable (e.g., stressing syllable 1 in "compare" like Vietnamese "cốm phè") or used Vietnamese tones/unreduced vowels, you MUST fail them (score <= 58).
-2. Minimal-pair & wrong-word strictness: If the pronunciation sounds like a different English word or Vietnamese phonetic transliteration ("cốm phè", "ấu miu"), score MUST be <= 58 (FAIL).
-3. Focus phoneme (${targetPhoneme}): Must match exact target vowel length/quality or consonant place, manner, voicing, and aspiration.
-4. Scoring scale:
-  - 90-100: Native-like clarity, exact lexical stress, weak schwa reduction where required, crisp endings, zero Vietnamese tonal contour.
-  - 80-89: Clear and accurate enough to pass, right stress, minor non-distorting imperfection.
-  - 60-79: Recognizable word, BUT has mild Vietnamese accent, slightly weak ending, or imperfect vowel reduction (FAIL).
-  - 0-59: Wrong stressed syllable ("cốm phè"), heavy Vietnamese tones, vocalized dark /l/ ("ấu miu"), wrong minimal pair, or silence (FAIL).
-
-Return ONLY valid JSON with keys in this EXACT order (diagnose ALL flaws BEFORE assigning score):
-- "heard": what was physically spoken (reflecting any Vietnamese distortion if present)
-- "flaws": strict acoustic critique listing ANY wrong stress, Vietnamese tone/vowel substitution, missing aspiration, or dropped consonant — or "none" ONLY if truly native-like
-- "score": integer 0-100 (MUST strictly obey the caps above whenever any flaw is listed in "flaws")
-- "ok": boolean (true ONLY if score >= 80)
-- "tip": 1-2 concise, specific sentences in Vietnamese telling the learner exactly which syllable to stress and how to fix mouth/tongue/airflow.`;
 }
