@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/grade
-// Strict Phonetic Grading + Anti-Hallucination Verbatim Heard + Multi-Key Rotation + Clean MIME Normalization + Safe Thinking Fallback
+// Strict Phonetic Grading + Verbatim Heard + Proportional Word-Coverage Cap + Safe Key Masking + Multi-Key Rotation
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -8,6 +8,53 @@ const JSON_HEADERS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+const CONTRACTIONS = [
+  [/\bi'm\b/g, "i am"],
+  [/\byou've\b/g, "you have"],
+  [/\byou're\b/g, "you are"],
+  [/\bwe're\b/g, "we are"],
+  [/\bwe'll\b/g, "we will"],
+  [/\bthey're\b/g, "they are"],
+  [/\bshe's\b/g, "she is"],
+  [/\bhe's\b/g, "he is"],
+  [/\bit's\b/g, "it is"],
+  [/\bdon't\b/g, "do not"],
+  [/\bcan't\b/g, "cannot"],
+  [/\bwon't\b/g, "will not"],
+  [/\bdoesn't\b/g, "does not"],
+];
+
+function normalizeForMatch(str) {
+  let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  for (let i = 0; i < CONTRACTIONS.length; i++) {
+    s = s.replace(CONTRACTIONS[i][0], CONTRACTIONS[i][1]);
+  }
+  return s
+    .replace(/-/g, " ")
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function lcsLength(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] =
+        a[i - 1] === b[j - 1]
+          ? dp[i - 1][j - 1] + 1
+          : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    }
+  }
+  return dp[m][n];
+}
+
+function maskSensitiveError(msg) {
+  return String(msg || "Lỗi mạng").replace(/key=[^&\s"']+/gi, "key=***");
+}
 
 function getApiKeys(env) {
   const raw = String(env.GEMINI_API_KEY || "");
@@ -152,6 +199,7 @@ export async function onRequestPost({ request, env }) {
       isPhrase,
     });
 
+    const apiBase = "https://" + "generativelanguage.googleapis.com/v1beta/models/";
     let useThinking = modelSupportsThinking(model);
     let lastErrorMsg = "Không gọi được Gemini API.";
     let parsedResult = null;
@@ -159,9 +207,11 @@ export async function onRequestPost({ request, env }) {
     // Rotate through all configured Gemini API keys automatically on rate-limit / overload / key error
     for (let i = 0; i < keys.length; i++) {
       const apiKey = keys[i];
-      const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const endpoint =
+        apiBase +
+        encodeURIComponent(model) +
+        ":generateContent?key=" +
+        encodeURIComponent(apiKey);
 
       try {
         let res = await fetch(endpoint, {
@@ -187,7 +237,7 @@ export async function onRequestPost({ request, env }) {
         }
 
         if (!res.ok) {
-          const errDetail = String(data?.error?.message || `HTTP ${res.status}`);
+          const errDetail = maskSensitiveError(data?.error?.message || `HTTP ${res.status}`);
           lastErrorMsg = `Key #${i + 1}: ${errDetail}`;
           // Stop rotating if 400 is a genuine bad-request payload error (not an invalid API key)
           if (res.status === 400 && !/api[_\s]?key/i.test(errDetail)) {
@@ -209,15 +259,32 @@ export async function onRequestPost({ request, env }) {
         }
 
         const obj = extractJsonObject(rawText);
-        const score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
-        const ok = score >= 80 && Boolean(obj.ok !== false);
+        let score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
         const heard = String(obj.heard || "").trim();
+        let ok = score >= 80 && Boolean(obj.ok !== false);
         const tip = String(obj.tip || (ok ? "Phát âm chuẩn xác!" : "Cần chỉnh lại khẩu hình.")).trim();
+
+        // Chặn trần điểm theo đúng tỷ lệ số từ thực đọc khi chấm Câu
+        if (isPhrase) {
+          const targetTokens = normalizeForMatch(targetText).split(" ").filter(Boolean);
+          const heardTokens = normalizeForMatch(heard).split(" ").filter(Boolean);
+          if (targetTokens.length >= 2) {
+            const matchedCount = lcsLength(targetTokens, heardTokens);
+            const coverage = matchedCount / targetTokens.length;
+            if (coverage < 1) {
+              const maxAllowed = Math.min(75, Math.round(coverage * 100));
+              if (score > maxAllowed) {
+                score = maxAllowed;
+              }
+              ok = false;
+            }
+          }
+        }
 
         parsedResult = { ok, score, heard, tip };
         break;
       } catch (err) {
-        lastErrorMsg = `Key #${i + 1}: ${err.message || "Lỗi mạng"}`;
+        lastErrorMsg = `Key #${i + 1}: ${maskSensitiveError(err.message || "Lỗi mạng")}`;
       }
     }
 
@@ -234,7 +301,7 @@ export async function onRequestPost({ request, env }) {
     });
   } catch (err) {
     return new Response(
-      JSON.stringify({ error: err.message || "Lỗi xử lý yêu cầu chấm điểm." }),
+      JSON.stringify({ error: maskSensitiveError(err.message || "Lỗi xử lý yêu cầu chấm điểm.") }),
       { status: 500, headers: JSON_HEADERS }
     );
   }
@@ -295,7 +362,7 @@ ${antiSilenceRule}
 ${strictVerbatimRule}
 
 STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE (compare your verbatim "heard" against Target Phrase):
-1. Completeness & word accuracy: Every word in the Target Phrase must be physically spoken. Dropped/missing words or incomplete sentences MUST fail (score <= 55, ok = false) and explicitly mention the missing part in "tip".
+1. Completeness & word accuracy: Every word in the Target Phrase must be physically spoken. Score MUST scale proportionally to the percentage of words actually spoken (e.g., speaking only 2-3 words out of 10 MUST score <= 30, ok = false) and explicitly mention the missing part in "tip".
 2. Focus phoneme accuracy (${targetPhoneme} in "${targetWord}"): Must be pronounced accurately without Vietnamese substitution.
 3. Final consonants & consonant clusters: Strictly penalize dropped word-final stops/fricatives (/t/, /d/, /k/, /s/, /z/, /θ/, /v/, /l/). Dropping final consonants caps score at 72 (FAIL).
 4. Word stress & sentence rhythm: Check proper primary stress on content words and natural stress-timing (not flat syllable-by-syllable staccato).
