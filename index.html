@@ -1150,6 +1150,71 @@
       "/j/": "yuh"
     };
 
+    // Mẹo khẩu hình mặc định cho đủ 44 âm IPA (dùng khi Google Sheet chưa có cột tip)
+    const DEFAULT_PHONEME_TIPS = {
+      "/iː/": "Kéo khóe miệng sang hai bên như mỉm cười nhẹ, đầu lưỡi đặt sau răng dưới, giữ hơi dài.",
+      "/ɪ/": "Thả lỏng môi và hàm, miệng mở hơn /iː/ một chút, phát âm ngắn gọn giữa 'i' và 'ê'.",
+      "/uː/": "Chu môi tròn nhỏ về phía trước, nâng gốc lưỡi lên cao, kéo dài âm 'u'.",
+      "/ʊ/": "Môi hơi tròn nhưng thả lỏng, không chu chặt như /uː/, bật âm 'u' thật ngắn và gọn.",
+      "/ɛ/": "Mở miệng vừa phải, thả lỏng môi và lưỡi, phát âm ngắn gọn gần giống 'e' tiếng Việt.",
+      "/ə/": "Thả lỏng hoàn toàn môi, hàm và lưỡi; phát âm 'ơ' cực nhẹ, ngắn và không nhấn trọng âm.",
+      "/ɜːr/": "Môi hơi tròn nhẹ, kéo đầu lưỡi cong nhẹ vào trong (không chạm vòm miệng), giữ hơi dài.",
+      "/ɔː/": "Hạ hàm nhẹ, môi tròn và hơi đưa ra trước, kéo dài âm 'o' sâu trong khoang miệng.",
+      "/æ/": "Mở rộng miệng theo cả chiều dọc và ngang, hạ cằm xuống, phát âm bẹt giữa 'a' và 'e'.",
+      "/ʌ/": "Thả lỏng miệng, mở nhẹ và phát âm ngắn gọn từ giữa khoang miệng, gần giống 'â/ă'.",
+      "/ɑː/": "Hạ hàm rộng xuống, mở lớn khoang miệng, lưỡi hạ thấp phía sau, kéo dài âm 'a' trầm.",
+      "/ɒ/": "Mở miệng rộng và hơi tròn môi, phát âm ngắn gọn giữa 'o' và 'a' (giọng Mỹ thường đọc gần /ɑː/).",
+      "/eɪ/": "Bắt đầu từ miệng mở vừa (/e/), sau đó trượt mượt khóe miệng sang hai bên về /ɪ/.",
+      "/aɪ/": "Mở rộng miệng ở âm /a/, rồi nâng lưỡi và thu nhẹ khóe miệng lướt nhanh sang /ɪ/.",
+      "/ɔɪ/": "Tròn môi phát âm /ɔ/, sau đó giãn nhẹ khóe miệng lướt mượt sang /ɪ/.",
+      "/oʊ/": "Bắt đầu với âm /o/, rồi khép tròn môi dần về phía trước tạo đuôi /ʊ/ rõ ràng.",
+      "/aʊ/": "Mở rộng miệng ở âm /a/, sau đó chu tròn môi dần về trước lướt sang /ʊ/.",
+      "/ɪr/": "Bắt đầu với âm /ɪ/ ngắn, rồi cuộn nhẹ đầu lưỡi vào trong về âm /r/ (giọng Anh lướt sang /ə/).",
+      "/ɛr/": "Mở miệng ở âm /ɛ/, sau đó cuộn nhẹ đầu lưỡi vào trong sang /r/ (giọng Anh lướt sang /ə/).",
+      "/ʊr/": "Chu nhẹ môi ở âm /ʊ/, rồi kéo cong nhẹ đầu lưỡi về sau sang /r/ (giọng Anh lướt sang /ə/).",
+      "/p/": "Mím chặt hai môi, nén hơi bên trong rồi bật mạnh luồng khí ra ngoài; cổ họng không rung.",
+      "/b/": "Khẩu hình mím hai môi giống /p/, nhưng khi bật ra cần rung dây thanh quản ở cổ họng.",
+      "/t/": "Đặt đầu lưỡi chạm chân răng hàm trên, nén hơi rồi bật mạnh dứt khoát; cổ họng không rung.",
+      "/d/": "Đặt đầu lưỡi ở chân răng trên giống /t/, bật nhẹ hơn và làm rung dây thanh ở cổ họng.",
+      "/k/": "Nâng gốc lưỡi chạm ngạc mềm phía sau, chặn hơi rồi bật mạnh ra ngoài; cổ họng không rung.",
+      "/ɡ/": "Vị trí gốc lưỡi giống /k/, nhưng bật âm kèm rung dây thanh quản ở cổ họng.",
+      "/tʃ/": "Chu nhẹ môi, đặt đầu lưỡi chạm lợi trên như /t/ rồi bật mạnh luồng hơi xát ra như 'ch'; không rung cổ.",
+      "/dʒ/": "Chu nhẹ môi và đặt lưỡi giống /tʃ/, bật âm kèm rung rõ dây thanh quản ở cổ họng.",
+      "/f/": "Đặt nhẹ cạnh răng cửa hàm trên lên môi dưới, thổi luồng hơi ma sát qua khe; cổ họng không rung.",
+      "/v/": "Răng trên chạm nhẹ môi dưới giống /f/, đẩy hơi qua khe đồng thời rung dây thanh quản.",
+      "/θ/": "Đưa nhẹ đầu lưỡi ra giữa hai hàm răng (không cắn chặt), thổi hơi êm qua khe; cổ họng không rung.",
+      "/ð/": "Đặt đầu lưỡi giữa hai hàm răng giống /θ/, thổi hơi ra đồng thời rung rõ cổ họng.",
+      "/s/": "Khép nhẹ hai hàm răng, đầu lưỡi gần lợi trên (không chạm răng), đẩy hơi xì sắc nét; không rung cổ.",
+      "/z/": "Khẩu hình giống /s/, đẩy hơi qua khe răng đồng thời làm rung dây thanh như tiếng ong kêu.",
+      "/ʃ/": "Chu môi tròn ra trước, nâng mặt lưỡi gần vòm miệng rồi thổi luồng hơi dài 'suỵt'; không rung cổ.",
+      "/ʒ/": "Chu môi và đặt lưỡi giống /ʃ/, thổi hơi ma sát đồng thời rung dây thanh quản ở cổ họng.",
+      "/h/": "Mở nhẹ miệng và thả lỏng lưỡi, đẩy một luồng hơi ấm trực tiếp từ cổ họng ra ngoài; không rung thanh.",
+      "/m/": "Mím kín hai môi, đẩy âm rung đi qua khoang mũi; cổ họng rung rõ.",
+      "/n/": "Đặt đầu lưỡi áp chặt vào chân răng hàm trên để chặn hơi miệng, cho âm rung thoát qua mũi.",
+      "/ŋ/": "Hơi mở miệng, nâng gốc lưỡi chạm vòm mềm phía sau (như 'ng' cuối từ), đẩy âm rung qua mũi.",
+      "/l/": "Chạm đầu lưỡi lên chân răng hàm trên, để luồng âm rung thoát ra hai bên cạnh lưỡi.",
+      "/r/": "Chu nhẹ môi, cuộn đầu lưỡi cong lên về phía sau (tuyệt đối không chạm vòm miệng); cổ họng rung.",
+      "/w/": "Chu môi tròn nhỏ như sắp đọc /uː/, rồi mở nhanh sang nguyên âm kế tiếp; cổ họng rung.",
+      "/j/": "Nâng phần giữa lưỡi sát vòm cứng như chuẩn bị đọc /iː/, rồi lướt nhanh sang nguyên âm sau; cổ họng rung."
+    };
+
+    const DEFAULT_TIPS_BY_ID = [
+      "/iː/", "/ɪ/", "/uː/", "/ʊ/", "/ɛ/", "/ə/", "/ɜːr/", "/ɔː/", "/æ/", "/ʌ/",
+      "/ɑː/", "/ɒ/", "/eɪ/", "/aɪ/", "/ɔɪ/", "/oʊ/", "/aʊ/", "/ɪr/", "/ɛr/", "/ʊr/",
+      "/p/", "/b/", "/t/", "/d/", "/k/", "/ɡ/", "/tʃ/", "/dʒ/", "/f/", "/v/",
+      "/θ/", "/ð/", "/s/", "/z/", "/ʃ/", "/ʒ/", "/h/", "/m/", "/n/", "/ŋ/",
+      "/l/", "/r/", "/w/", "/j/"
+    ];
+
+    function getFallbackTip(ipa, id) {
+      const cleanIpa = String(ipa || "").trim();
+      if (DEFAULT_PHONEME_TIPS[cleanIpa]) return DEFAULT_PHONEME_TIPS[cleanIpa];
+      const normalized = cleanIpa.replace(/g/g, "ɡ").replace(/^\/e\/$/, "/ɛ/");
+      if (DEFAULT_PHONEME_TIPS[normalized]) return DEFAULT_PHONEME_TIPS[normalized];
+      const byIdKey = DEFAULT_TIPS_BY_ID[(Number(id) || 0) - 1];
+      return byIdKey ? (DEFAULT_PHONEME_TIPS[byIdKey] || "") : "";
+    }
+
     const STORAGE = {
       mastered: "ipa44_mastered_v2",
       goldStars: "ipa44_gold_stars_v6",
@@ -1237,6 +1302,141 @@
       return FARM_CROPS[(Math.max(1, Number(id) || 1) - 1) % FARM_CROPS.length] || "🌸";
     }
 
+    function normalizeHomophones(rawH) {
+      if (Array.isArray(rawH)) {
+        return rawH.map((s) => String(s ?? "").trim()).filter(Boolean);
+      }
+      if (typeof rawH === "string") {
+        return rawH
+          .split(/[,;|]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      return [];
+    }
+
+    function normalizePhraseEntry(entry) {
+      if (Array.isArray(entry)) {
+        const en = String(entry[0] ?? "").trim();
+        const pIpa = String(entry[1] ?? "").trim();
+        const vi = String(entry[2] ?? "").trim();
+        return en ? [en, pIpa, vi] : null;
+      }
+      if (typeof entry === "string") {
+        const en = entry.trim();
+        return en ? [en, "", ""] : null;
+      }
+      if (entry && typeof entry === "object") {
+        const en = String(
+          entry.en ?? entry.EN ?? entry.En ?? entry.phrase ?? entry.sentence ?? entry.text ?? entry.example ?? ""
+        ).trim();
+        const pIpa = String(
+          entry.pIpa ?? entry.p_ipa ?? entry.phraseIpa ?? entry.ipa ?? entry.IPA ?? entry.phonetic ?? ""
+        ).trim();
+        const vi = String(
+          entry.vi ?? entry.VI ?? entry.Vi ?? entry.meaning ?? entry.translation ?? ""
+        ).trim();
+        return en ? [en, pIpa, vi] : null;
+      }
+      return null;
+    }
+
+    function extractPhrasesFromWordItem(wItem) {
+      if (!wItem || typeof wItem !== "object") return [];
+
+      const rawList = Array.isArray(wItem.p)
+        ? wItem.p
+        : Array.isArray(wItem.phrases)
+          ? wItem.phrases
+          : Array.isArray(wItem.sentences)
+            ? wItem.sentences
+            : Array.isArray(wItem.examples)
+              ? wItem.examples
+              : null;
+
+      if (rawList) {
+        return rawList.map(normalizePhraseEntry).filter(Boolean);
+      }
+
+      // Trường hợp API trả dạng dòng phẳng từ Sheet (mỗi object có trực tiếp cột en, pIpa, vi)
+      const directEn = String(
+        wItem.en ?? wItem.EN ?? wItem.En ?? wItem.phrase ?? wItem.sentence ?? ""
+      ).trim();
+      if (directEn) {
+        const directIpa = String(
+          wItem.pIpa ?? wItem.p_ipa ?? wItem.phraseIpa ?? ""
+        ).trim();
+        const directVi = String(
+          wItem.vi ?? wItem.VI ?? wItem.Vi ?? ""
+        ).trim();
+        return [[directEn, directIpa, directVi]];
+      }
+
+      return [];
+    }
+
+    function normalizeWordsList(rawWords, phonemeLevelPhrases) {
+      const source = Array.isArray(rawWords) ? rawWords : [];
+      const wordMap = new Map();
+
+      source.forEach((wItem) => {
+        if (typeof wItem === "string") {
+          const w = wItem.trim();
+          if (!w) return;
+          const key = w.toLowerCase();
+          if (!wordMap.has(key)) {
+            wordMap.set(key, { w, t: "", h: [], p: [], m: "" });
+          }
+          return;
+        }
+        if (!wItem || typeof wItem !== "object") return;
+
+        const w = String(wItem.w ?? wItem.word ?? "").trim();
+        if (!w) return;
+
+        const key = w.toLowerCase();
+        const t = String(wItem.t ?? wItem.ipa ?? wItem.wordIpa ?? "").trim();
+        const m = String(wItem.m ?? wItem.meaning ?? wItem.viMeaning ?? "").trim();
+        const h = normalizeHomophones(wItem.h ?? wItem.homophones);
+        const extractedP = extractPhrasesFromWordItem(wItem);
+
+        if (!wordMap.has(key)) {
+          wordMap.set(key, { w, t, h: [...h], p: [], m });
+        }
+
+        const bucket = wordMap.get(key);
+        if (!bucket.t && t) bucket.t = t;
+        if (!bucket.m && m) bucket.m = m;
+        h.forEach((hom) => {
+          if (!bucket.h.includes(hom)) bucket.h.push(hom);
+        });
+
+        extractedP.forEach((ph) => {
+          const dup = bucket.p.some((existing) => existing[0].toLowerCase() === ph[0].toLowerCase());
+          if (!dup) bucket.p.push(ph);
+        });
+      });
+
+      const words = Array.from(wordMap.values());
+
+      // Nếu API đặt mảng câu ở cấp phoneme (item.phrases / item.sentences) thay vì trong từng từ
+      if (Array.isArray(phonemeLevelPhrases) && phonemeLevelPhrases.length && words.length) {
+        const normalizedTopPhrases = phonemeLevelPhrases
+          .map(normalizePhraseEntry)
+          .filter(Boolean);
+        const hasAnyWordPhrase = words.some((w) => w.p.length > 0);
+        if (!hasAnyWordPhrase && normalizedTopPhrases.length) {
+          normalizedTopPhrases.forEach((ph) => {
+            const lowerEn = ph[0].toLowerCase();
+            const matched = words.find((w) => lowerEn.includes(w.w.toLowerCase())) || words[0];
+            matched.p.push(ph);
+          });
+        }
+      }
+
+      return words;
+    }
+
     function normalizePhonemesPayload(raw) {
       const list = Array.isArray(raw)
         ? raw
@@ -1252,28 +1452,30 @@
         .filter((item) => item && typeof item === "object")
         .map((item, idx) => {
           const id = Number(item.id) || idx + 1;
-          const words = Array.isArray(item.words)
-            ? item.words.map((wItem) => {
-                if (typeof wItem === "string") {
-                  return { w: wItem, t: "", h: [], p: [], m: "" };
-                }
-                return {
-                  w: String(wItem?.w ?? wItem?.word ?? ""),
-                  t: String(wItem?.t ?? wItem?.ipa ?? ""),
-                  h: Array.isArray(wItem?.h) ? wItem.h : [],
-                  p: Array.isArray(wItem?.p) ? wItem.p : [],
-                  m: String(wItem?.m ?? wItem?.meaning ?? ""),
-                };
-              })
-            : [];
+          const ipa = String(item.ipa || "").trim();
+          const rawWords = Array.isArray(item.words)
+            ? item.words
+            : Array.isArray(item.rows)
+              ? item.rows
+              : [];
+          const phonemeLevelPhrases = Array.isArray(item.phrases)
+            ? item.phrases
+            : Array.isArray(item.sentences)
+              ? item.sentences
+              : [];
+          const words = normalizeWordsList(rawWords, phonemeLevelPhrases);
+          const apiTip = String(
+            item.tip ?? item.meo ?? item.note ?? item.khauHinh ?? ""
+          ).trim();
+
           return {
             ...item,
             id,
-            ipa: String(item.ipa || ""),
-            ukNote: String(item.ukNote || ""),
-            category: String(item.category || "consonant"),
-            voicing: String(item.voicing || ""),
-            tip: String(item.tip || ""),
+            ipa,
+            ukNote: String(item.ukNote || "").trim(),
+            category: String(item.category || "consonant").trim(),
+            voicing: String(item.voicing || "").trim(),
+            tip: apiTip || getFallbackTip(ipa, id),
             words,
           };
         });
@@ -1762,7 +1964,7 @@
             <span class="tag ${vClass}">${escapeHtml(p.voicing)}</span>
             ${p.ukNote ? `<span class="tag">${escapeHtml(p.ukNote)}</span>` : ""}
           </div>
-          <div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>
+          ${p.tip ? `<div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>` : ""}
           <div class="stage-controls">
             <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
             <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
@@ -1788,7 +1990,7 @@
           <div class="stage-main-word">${escapeHtml(wObj.w)}</div>
           <div class="stage-sub-ipa">${escapeHtml(wObj.t)}</div>
           ${wObj.m ? `<div class="stage-sub-vi">${escapeHtml(wObj.m)}</div>` : ""}
-          <div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>
+          ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
           <div class="stage-controls">
             <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
             <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
@@ -1801,6 +2003,16 @@
         });
         $("listenNormalBtn").addEventListener("click", () => speakText(wObj.w, 1.0));
         $("listenSlowBtn").addEventListener("click", () => speakText(wObj.w, 0.4));
+      } else if (phrases.length === 0) {
+        stageBox.innerHTML = `
+          <div style="padding:18px 10px;color:var(--muted);font-size:0.88rem;">
+            Chưa có câu ví dụ (cột <strong>en</strong>) cho từ <strong>${escapeHtml(wObj.w || p.ipa)}</strong>.
+          </div>
+          <div class="stage-controls">
+            <button id="switchToWordBtn" class="btn" type="button">Chuyển sang Từ đơn</button>
+          </div>
+        `;
+        $("switchToWordBtn").addEventListener("click", () => setPracticeLevel("word"));
       } else {
         const rawIdx = state.activePhraseIdxByPhoneme[p.id] ?? 0;
         const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
@@ -1816,6 +2028,7 @@
           <div class="stage-main-phrase">${highlightTargetWord(en, wObj.w)}</div>
           ${pIpa ? `<div class="stage-sub-ipa">${escapeHtml(pIpa)}</div>` : ""}
           ${vi ? `<div class="stage-sub-vi">${escapeHtml(vi)}</div>` : ""}
+          ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
           <div class="stage-controls">
             <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
             <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
