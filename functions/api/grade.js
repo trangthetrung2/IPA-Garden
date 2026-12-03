@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/grade
-// Strict Phonetic Grading + Verbatim Heard + Proportional Word-Coverage Cap + Safe Key Masking + Multi-Key Rotation
+// 2-Step Blind Transcription (Phrase Mode) + Strict Phonetic Grading + Proportional Coverage Cap + Multi-Key Rotation
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -23,6 +23,9 @@ const CONTRACTIONS = [
   [/\bcan't\b/g, "cannot"],
   [/\bwon't\b/g, "will not"],
   [/\bdoesn't\b/g, "does not"],
+  [/\bcancelled\b/g, "canceled"],
+  [/\bcolour\b/g, "color"],
+  [/\bfavourite\b/g, "favorite"],
 ];
 
 function normalizeForMatch(str) {
@@ -37,19 +40,54 @@ function normalizeForMatch(str) {
     .trim();
 }
 
-function lcsLength(a, b) {
-  const m = a.length;
-  const n = b.length;
+function analyzePhraseCoverage(targetText, heardText) {
+  const targetTokens = normalizeForMatch(targetText).split(" ").filter(Boolean);
+  const heardTokens = normalizeForMatch(heardText).split(" ").filter(Boolean);
+  const m = targetTokens.length;
+  const n = heardTokens.length;
+
+  if (m === 0) {
+    return { coverage: 1, matchedCount: 0, totalCount: 0, missingWords: [] };
+  }
+
   const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       dp[i][j] =
-        a[i - 1] === b[j - 1]
+        targetTokens[i - 1] === heardTokens[j - 1]
           ? dp[i - 1][j - 1] + 1
           : Math.max(dp[i - 1][j], dp[i][j - 1]);
     }
   }
-  return dp[m][n];
+
+  // Backtrack LCS to list exact missing words
+  const matchedIndices = new Set();
+  let i = m;
+  let j = n;
+  while (i > 0 && j > 0) {
+    if (targetTokens[i - 1] === heardTokens[j - 1]) {
+      matchedIndices.add(i - 1);
+      i--;
+      j--;
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+
+  const missingWords = [];
+  for (let k = 0; k < m; k++) {
+    if (!matchedIndices.has(k)) missingWords.push(targetTokens[k]);
+  }
+
+  const matchedCount = dp[m][n];
+  return {
+    coverage: matchedCount / m,
+    matchedCount,
+    totalCount: m,
+    missingWords,
+  };
 }
 
 function maskSensitiveError(msg) {
@@ -103,7 +141,6 @@ function buildGeminiPayload(prompt, mimeType, audioBase64, useThinking) {
       {
         role: "user",
         parts: [
-          // Đưa audio lên trước text để model xử lý âm thanh trước khi thấy câu mẫu
           {
             inline_data: {
               mime_type: mimeType,
@@ -136,6 +173,52 @@ function extractJsonObject(rawText) {
   }
 }
 
+async function callGeminiOnce(endpoint, prompt, cleanMimeType, audioBase64, thinkingState) {
+  let res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(
+      buildGeminiPayload(prompt, cleanMimeType, audioBase64, thinkingState.enabled)
+    ),
+  });
+
+  let data = await res.json().catch(() => ({}));
+
+  // Retry immediately without thinkingConfig if model rejects it with 400
+  if (!res.ok && res.status === 400 && thinkingState.enabled) {
+    const errDetail = String(data?.error?.message || "");
+    if (/thinking|budget|generationconfig|unknown name/i.test(errDetail)) {
+      thinkingState.enabled = false;
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, false)),
+      });
+      data = await res.json().catch(() => ({}));
+    }
+  }
+
+  if (!res.ok) {
+    const errDetail = maskSensitiveError(data?.error?.message || `HTTP ${res.status}`);
+    const err = new Error(errDetail);
+    err.status = res.status;
+    throw err;
+  }
+
+  const candidate = data?.candidates?.[0];
+  const parts = candidate?.content?.parts || [];
+  const textPart =
+    parts.find((p) => typeof p.text === "string" && !p.thought && p.text.trim()) ||
+    parts[parts.length - 1];
+  const rawText = String(textPart?.text || "").trim();
+
+  if (!rawText) {
+    throw new Error("Phản hồi rỗng từ model.");
+  }
+
+  return extractJsonObject(rawText);
+}
+
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
@@ -150,6 +233,7 @@ export async function onRequestGet({ env }) {
       keyCount: keys.length,
       model,
       thinkingEnabled: modelSupportsThinking(model),
+      blindPhraseCheck: true,
     }),
     { status: 200, headers: JSON_HEADERS }
   );
@@ -190,17 +274,12 @@ export async function onRequestPost({ request, env }) {
 
     const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const cleanMimeType = normalizeAudioMimeType(mimeType);
-    const prompt = buildStrictRubricPrompt({
-      targetText,
-      targetWord,
-      ipa,
-      targetPhoneme,
-      isIsolatedPhoneme,
-      isPhrase,
-    });
+    const apiBase =
+      "https://" +
+      ["generativelanguage", "googleapis", "com"].join(".") +
+      "/v1beta/models/";
 
-    const apiBase = "https://" + "generativelanguage.googleapis.com/v1beta/models/";
-    let useThinking = modelSupportsThinking(model);
+    const thinkingState = { enabled: modelSupportsThinking(model) };
     let lastErrorMsg = "Không gọi được Gemini API.";
     let parsedResult = null;
 
@@ -214,77 +293,80 @@ export async function onRequestPost({ request, env }) {
         encodeURIComponent(apiKey);
 
       try {
-        let res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, useThinking)),
-        });
+        let blindHeard = null;
+        let coverageInfo = null;
 
-        let data = await res.json().catch(() => ({}));
+        // STEP 1 (Phrase only): Blind verbatim transcription without showing target sentence
+        if (isPhrase) {
+          const blindObj = await callGeminiOnce(
+            endpoint,
+            buildBlindTranscriptionPrompt(),
+            cleanMimeType,
+            audioBase64,
+            { enabled: false }
+          );
+          blindHeard = String(blindObj.heard || "").trim();
 
-        // If the configured model rejects thinkingConfig with 400, immediately retry on the same key without thinkingConfig
-        if (!res.ok && res.status === 400 && useThinking) {
-          const errDetail = String(data?.error?.message || "");
-          if (/thinking|budget|generationconfig|unknown name/i.test(errDetail)) {
-            useThinking = false;
-            res = await fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(buildGeminiPayload(prompt, cleanMimeType, audioBase64, false)),
-            });
-            data = await res.json().catch(() => ({}));
-          }
-        }
-
-        if (!res.ok) {
-          const errDetail = maskSensitiveError(data?.error?.message || `HTTP ${res.status}`);
-          lastErrorMsg = `Key #${i + 1}: ${errDetail}`;
-          // Stop rotating if 400 is a genuine bad-request payload error (not an invalid API key)
-          if (res.status === 400 && !/api[_\s]?key/i.test(errDetail)) {
+          // Short-circuit immediately on silence
+          if (!blindHeard) {
+            parsedResult = {
+              ok: false,
+              score: 0,
+              heard: "",
+              tip: "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro.",
+            };
             break;
           }
-          continue;
+
+          coverageInfo = analyzePhraseCoverage(targetText, blindHeard);
         }
 
-        const candidate = data?.candidates?.[0];
-        const parts = candidate?.content?.parts || [];
-        const textPart =
-          parts.find((p) => typeof p.text === "string" && !p.thought && p.text.trim()) ||
-          parts[parts.length - 1];
-        const rawText = String(textPart?.text || "").trim();
+        // STEP 2: Strict phonetic grading
+        const prompt = buildStrictRubricPrompt({
+          targetText,
+          targetWord,
+          ipa,
+          targetPhoneme,
+          isIsolatedPhoneme,
+          isPhrase,
+          blindHeard,
+          coverageInfo,
+        });
 
-        if (!rawText) {
-          lastErrorMsg = `Key #${i + 1}: Phản hồi rỗng từ model.`;
-          continue;
-        }
+        const obj = await callGeminiOnce(
+          endpoint,
+          prompt,
+          cleanMimeType,
+          audioBase64,
+          thinkingState
+        );
 
-        const obj = extractJsonObject(rawText);
         let score = Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0)));
-        const heard = String(obj.heard || "").trim();
+        const heard = isPhrase && blindHeard !== null ? blindHeard : String(obj.heard || "").trim();
         let ok = score >= 80 && Boolean(obj.ok !== false);
-        const tip = String(obj.tip || (ok ? "Phát âm chuẩn xác!" : "Cần chỉnh lại khẩu hình.")).trim();
+        let tip = String(obj.tip || (ok ? "Phát âm chuẩn xác!" : "Cần chỉnh lại khẩu hình.")).trim();
 
-        // Chặn trần điểm theo đúng tỷ lệ số từ thực đọc khi chấm Câu
-        if (isPhrase) {
-          const targetTokens = normalizeForMatch(targetText).split(" ").filter(Boolean);
-          const heardTokens = normalizeForMatch(heard).split(" ").filter(Boolean);
-          if (targetTokens.length >= 2) {
-            const matchedCount = lcsLength(targetTokens, heardTokens);
-            const coverage = matchedCount / targetTokens.length;
-            if (coverage < 1) {
-              const maxAllowed = Math.min(75, Math.round(coverage * 100));
-              if (score > maxAllowed) {
-                score = maxAllowed;
-              }
-              ok = false;
-            }
+        // Enforce strict proportional word-coverage cap on Phrase mode using blind transcription
+        if (isPhrase && coverageInfo && coverageInfo.totalCount >= 2 && coverageInfo.coverage < 1) {
+          const maxAllowed = Math.min(75, Math.round(coverageInfo.coverage * 100));
+          if (score > maxAllowed) {
+            score = maxAllowed;
+          }
+          ok = false;
+          if (coverageInfo.missingWords.length && !/thiếu|bỏ sót|chưa đọc/i.test(tip)) {
+            const missingPreview = coverageInfo.missingWords.slice(0, 5).join(", ");
+            tip = `Bạn đọc thiếu từ (${missingPreview}). ${tip}`;
           }
         }
 
         parsedResult = { ok, score, heard, tip };
         break;
       } catch (err) {
-        lastErrorMsg = `Key #${i + 1}: ${maskSensitiveError(err.message || "Lỗi mạng")}`;
+        const errDetail = maskSensitiveError(err.message || "Lỗi mạng");
+        lastErrorMsg = `Key #${i + 1}: ${errDetail}`;
+        if (err.status === 400 && !/api[_\s]?key/i.test(errDetail)) {
+          break;
+        }
       }
     }
 
@@ -307,6 +389,15 @@ export async function onRequestPost({ request, env }) {
   }
 }
 
+function buildBlindTranscriptionPrompt() {
+  return `Listen carefully to the audio clip and transcribe ONLY the exact English words physically spoken and audible.
+STRICT RULES:
+- Do NOT guess, infer, correct grammar, or add any unspoken words.
+- If a word is skipped or cut off, do NOT fill it in.
+- If the audio contains only silence, breathing, or background noise without English speech, return {"heard": ""}.
+Return ONLY valid JSON: {"heard": "..."}`;
+}
+
 function buildStrictRubricPrompt({
   targetText,
   targetWord,
@@ -314,19 +405,14 @@ function buildStrictRubricPrompt({
   targetPhoneme,
   isIsolatedPhoneme,
   isPhrase,
+  blindHeard = null,
+  coverageInfo = null,
 }) {
   const antiSilenceRule = `
 CRITICAL SILENCE & NOISE CHECK FIRST:
 - Listen carefully to the audio. If the audio contains ONLY silence, breathing, background fan/room noise, tapping, or unintelligible mumbling without actual English speech, you MUST immediately return:
   {"heard": "", "ok": false, "score": 0, "tip": "Chưa nghe thấy giọng đọc rõ ràng. Hãy đọc to và rõ hơn gần micro."}
 - NEVER hallucinate or guess the target word/phrase from silence.`;
-
-  const strictVerbatimRule = `
-STRICT VERBATIM TRANSCRIPTION RULE FOR "heard" (DO THIS BEFORE GRADING):
-- Transcribe ONLY the exact words physically spoken and audible in the audio clip.
-- NEVER copy, auto-complete, or fill in unspoken words from the Target text.
-- If the speaker stops early or skips words (e.g., Target is "take my advice and bring a light jacket", but the audio only contains "take my advice"), "heard" MUST be "take my advice" — NEVER the full target sentence.
-- If the speaker mispronounces a word into another word (e.g., "ship" instead of "sheep"), write what was actually spoken in "heard".`;
 
   if (isIsolatedPhoneme) {
     return `You are a strict, world-class English phonetics examiner (IPA / General American & RP specialist) grading an ISOLATED PHONEME production by a Vietnamese learner.
@@ -346,23 +432,29 @@ STRICT PHONETIC RUBRIC FOR ISOLATED PHONEME:
   - 0-59: Wrong phoneme, missing voicing distinction, or silence (FAIL).
 
 Return ONLY valid JSON with keys in this EXACT order:
-- "heard": short IPA or phonetic description of what the learner actually produced (NEVER copy Target if not actually heard)
+- "heard": short IPA or phonetic description of what the learner actually produced
 - "ok": boolean (true ONLY if score >= 80)
 - "score": integer 0-100
 - "tip": 1-2 concise, actionable sentences in Vietnamese explaining exact tongue/lip/airflow adjustment.`;
   }
 
   if (isPhrase) {
+    const missingLine =
+      coverageInfo && coverageInfo.missingWords.length > 0
+        ? `Detected Missing/Skipped Words: [${coverageInfo.missingWords.join(", ")}] (${coverageInfo.matchedCount}/${coverageInfo.totalCount} words spoken)`
+        : `All target words detected in blind transcript.`;
+
     return `You are a strict, world-class English pronunciation examiner grading a PHRASE/SENTENCE spoken by a Vietnamese learner.
 
 Target Phrase: "${targetText}"
 IPA Reference: ${ipa}
 Focus Phoneme: ${targetPhoneme} (in key word "${targetWord}")
+Verified Blind Transcript (what was physically spoken): "${blindHeard || ""}"
+${missingLine}
 ${antiSilenceRule}
-${strictVerbatimRule}
 
-STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE (compare your verbatim "heard" against Target Phrase):
-1. Completeness & word accuracy: Every word in the Target Phrase must be physically spoken. Score MUST scale proportionally to the percentage of words actually spoken (e.g., speaking only 2-3 words out of 10 MUST score <= 30, ok = false) and explicitly mention the missing part in "tip".
+STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE:
+1. Completeness & word accuracy: Compare the Verified Blind Transcript against the Target Phrase. Any missing/skipped words MUST fail (ok = false), scale score proportionally to words spoken, and mention the exact missing word(s) in "tip".
 2. Focus phoneme accuracy (${targetPhoneme} in "${targetWord}"): Must be pronounced accurately without Vietnamese substitution.
 3. Final consonants & consonant clusters: Strictly penalize dropped word-final stops/fricatives (/t/, /d/, /k/, /s/, /z/, /θ/, /v/, /l/). Dropping final consonants caps score at 72 (FAIL).
 4. Word stress & sentence rhythm: Check proper primary stress on content words and natural stress-timing (not flat syllable-by-syllable staccato).
@@ -373,10 +465,10 @@ STRICT PHONETIC RUBRIC FOR PHRASE/SENTENCE (compare your verbatim "heard" agains
   - 0-59: Incomplete sentence, missing/skipped words, wrong words, or silence (FAIL).
 
 Return ONLY valid JSON with keys in this EXACT order:
-- "heard": exact verbatim transcription of ONLY the words physically spoken in the audio (NEVER auto-complete missing words from Target Phrase)
-- "ok": boolean (true ONLY if score >= 80)
+- "heard": repeat the Verified Blind Transcript verbatim
+- "ok": boolean (true ONLY if score >= 80 and no words are missing)
 - "score": integer 0-100
-- "tip": 1-2 concise, specific sentences in Vietnamese pointing out missing words or which word/sound needs fixing.`;
+- "tip": 1-2 concise, specific sentences in Vietnamese pointing out missing words (if any) or which word/sound needs fixing.`;
   }
 
   return `You are a strict, world-class English pronunciation examiner grading a SINGLE WORD spoken by a Vietnamese learner.
@@ -385,9 +477,8 @@ Target Word: "${targetText}"
 Target IPA: ${ipa}
 Focus Phoneme: ${targetPhoneme}
 ${antiSilenceRule}
-${strictVerbatimRule}
 
-STRICT PHONETIC RUBRIC FOR SINGLE WORD (compare your verbatim "heard" against Target Word):
+STRICT PHONETIC RUBRIC FOR SINGLE WORD:
 1. Minimal-pair strictness: If the pronunciation sounds like a different English word (e.g., "ship" vs "sheep", "bed" vs "bad", "think" vs "sink", "live" vs "leave", "blue" vs "blued"), score MUST be <= 55 (FAIL).
 2. Focus phoneme (${targetPhoneme}): Must match target vowel length/quality or consonant place/manner/voicing.
 3. Final consonants & endings: Strictly check word-final consonants and clusters (/t/, /d/, /k/, /p/, /s/, /z/, /ʃ/, /tʃ/, /dʒ/, /l/, /r/). Omitting final consonants or adding an extra Vietnamese /ə/ vowel after the final consonant caps score at 68 (FAIL).
