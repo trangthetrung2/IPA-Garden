@@ -2,1970 +2,3423 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IPA Garden — Luyện Phát Âm Chuẩn Âm Vị</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>IPA Garden</title>
   <style>
     :root {
-      --bg-deep: #070b19;
-      --bg-card: rgba(15, 23, 42, 0.84);
-      --bg-card-soft: rgba(30, 41, 59, 0.65);
-      --border: rgba(148, 163, 184, 0.18);
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --cyan: #38bdf8;
-      --blue: #2563eb;
-      --blue-hover: #1d4ed8;
-      --green: #22c55e;
-      --green-bg: rgba(34, 197, 94, 0.14);
-      --amber: #f59e0b;
-      --amber-bg: rgba(245, 158, 11, 0.14);
-      --red: #f87171;
-      --red-bg: rgba(239, 68, 68, 0.14);
+      --bg: #090e1a;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.32);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --success: #22c55e;
+      --gold: #facc15;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --vowel: #a78bfa;
+      --voiceless: #38bdf8;
+      --voiced: #34d399;
+      --shadow: 0 14px 36px rgba(2, 6, 23, 0.58);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background:
-        radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.14), transparent 36%),
-        radial-gradient(circle at 82% 20%, rgba(99, 102, 241, 0.16), transparent 40%),
-        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.1), transparent 45%),
-        linear-gradient(180deg, #060918 0%, #0b1126 55%, #070d1f 100%);
-      color: var(--text-main);
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
-      padding: 20px 14px 48px;
-      line-height: 1.5;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior: none;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: none;
     }
 
-    .container {
+    /* Optional custom background layer (bg.jpg / bg.png / bg.webp / bg.jpeg) */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+      pointer-events: none;
+    }
+    .bg-layer.active {
+      opacity: 1;
+    }
+    .bg-layer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(9, 14, 26, 0.72) 0%, rgba(9, 14, 26, 0.84) 55%, rgba(9, 14, 26, 0.92) 100%);
+      backdrop-filter: blur(2px);
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
       max-width: 780px;
       margin: 0 auto;
+      padding: 12px 12px 44px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      color: var(--text);
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 11px;
+      font-size: 0.83rem;
+      font-weight: 650;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-strong); background: #263449; }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+    }
+
+    /* =========================================================
+       FARM-TO-CITY PROGRESS ROAD STRIP (2-Layer Road + Truck)
+       ========================================================= */
+    .progress-strip {
       display: flex;
       flex-direction: column;
-      gap: 16px;
-    }
-
-    .card {
-      background: var(--bg-card);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      gap: 4px;
+      padding: 8px 12px 7px;
+      background: rgba(17, 24, 39, 0.86);
+      backdrop-filter: blur(12px);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+      border-radius: 14px;
+      margin-bottom: 12px;
+      overflow: hidden;
     }
 
-    /* Word pills row */
-    .word-pills {
+    .progress-top-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .progress-meta {
+      justify-self: start;
+      font-size: 0.77rem;
+      font-weight: 750;
+      white-space: nowrap;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 7px;
-      margin-bottom: 18px;
+      align-items: center;
+      gap: 5px;
+    }
+    .brand-title-center {
+      justify-self: center;
+      font-size: 1rem;
+      font-weight: 850;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      white-space: nowrap;
+      text-align: center;
+    }
+    .progress-reset-btn {
+      justify-self: end;
+      padding: 3px 9px;
+      font-size: 0.72rem;
+    }
+    .gold-counter {
+      font-size: 0.71rem;
+      color: var(--gold);
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      padding: 1px 6px;
+      border-radius: 999px;
     }
 
-    .word-pill {
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      color: #cbd5e1;
-      padding: 5px 12px;
+    .journey-track-wrap {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      height: 68px;
+      padding-bottom: 2px;
+    }
+
+    /* Farm & City: sent to back (z-index: 1) */
+    .journey-node {
+      position: relative;
+      z-index: 1;
+      width: 58px;
+      height: 54px;
+      background: transparent;
+      border: none;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: visible;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .journey-node.has-img {
+      width: 78px;
+      height: 64px;
+    }
+    .journey-node img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      display: block;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.6));
+    }
+    .journey-node .node-fallback {
+      font-size: 2.35rem;
+      line-height: 1;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+    }
+
+    /* 2-Layer Road Lane + Truck */
+    .road-lane {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      height: 46px;
+      margin: 0 -6px;
+      display: flex;
+      align-items: center;
+    }
+
+    .road-stack {
+      position: relative;
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .road-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .road-layer-base {
+      z-index: 1;
+    }
+
+    .road-layer-bloom {
+      z-index: 2;
+      clip-path: inset(0 100% 0 0);
+      -webkit-clip-path: inset(0 100% 0 0);
+      transition: clip-path 0.35s cubic-bezier(0.22, 1, 0.36, 1), -webkit-clip-path 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .road-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      display: block;
+    }
+
+    .road-svg-fallback {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .truck-mover {
+      position: absolute;
+      z-index: 4;
+      top: 60%;
+      left: 0%;
+      transform: translate(-50%, -58%);
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #090e1a;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .truck-mover.has-img {
+      width: 32px;
+      height: 32px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      border-radius: 0;
+      overflow: visible;
+    }
+    .truck-mover img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.75));
+    }
+    .truck-mover .truck-fallback {
+      font-size: 1.05rem;
+      line-height: 1;
+      transform: scaleX(-1);
+      display: inline-block;
+    }
+
+    /* =========================================================
+       THE BIG FOCUS CARD + SWIPE PHYSICS + RICH WATER & SUN FX
+       ========================================================= */
+    .focus-scene {
+      position: relative;
+      perspective: 1000px;
+      width: 100%;
+      margin-bottom: 16px;
+    }
+
+    .focus-card {
+      position: relative;
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.94), rgba(15, 23, 42, 0.96));
+      backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(56, 189, 248, 0.32);
+      border-radius: 22px;
+      padding: 14px 14px 13px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      touch-action: pan-y;
+      overflow: hidden;
+      transform-origin: center bottom;
+      will-change: transform, opacity;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .focus-card.mastered {
+      background: linear-gradient(180deg, rgba(20, 83, 45, 0.36), rgba(15, 23, 42, 0.96));
+      border-color: rgba(34, 197, 94, 0.52);
+    }
+
+    .focus-card.gold-star {
+      background: linear-gradient(180deg, rgba(113, 63, 18, 0.38), rgba(20, 83, 45, 0.26) 55%, rgba(15, 23, 42, 0.96));
+      border-color: rgba(250, 204, 21, 0.78);
+      box-shadow: 0 14px 36px rgba(250, 204, 21, 0.16), var(--shadow);
+    }
+
+    .fc-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 22px;
+      background-color: transparent;
+      pointer-events: none;
+      z-index: 20;
+      will-change: background-color;
+    }
+
+    .focus-card.card-enter {
+      animation: cardPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes cardPopIn {
+      from { opacity: 0.35; transform: scale(0.95) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    /* Weed-pull gentle wobble when failed */
+    .focus-card.weed-shake {
+      animation: weedShake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+    @keyframes weedShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      18% { transform: translateX(-7px) rotate(-1.2deg); }
+      38% { transform: translateX(6px) rotate(1.1deg); }
+      58% { transform: translateX(-4px) rotate(-0.7deg); }
+      78% { transform: translateX(3px) rotate(0.4deg); }
+    }
+
+    /* Rich Watering & Sunlight Harvest FX Layer */
+    .fx-layer {
+      position: absolute;
+      inset: -12px;
+      pointer-events: none;
+      overflow: hidden;
+      border-radius: 24px;
+      z-index: 40;
+    }
+
+    .sun-glow-burst {
+      position: absolute;
+      left: 50%;
+      top: 32%;
+      width: 280px;
+      height: 280px;
+      transform: translate(-50%, -50%) scale(0.2);
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(253, 224, 71, 0.62) 0%,
+        rgba(250, 204, 21, 0.28) 38%,
+        rgba(56, 189, 248, 0.12) 65%,
+        transparent 75%
+      );
+      animation: sunBurstAnim 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .sun-glow-burst.gold {
+      background: radial-gradient(
+        circle,
+        rgba(254, 240, 138, 0.82) 0%,
+        rgba(250, 204, 21, 0.42) 42%,
+        rgba(34, 197, 94, 0.16) 68%,
+        transparent 78%
+      );
+    }
+    @keyframes sunBurstAnim {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); }
+      55% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+    }
+
+    .sun-ray {
+      position: absolute;
+      left: 50%;
+      top: 32%;
+      width: 4px;
+      height: 110px;
       border-radius: 999px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.16s ease;
+      transform-origin: 50% 0%;
+      background: linear-gradient(180deg, rgba(254, 240, 138, 0.9), rgba(250, 204, 21, 0));
+      animation: rayShoot 0.85s ease-out forwards;
+    }
+    @keyframes rayShoot {
+      0% { opacity: 0; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(0.2); }
+      35% { opacity: 0.95; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(1); }
+      100% { opacity: 0; transform: translate(-50%, 0) rotate(var(--ray-deg)) scaleY(1.25); }
+    }
+
+    .water-droplet {
+      position: absolute;
+      width: 10px;
+      height: 14px;
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+      background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 65%, #0284c7);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+      opacity: 0;
+      animation: dropletArc 0.88s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
+    }
+    @keyframes dropletArc {
+      0% {
+        opacity: 1;
+        transform: translate(0, 0) scale(0.5);
+      }
+      45% {
+        opacity: 1;
+        transform: translate(var(--dx-mid), var(--dy-mid)) scale(1.05);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--dx-end), var(--dy-end)) scale(0.65);
+      }
+    }
+
+    .water-ripple {
+      position: absolute;
+      left: 50%;
+      top: 36%;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(56, 189, 248, 0.8);
+      transform: translate(-50%, -50%) scale(0.3);
+      animation: rippleWave 0.85s ease-out forwards;
+    }
+    @keyframes rippleWave {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.3); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
+    }
+
+    .crop-float-badge {
+      position: absolute;
+      left: 50%;
+      top: 34%;
+      font-size: 2rem;
+      line-height: 1;
+      transform: translate(-50%, -50%) scale(0.4);
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+      animation: cropPopFloat 0.95s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
+    }
+    @keyframes cropPopFloat {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.35); }
+      35% { opacity: 1; transform: translate(-50%, -65%) scale(1.25); }
+      75% { opacity: 1; transform: translate(-50%, -82%) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -105%) scale(0.95); }
+    }
+
+    /* Top Row: Left swipe hint | Center current IPA + crop | Right master pill */
+    .focus-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+    .swipe-hint {
+      font-size: 0.71rem;
+      color: var(--muted);
+      justify-self: start;
+      white-space: nowrap;
+    }
+    .focus-top-ipa {
+      font-size: 1.15rem;
+      font-weight: 850;
+      color: var(--primary);
+      letter-spacing: -0.01em;
+      text-align: center;
+      padding: 2px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
-
-    .word-pill:hover {
-      border-color: var(--cyan);
-      color: #fff;
+    .focus-card.mastered .focus-top-ipa {
+      color: #4ade80;
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.35);
     }
-
-    .word-pill.passed {
-      border-color: rgba(34, 197, 94, 0.45);
-      color: #bbf7d0;
+    .focus-card.gold-star .focus-top-ipa {
+      color: #fde047;
+      background: rgba(250, 204, 21, 0.16);
+      border-color: rgba(250, 204, 21, 0.55);
     }
-
-    .word-pill.active {
-      background: rgba(56, 189, 248, 0.18);
-      border-color: var(--cyan);
-      color: #fff;
+    .master-pill {
+      justify-self: end;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
       font-weight: 700;
-      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .master-pill.done {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #4ade80;
+    }
+    .master-pill.gold {
+      background: rgba(250, 204, 21, 0.18);
+      border-color: rgba(250, 204, 21, 0.65);
+      color: #fde047;
     }
 
-    /* Target Word Hero */
-    .hero {
-      text-align: center;
-      padding: 4px 0 14px;
-    }
-
-    .target-word {
-      font-size: clamp(32px, 6vw, 44px);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #ffffff;
-    }
-
-    .target-ipa {
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--cyan);
-      margin-top: 2px;
-      font-family: "Lucida Sans Unicode", "DejaVu Sans", sans-serif;
-    }
-
-    .target-meaning {
-      font-size: 14px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    .tip-banner {
-      margin: 14px auto 16px;
-      background: rgba(14, 116, 144, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      color: #bae6fd;
-      padding: 10px 14px;
-      border-radius: 12px;
-      font-size: 13.5px;
-      text-align: center;
-    }
-
-    .audio-actions {
-      display: flex;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-
-    .btn-secondary {
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      color: #f1f5f9;
-      padding: 8px 18px;
-      border-radius: 10px;
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .btn-secondary:hover {
-      background: rgba(51, 65, 85, 0.95);
-      border-color: var(--cyan);
-    }
-
-    /* Mode Selector Bar */
-    .mode-bar {
+    /* Fixed 3-Button Level Selector Above Stage */
+    .level-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid var(--border);
       padding: 5px;
-      border-radius: 12px;
-      margin-bottom: 12px;
+      border-radius: 13px;
+      background: rgba(9, 14, 26, 0.8);
+      border: 1px solid var(--border);
     }
-
-    .mode-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
+    .level-tab-btn {
       padding: 8px 6px;
-      border-radius: 8px;
-      font-size: 13px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 750;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .level-tab-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--primary);
+      border-color: rgba(56, 189, 248, 0.48);
+    }
+
+    /* Stage Display Inside Big Card */
+    .stage-box {
+      background: rgba(9, 14, 26, 0.68);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 14px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stage-main-ipa {
+      font-size: 3.1rem;
+      font-weight: 850;
+      line-height: 1.05;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .stage-main-word {
+      font-size: 2.35rem;
+      font-weight: 850;
+      line-height: 1.1;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .stage-main-phrase {
+      font-size: 1.32rem;
+      font-weight: 750;
+      line-height: 1.35;
+      color: var(--text);
+    }
+    .stage-main-phrase mark {
+      background: rgba(56, 189, 248, 0.22);
+      color: #7dd3fc;
+      padding: 0 4px;
+      border-radius: 5px;
+    }
+
+    .stage-sub-ipa {
+      font-size: 1.02rem;
       font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      color: var(--primary);
+    }
+    .stage-sub-vi {
+      font-size: 0.86rem;
+      color: #cbd5e1;
     }
 
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+    .tag {
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .tag.vowel { color: var(--vowel); border-color: rgba(167, 139, 250, 0.35); }
+    .tag.voiceless { color: var(--voiceless); border-color: rgba(56, 189, 248, 0.35); }
+    .tag.voiced { color: var(--voiced); border-color: rgba(52, 211, 153, 0.35); }
+
+    .tip-inline {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 11px;
+      padding: 8px 11px;
+      width: 100%;
+      text-align: left;
+    }
+    .tip-inline strong { color: var(--primary); }
+
+    /* Word & Phrase Selector Pills at Top of Stage */
+    .phrase-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+    }
+    .phrase-pill-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .phrase-pill-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--primary);
+      color: var(--text);
+    }
+    .phrase-pill-btn.passed {
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #4ade80;
+    }
+
+    /* Action Controls Row Inside Stage */
+    .stage-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    /* Recorder & Grading Inside Big Card */
+    .record-zone {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      background: rgba(9, 14, 26, 0.8);
+      padding: 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      padding: 7px 4px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: transparent;
+      color: var(--muted);
+    }
     .mode-btn.active {
-      background: rgba(51, 65, 85, 0.85);
-      color: #fff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     }
 
-    /* Big Record Button */
     .record-btn {
       width: 100%;
-      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-      border: 1px solid rgba(96, 165, 250, 0.45);
-      color: #fff;
-      padding: 13px 18px;
-      border-radius: 12px;
-      font-size: 15.5px;
-      font-weight: 700;
-      cursor: pointer;
+      padding: 15px 16px;
+      border-radius: 15px;
+      font-size: 1rem;
+      font-weight: 800;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      transition: all 0.18s ease;
-      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+      gap: 10px;
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      box-shadow: 0 8px 22px rgba(2, 132, 209, 0.36);
     }
-
-    .record-btn:hover:not(:disabled) {
-      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-      transform: translateY(-1px);
+    .record-btn.phrase-mode {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      box-shadow: 0 8px 22px rgba(124, 58, 237, 0.34);
     }
-
     .record-btn.recording {
-      background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-      border-color: rgba(252, 165, 165, 0.6);
-      box-shadow: 0 0 22px rgba(239, 68, 68, 0.5);
-      animation: pulseRec 1.2s infinite;
+      background: linear-gradient(135deg, #dc2626, #ef4444);
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.45);
+      animation: pulseRec 1.15s infinite;
     }
-
-    .record-btn:disabled {
-      opacity: 0.65;
-      cursor: not-allowed;
-    }
-
     @keyframes pulseRec {
       0%, 100% { transform: scale(1); }
-      50% { transform: scale(0.992); }
+      50% { transform: scale(1.015); }
     }
 
-    .mic-controls-meta {
+    .meter-row {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .meter-track {
+      flex: 1;
+      height: 6px;
+      background: #090e1a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e, #f59e0b);
+      transition: width 0.06s linear;
+    }
+
+    .micro-options {
+      display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-top: 10px;
-      font-size: 12.5px;
-      color: var(--text-muted);
+      font-size: 0.74rem;
+      color: var(--muted);
     }
-
-    .vad-label {
+    .micro-options label {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       cursor: pointer;
-      color: #cbd5e1;
-      user-select: none;
     }
 
-    .vad-label input {
-      accent-color: var(--cyan);
-      width: 15px;
-      height: 15px;
-    }
-
-    /* Result Box */
-    .result-box {
-      margin-top: 14px;
+    /* Result Box Inside Big Card */
+    .result-card {
       border-radius: 14px;
-      padding: 14px 16px;
+      padding: 12px 13px;
+      background: rgba(9, 14, 26, 0.85);
       border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.92);
       display: none;
-    }
-
-    .result-box.show {
-      display: block;
-    }
-
-    .result-box.pass {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: linear-gradient(180deg, rgba(20, 83, 45, 0.25), rgba(15, 23, 42, 0.95));
-    }
-
-    .result-box.fail {
-      border-color: rgba(248, 113, 113, 0.45);
-      background: linear-gradient(180deg, rgba(127, 29, 29, 0.25), rgba(15, 23, 42, 0.95));
-    }
-
-    .result-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
       gap: 8px;
-      margin-bottom: 6px;
     }
+    .result-card.show { display: flex; }
+    .result-card.pass { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.1); }
+    .result-card.gold { border-color: rgba(250, 204, 21, 0.72); background: rgba(250, 204, 21, 0.12); }
+    .result-card.fail { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.1); }
+    .result-card.error { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.1); }
 
-    .result-title {
-      font-size: 15.5px;
-      font-weight: 800;
-    }
-
-    .result-box.pass .result-title {
-      color: #4ade80;
-    }
-
-    .result-box.fail .result-title {
-      color: #f87171;
-    }
-
-    .engine-badge {
-      font-size: 11.5px;
+    .result-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .result-title { font-weight: 800; font-size: 0.92rem; }
+    .result-badge {
+      font-size: 0.69rem;
       font-weight: 600;
-      padding: 3px 9px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      color: var(--cyan);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: var(--muted);
     }
+    .result-body { font-size: 0.84rem; color: #e2e8f0; }
+    .result-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    audio.playback { height: 30px; max-width: 190px; }
 
-    .result-heard {
-      font-size: 13px;
-      color: #cbd5e1;
-      margin-bottom: 8px;
-    }
-
-    .phoneme-breakdown {
+    /* Bottom Navigation Bar Inside Big Card */
+    .card-nav {
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-
-    .ph-chip {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-    }
-
-    .ph-chip.good {
-      background: var(--green-bg);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    .ph-chip.mid {
-      background: var(--amber-bg);
-      color: #fcd34d;
-      border-color: rgba(245, 158, 11, 0.35);
-    }
-
-    .ph-chip.bad {
-      background: var(--red-bg);
-      color: #fca5a5;
-      border-color: rgba(248, 113, 113, 0.35);
-    }
-
-    .result-tip {
-      font-size: 13.5px;
-      color: #f1f5f9;
-      line-height: 1.55;
-      margin-bottom: 10px;
-    }
-
-    .playback-audio {
-      width: 100%;
-      height: 34px;
-      border-radius: 8px;
-      margin-top: 2px;
-    }
-
-    /* Bottom Prev / Next Phoneme Nav */
-    .phoneme-nav {
-      display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-top: 16px;
-      padding-top: 14px;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
       border-top: 1px solid var(--border);
     }
-
-    .nav-counter {
-      font-size: 13.5px;
+    .nav-btn {
+      padding: 8px 13px;
+      border-radius: 11px;
+      font-size: 0.8rem;
       font-weight: 700;
-      color: var(--text-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .nav-center {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-align: center;
     }
 
-    /* Bottom Card: 44 IPA Grid */
-    .filter-tabs {
+    /* =========================================================
+       44-PLOT IPA FARM GARDEN BELOW
+       ========================================================= */
+    .directory-panel {
+      background: rgba(17, 24, 39, 0.84);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 13px;
+    }
+
+    .dir-header {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 12px;
+      gap: 7px;
+      margin-bottom: 10px;
+      align-items: center;
     }
-
-    .filter-btn {
-      background: rgba(30, 41, 59, 0.75);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 6px 12px;
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex: 1;
+    }
+    .tab {
+      padding: 6px 9px;
       border-radius: 9px;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid transparent;
     }
-
-    .filter-btn.active {
-      background: rgba(56, 189, 248, 0.18);
-      border-color: var(--cyan);
-      color: #fff;
+    .tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--primary);
+      border-color: rgba(56, 189, 248, 0.45);
     }
-
     .search-input {
       width: 100%;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid var(--border);
-      color: #fff;
-      padding: 10px 14px;
+      padding: 7px 11px;
       border-radius: 10px;
-      font-size: 13.5px;
-      margin-bottom: 14px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.82rem;
       outline: none;
     }
+    .search-input:focus { border-color: var(--primary); }
 
-    .search-input:focus {
-      border-color: var(--cyan);
-    }
-
-    .ipa-grid {
+    .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      gap: 7px;
     }
 
-    .ipa-tile {
+    .card {
       position: relative;
-      background: rgba(30, 41, 59, 0.72);
-      border: 1.5px solid rgba(148, 163, 184, 0.22);
-      border-radius: 12px;
-      padding: 9px 6px 8px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.15s ease;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      justify-content: center;
+      padding: 9px 5px 8px;
+      border-radius: 13px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      text-align: center;
+      gap: 2px;
+    }
+    .card.mastered {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.52);
+    }
+    .card.gold-star {
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.2), rgba(34, 197, 94, 0.18));
+      border-color: rgba(250, 204, 21, 0.8);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.16);
+    }
+    .card.selected {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.55);
+    }
+    .card.selected:not(.mastered) {
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .card.selected.mastered:not(.gold-star) {
+      background: rgba(34, 197, 94, 0.26);
+    }
+    .card.selected.gold-star {
+      border-color: #fde047;
+      box-shadow: 0 0 0 1.5px rgba(250, 204, 21, 0.78);
     }
 
-    .ipa-tile:hover {
-      transform: translateY(-2px);
-      border-color: var(--cyan);
+    .card.just-bloomed .crop-icon {
+      animation: cropBloomPop 0.55s cubic-bezier(0.22, 1.45, 0.36, 1);
+    }
+    @keyframes cropBloomPop {
+      0% { transform: scale(0.3) rotate(-18deg); }
+      60% { transform: scale(1.38) rotate(8deg); }
+      100% { transform: scale(1) rotate(0deg); }
     }
 
-    .ipa-tile.active {
-      border-color: var(--cyan);
-      background: rgba(14, 116, 144, 0.32);
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.28);
+    .ipa-symbol { font-size: 1.08rem; font-weight: 800; line-height: 1.15; }
+    .crop-icon {
+      font-size: 1.32rem;
+      line-height: 1.15;
+      margin: 1px 0;
+      display: inline-block;
     }
-
-    .ipa-tile.mastered {
-      border-color: rgba(250, 204, 21, 0.65);
-      background: rgba(113, 63, 18, 0.24);
+    .card:not(.mastered) .crop-icon {
+      font-size: 1.15rem;
+      opacity: 0.85;
     }
+    .card-word { font-size: 0.69rem; color: var(--muted); line-height: 1.1; }
+    .card.mastered .card-word { color: #bbf7d0; }
+    .card.gold-star .card-word { color: #fef08a; }
 
-    .tile-star {
+    .voicing-dot {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .v-vowel { background: var(--vowel); }
+    .v-voiceless { background: var(--voiceless); }
+    .v-voiced { background: var(--voiced); }
+
+    .star-badge {
       position: absolute;
       top: 4px;
       right: 5px;
-      font-size: 10px;
-      color: #64748b;
+      font-size: 0.74rem;
+      line-height: 1;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
     }
 
-    .ipa-tile.started .tile-star {
-      color: #38bdf8;
-    }
-
-    .ipa-tile.mastered .tile-star {
-      color: #facc15;
-    }
-
-    .tile-symbol {
-      font-size: 15px;
-      font-weight: 800;
-      color: #f8fafc;
-    }
-
-    .tile-emoji {
-      font-size: 20px;
-      line-height: 1.1;
-    }
-
-    .tile-word {
-      font-size: 11px;
-      color: #cbd5e1;
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #1e293b;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 0.81rem;
+      font-weight: 650;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 200;
       white-space: nowrap;
+      max-width: 92vw;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 100%;
     }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Top Practice Card -->
-    <div class="card">
-      <div class="word-pills" id="wordPills"></div>
+  <div id="bgLayer" class="bg-layer"></div>
 
-      <div class="hero">
-        <div class="target-word" id="targetWord">endure</div>
-        <div class="target-ipa" id="targetIpa">/ɪnˈdʊr/</div>
-        <div class="target-meaning" id="targetMeaning">chịu đựng, vượt qua</div>
-      </div>
-
-      <div class="tip-banner" id="phonemeTip"></div>
-
-      <div class="audio-actions">
-        <button class="btn-secondary" id="btnSpeakNormal" type="button">🔊 Nghe</button>
-        <button class="btn-secondary" id="btnSpeakSlow" type="button">🐢 Nghe chậm</button>
-      </div>
-
-      <div class="mode-bar">
-        <button class="mode-btn active" data-mode="standard" type="button">Chấm âm vị</button>
-        <button class="mode-btn" data-mode="strict" type="button">Chấm gắt (≥85)</button>
-        <button class="mode-btn" data-mode="fast" type="button">Nhanh (Tự qua từ)</button>
-      </div>
-
-      <button class="record-btn" id="btnRecord" type="button">
-        🎤 Đọc từ: "<span id="btnWordLabel">endure</span>"
-      </button>
-
-      <div class="mic-controls-meta">
-        <span id="micStatus">Bấm micro để đọc</span>
-        <label class="vad-label">
-          <input type="checkbox" id="chkAutoStop" checked />
-          Tự ngắt sau 550ms im lặng cuối
-        </label>
-      </div>
-
-      <div class="result-box" id="resultBox">
-        <div class="result-header">
-          <div class="result-title" id="resultTitle"></div>
-          <div class="engine-badge" id="engineBadge">Azure Speech</div>
+  <div class="app">
+    <!-- Farm-to-City Progress Strip with 2-Layer Road & Centered Title -->
+    <section class="progress-strip">
+      <div class="progress-top-row">
+        <div class="progress-meta">
+          <span>Thu hoạch: <span id="progressText">0/44</span></span>
+          <span id="goldCountBadge" class="gold-counter" style="display:none;">⭐0</span>
         </div>
-        <div class="result-heard" id="resultHeard"></div>
-        <div class="phoneme-breakdown" id="phonemeBreakdown"></div>
-        <div class="result-tip" id="resultTip"></div>
-        <audio class="playback-audio" id="playbackAudio" controls></audio>
+        <div class="brand-title-center">IPA Garden</div>
+        <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn">Đặt lại</button>
       </div>
 
-      <div class="phoneme-nav">
-        <button class="btn-secondary" id="btnPrevPhoneme" type="button">← Âm trước</button>
-        <div class="nav-counter" id="navCounter">20 / 44</div>
-        <button class="btn-secondary" id="btnNextPhoneme" type="button">Âm sau →</button>
+      <div class="journey-track-wrap">
+        <div class="journey-node" title="Làng quê vườn tược">
+          <img id="farmStartImg" alt="Farm" style="display:none;" />
+          <span id="farmStartFallback" class="node-fallback">🏡</span>
+        </div>
+
+        <div class="road-lane">
+          <div class="road-stack">
+            <!-- Layer 1: Con đường bình thường khi chưa chạy đến -->
+            <div class="road-layer road-layer-base" id="roadBaseLayer">
+              <img id="roadBaseImg" alt="Road Base" style="display:none;" />
+              <svg id="roadBaseSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
+                <rect x="0" y="16" width="600" height="18" rx="9" fill="#334155" stroke="rgba(148,163,184,0.28)" stroke-width="1.2" />
+                <line x1="12" y1="25" x2="588" y2="25" stroke="#94a3b8" stroke-width="2" stroke-dasharray="10 10" opacity="0.65" />
+              </svg>
+            </div>
+
+            <!-- Layer 2: Con đường sau khi chạy qua — có cây xanh và hoa nở đè lên -->
+            <div class="road-layer road-layer-bloom" id="roadBloomLayer">
+              <img id="roadBloomImg" alt="Road Bloom" style="display:none;" />
+              <svg id="roadBloomSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
+                <rect x="0" y="16" width="600" height="18" rx="9" fill="#1e3a2f" stroke="rgba(74,222,128,0.45)" stroke-width="1.2" />
+                <line x1="12" y1="25" x2="588" y2="25" stroke="#fde047" stroke-width="2" stroke-dasharray="10 10" opacity="0.85" />
+                <!-- Cây xanh dọc hai bên đường -->
+                <circle cx="32" cy="11" r="7.5" fill="#22c55e" />
+                <circle cx="78" cy="38" r="6.5" fill="#16a34a" />
+                <circle cx="132" cy="10" r="8" fill="#4ade80" />
+                <circle cx="186" cy="38" r="7" fill="#22c55e" />
+                <circle cx="244" cy="11" r="7.5" fill="#16a34a" />
+                <circle cx="302" cy="38" r="7" fill="#4ade80" />
+                <circle cx="360" cy="10" r="8" fill="#22c55e" />
+                <circle cx="418" cy="38" r="6.5" fill="#16a34a" />
+                <circle cx="476" cy="11" r="7.5" fill="#4ade80" />
+                <circle cx="534" cy="38" r="7" fill="#22c55e" />
+                <!-- Hoa nở dọc ven đường -->
+                <circle cx="54" cy="12" r="3.4" fill="#f472b6" />
+                <circle cx="106" cy="38" r="3.4" fill="#facc15" />
+                <circle cx="158" cy="12" r="3.4" fill="#fb7185" />
+                <circle cx="214" cy="38" r="3.4" fill="#f472b6" />
+                <circle cx="272" cy="12" r="3.4" fill="#facc15" />
+                <circle cx="330" cy="38" r="3.4" fill="#fb7185" />
+                <circle cx="388" cy="12" r="3.4" fill="#f472b6" />
+                <circle cx="446" cy="38" r="3.4" fill="#facc15" />
+                <circle cx="504" cy="12" r="3.4" fill="#fb7185" />
+                <circle cx="562" cy="38" r="3.4" fill="#f472b6" />
+              </svg>
+            </div>
+          </div>
+
+          <div id="truckMover" class="truck-mover" title="Xe chở nông sản">
+            <img id="truckMoverImg" alt="Truck" style="display:none;" />
+            <span id="truckMoverFallback" class="truck-fallback">🚚</span>
+          </div>
+        </div>
+
+        <div class="journey-node" title="Thành phố">
+          <img id="cityEndImg" alt="City" style="display:none;" />
+          <span id="cityEndFallback" class="node-fallback">🏙️</span>
+        </div>
       </div>
+    </section>
+
+    <!-- THE BIG FOCUS STUDIO CARD -->
+    <div id="focusScene" class="focus-scene">
+      <div id="fxLayer" class="fx-layer"></div>
+      <section id="focusCard" class="focus-card">
+        <div id="cardSwipeOverlay" class="fc-overlay"></div>
+
+        <!-- Top Row: Left hint | Center current IPA + crop | Right master pill -->
+        <div class="focus-top">
+          <span class="swipe-hint">Vuốt trái/phải đổi âm</span>
+          <div id="focusTopIpa" class="focus-top-ipa">🌱 /iː/</div>
+          <button id="toggleMasterBtn" class="master-pill">○ Chưa đạt</button>
+        </div>
+
+        <!-- Fixed 3-Button Level Selector -->
+        <div class="level-tabs" id="levelTabs">
+          <button class="level-tab-btn active" data-level="phoneme" type="button">Âm</button>
+          <button class="level-tab-btn" data-level="word" type="button">Từ đơn</button>
+          <button class="level-tab-btn" data-level="phrase" type="button">Câu</button>
+        </div>
+
+        <!-- Current Selected Target Display -->
+        <div class="stage-box" id="stageBox"></div>
+
+        <!-- Unified Record & Grading Zone -->
+        <div class="record-zone">
+          <div class="mode-switch" id="modeSwitch">
+            <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
+            <button class="mode-btn" data-mode="ai" type="button">Chấm AI</button>
+            <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
+          </div>
+
+          <button id="recordBtn" class="record-btn" type="button">
+            <span id="recordIcon">🎤</span>
+            <span id="recordLabel">Bấm để đọc</span>
+          </button>
+
+          <div class="meter-row">
+            <span id="meterLabel">Bấm micro để đọc</span>
+            <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
+          </div>
+
+          <div class="micro-options">
+            <label>
+              <input type="checkbox" id="autoStopCheck" checked />
+              <span id="autoStopLabel">Tự ngắt sau 550ms im lặng cuối</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Result Box Inside Big Card -->
+        <div id="resultCard" class="result-card">
+          <div class="result-head">
+            <div id="resultTitle" class="result-title"></div>
+            <span id="resultBadge" class="result-badge"></span>
+          </div>
+          <div id="resultBody" class="result-body"></div>
+          <div class="result-foot">
+            <audio id="audioPlayback" class="playback" controls style="display:none;"></audio>
+            <button id="askAiBtn" class="btn" style="padding:5px 10px;font-size:0.75rem;display:none;" type="button">Nhờ AI soi kỹ</button>
+          </div>
+        </div>
+
+        <!-- Card Footer Navigation -->
+        <div class="card-nav">
+          <button id="prevPhonemeBtn" class="nav-btn" type="button">← Âm trước</button>
+          <span id="indexLabel" class="nav-center">1 / 44</span>
+          <button id="nextPhonemeBtn" class="nav-btn" type="button">Âm sau →</button>
+        </div>
+      </section>
     </div>
 
-    <!-- Bottom 44 Phonemes Grid Card -->
-    <div class="card">
-      <div class="filter-tabs" id="filterTabs">
-        <button class="filter-btn active" data-filter="all" type="button">Tất cả (44)</button>
-        <button class="filter-btn" data-filter="unmastered" type="button">Chưa đạt</button>
-        <button class="filter-btn" data-filter="monophthong" type="button">Nguyên âm đơn</button>
-        <button class="filter-btn" data-filter="diphthong" type="button">Nguyên âm đôi</button>
-        <button class="filter-btn" data-filter="consonant" type="button">Phụ âm</button>
+    <!-- Compact 44 IPA Farm Grid Below -->
+    <section class="directory-panel">
+      <div class="dir-header">
+        <div class="tabs" id="categoryTabs">
+          <button class="tab active" data-cat="all" type="button">Tất cả (44)</button>
+          <button class="tab" data-cat="unlearned" type="button">Chưa đạt</button>
+          <button class="tab" data-cat="monophthong" type="button">Nguyên âm đơn</button>
+          <button class="tab" data-cat="diphthong" type="button">Nguyên âm đôi</button>
+          <button class="tab" data-cat="consonant" type="button">Phụ âm</button>
+        </div>
+        <input id="searchInput" class="search-input" type="search" placeholder="Tìm âm IPA hoặc từ..." />
       </div>
-
-      <input
-        type="text"
-        class="search-input"
-        id="searchInput"
-        placeholder="Tìm âm IPA hoặc từ..."
-        autocomplete="off"
-      />
-
-      <div class="ipa-grid" id="ipaGrid"></div>
-    </div>
+      <div id="phonemeGrid" class="grid"></div>
+    </section>
   </div>
 
+  <div id="toast" class="toast"></div>
+
   <script>
-    const IPA_DATA = [
-      // 12 Nguyên âm đơn (Monophthongs)
-      {
-        symbol: "/iː/",
-        category: "monophthong",
-        emoji: "🍤",
-        example: "seafood",
-        tip: "Mẹo âm /iː/: Kéo khóe miệng sang hai bên như đang cười, căng lưỡi và ngân dài hơi hơn âm 'i' tiếng Việt.",
-        words: [
-          { w: "seafood", ipa: "/ˈsiːfuːd/", vi: "hải sản" },
-          { w: "sheep", ipa: "/ʃiːp/", vi: "con cừu" },
-          { w: "green", ipa: "/ɡriːn/", vi: "màu xanh lá" },
-          { w: "believe", ipa: "/bɪˈliːv/", vi: "tin tưởng" },
-          { w: "machine", ipa: "/məˈʃiːn/", vi: "máy móc" },
-          { w: "breathe", ipa: "/briːð/", vi: "hít thở" },
-          { w: "colleague", ipa: "/ˈkɑːliːɡ/", vi: "đồng nghiệp" },
-          { w: "achieve", ipa: "/əˈtʃiːv/", vi: "đạt được" },
-          { w: "complete", ipa: "/kəmˈpliːt/", vi: "hoàn thành" },
-          { w: "unique", ipa: "/juˈniːk/", vi: "độc đáo" }
-        ]
-      },
-      {
-        symbol: "/ɪ/",
-        category: "monophthong",
-        emoji: "🌸",
-        example: "women",
-        tip: "Mẹo âm /ɪ/: Thả lỏng môi và lưỡi, phát âm ngắn gọn dứt khoát giữa 'i' và 'ê', không kéo dài.",
-        words: [
-          { w: "women", ipa: "/ˈwɪmɪn/", vi: "phụ nữ (số nhiều)" },
-          { w: "ship", ipa: "/ʃɪp/", vi: "con tàu" },
-          { w: "minute", ipa: "/ˈmɪnɪt/", vi: "phút" },
-          { w: "busy", ipa: "/ˈbɪzi/", vi: "bận rộn" },
-          { w: "system", ipa: "/ˈsɪstəm/", vi: "hệ thống" },
-          { w: "rhythm", ipa: "/ˈrɪðəm/", vi: "nhịp điệu" },
-          { w: "typical", ipa: "/ˈtɪpɪkl/", vi: "điển hình" },
-          { w: "listen", ipa: "/ˈlɪsn/", vi: "lắng nghe" },
-          { w: "build", ipa: "/bɪld/", vi: "xây dựng" },
-          { w: "guilty", ipa: "/ˈɡɪlti/", vi: "có lỗi" }
-        ]
-      },
-      {
-        symbol: "/uː/",
-        category: "monophthong",
-        emoji: "👔",
-        example: "suit",
-        tip: "Mẹo âm /uː/: Chu tròn môi nhỏ về phía trước, đẩy cuống lưỡi lên cao và ngân dài hơi.",
-        words: [
-          { w: "suit", ipa: "/suːt/", vi: "bộ com-lê" },
-          { w: "fruit", ipa: "/fruːt/", vi: "trái cây" },
-          { w: "juice", ipa: "/dʒuːs/", vi: "nước ép" },
-          { w: "choose", ipa: "/tʃuːz/", vi: "lựa chọn" },
-          { w: "routine", ipa: "/ruːˈtiːn/", vi: "thói quen hằng ngày" },
-          { w: "through", ipa: "/θruː/", vi: "xuyên qua" },
-          { w: "remove", ipa: "/rɪˈmuːv/", vi: "loại bỏ" },
-          { w: "include", ipa: "/ɪnˈkluːd/", vi: "bao gồm" },
-          { w: "attitude", ipa: "/ˈætɪtuːd/", vi: "thái độ" },
-          { w: "souvenir", ipa: "/ˌsuːvəˈnɪr/", vi: "quà lưu niệm" }
-        ]
-      },
-      {
-        symbol: "/ʊ/",
-        category: "monophthong",
-        emoji: "📘",
-        example: "cookbook",
-        tip: "Mẹo âm /ʊ/: Thả lỏng môi (không chu chặt), đẩy nhẹ hơi ngắn gọn giữa 'u' và 'ư'.",
-        words: [
-          { w: "cookbook", ipa: "/ˈkʊkbʊk/", vi: "sách dạy nấu ăn" },
-          { w: "sugar", ipa: "/ˈʃʊɡər/", vi: "đường" },
-          { w: "woman", ipa: "/ˈwʊmən/", vi: "người phụ nữ" },
-          { w: "cushion", ipa: "/ˈkʊʃn/", vi: "cái gối tựa" },
-          { w: "bullet", ipa: "/ˈbʊlɪt/", vi: "viên đạn" },
-          { w: "butcher", ipa: "/ˈbʊtʃər/", vi: "người bán thịt" },
-          { w: "push", ipa: "/pʊʃ/", vi: "đẩy" },
-          { w: "would", ipa: "/wʊd/", vi: "sẽ (quá khứ)" },
-          { w: "childhood", ipa: "/ˈtʃaɪldhʊd/", vi: "tuổi thơ" },
-          { w: "understood", ipa: "/ˌʌndərˈstʊd/", vi: "đã hiểu" }
-        ]
-      },
-      {
-        symbol: "/ɛ/",
-        category: "monophthong",
-        emoji: "📏",
-        example: "measure",
-        tip: "Mẹo âm /ɛ/: Mở miệng vừa phải tự nhiên, hạ nhẹ hàm dưới, phát âm gọn như 'e' Việt.",
-        words: [
-          { w: "measure", ipa: "/ˈmeʒər/", vi: "đo lường" },
-          { w: "bread", ipa: "/bred/", vi: "bánh mì" },
-          { w: "weather", ipa: "/ˈweðər/", vi: "thời tiết" },
-          { w: "friend", ipa: "/frend/", vi: "bạn bè" },
-          { w: "healthy", ipa: "/ˈhelθi/", vi: "khỏe mạnh" },
-          { w: "jealous", ipa: "/ˈdʒeləs/", vi: "ghen tị" },
-          { w: "pleasant", ipa: "/ˈpleznt/", vi: "dễ chịu" },
-          { w: "instead", ipa: "/ɪnˈsted/", vi: "thay vì" },
-          { w: "heavy", ipa: "/ˈhevi/", vi: "nặng" },
-          { w: "bury", ipa: "/ˈberi/", vi: "chôn cất" }
-        ]
-      },
-      {
-        symbol: "/ə/",
-        category: "monophthong",
-        emoji: "🌙",
-        example: "tonight",
-        tip: "Mẹo âm /ə/ (schwa): Thả lỏng hoàn toàn môi và lưỡi, đọc thật nhẹ và lướt nhanh ở âm tiết không nhấn.",
-        words: [
-          { w: "tonight", ipa: "/təˈnaɪt/", vi: "tối nay" },
-          { w: "banana", ipa: "/bəˈnænə/", vi: "quả chuối" },
-          { w: "camera", ipa: "/ˈkæmrə/", vi: "máy ảnh" },
-          { w: "support", ipa: "/səˈpɔːrt/", vi: "hỗ trợ" },
-          { w: "compare", ipa: "/kəmˈper/", vi: "so sánh" },
-          { w: "contain", ipa: "/kənˈteɪn/", vi: "chứa đựng" },
-          { w: "develop", ipa: "/dɪˈveləp/", vi: "phát triển" },
-          { w: "problem", ipa: "/ˈprɑːbləm/", vi: "vấn đề" },
-          { w: "famous", ipa: "/ˈfeɪməs/", vi: "nổi tiếng" },
-          { w: "photograph", ipa: "/ˈfoʊtəɡræf/", vi: "bức ảnh" }
-        ]
-      },
-      {
-        symbol: "/ɜːr/",
-        category: "monophthong",
-        emoji: "🧁",
-        example: "dessert",
-        tip: "Mẹo âm /ɜːr/: Hơi chu nhẹ môi, uốn cong đầu lưỡi về phía sau (không chạm vòm miệng) và ngân dài.",
-        words: [
-          { w: "dessert", ipa: "/dɪˈzɜːrt/", vi: "món tráng miệng" },
-          { w: "bird", ipa: "/bɜːrd/", vi: "con chim" },
-          { w: "nurse", ipa: "/nɜːrs/", vi: "điều dưỡng" },
-          { w: "purple", ipa: "/ˈpɜːrpl/", vi: "màu tím" },
-          { w: "journey", ipa: "/ˈdʒɜːrni/", vi: "hành trình" },
-          { w: "service", ipa: "/ˈsɜːrvɪs/", vi: "dịch vụ" },
-          { w: "purpose", ipa: "/ˈpɜːrpəs/", vi: "mục đích" },
-          { w: "research", ipa: "/ˈriːsɜːrtʃ/", vi: "nghiên cứu" },
-          { w: "confirm", ipa: "/kənˈfɜːrm/", vi: "xác nhận" },
-          { w: "deserve", ipa: "/dɪˈzɜːrv/", vi: "xứng đáng" }
-        ]
-      },
-      {
-        symbol: "/ɔː/",
-        category: "monophthong",
-        emoji: "🥱",
-        example: "yawn",
-        tip: "Mẹo âm /ɔː/: Tròn môi và hạ hàm dưới, phát âm sâu từ cuống họng và ngân dài hơn 'o' Việt.",
-        words: [
-          { w: "yawn", ipa: "/jɔːn/", vi: "ngáp" },
-          { w: "autumn", ipa: "/ˈɔːtəm/", vi: "mùa thu" },
-          { w: "daughter", ipa: "/ˈdɔːtər/", vi: "con gái" },
-          { w: "caught", ipa: "/kɔːt/", vi: "bắt được" },
-          { w: "law", ipa: "/lɔː/", vi: "luật pháp" },
-          { w: "author", ipa: "/ˈɔːθər/", vi: "tác giả" },
-          { w: "audience", ipa: "/ˈɔːdiəns/", vi: "khán giả" },
-          { w: "awkward", ipa: "/ˈɔːkwərd/", vi: "ngượng ngùng" },
-          { w: "exhausted", ipa: "/ɪɡˈzɔːstɪd/", vi: "kiệt sức" },
-          { w: "applause", ipa: "/əˈplɔːz/", vi: "tràng pháo tay" }
-        ]
-      },
-      {
-        symbol: "/æ/",
-        category: "monophthong",
-        emoji: "💳",
-        example: "cashier",
-        tip: "Mẹo âm /æ/: Mở rộng miệng cả chiều ngang lẫn chiều dọc, hạ thấp hàm dưới, phát âm lai giữa 'a' và 'e'.",
-        words: [
-          { w: "cashier", ipa: "/kæˈʃɪr/", vi: "thu ngân" },
-          { w: "apple", ipa: "/ˈæpl/", vi: "quả táo" },
-          { w: "camera", ipa: "/ˈkæmərə/", vi: "máy ảnh" },
-          { w: "balance", ipa: "/ˈbæləns/", vi: "cân bằng" },
-          { w: "traffic", ipa: "/ˈtræfɪk/", vi: "giao thông" },
-          { w: "habit", ipa: "/ˈhæbɪt/", vi: "thói quen" },
-          { w: "active", ipa: "/ˈæktɪv/", vi: "năng động" },
-          { w: "damage", ipa: "/ˈdæmɪdʒ/", vi: "thiệt hại" },
-          { w: "examine", ipa: "/ɪɡˈzæmɪn/", vi: "kiểm tra, khám" },
-          { w: "fantastic", ipa: "/fænˈtæstɪk/", vi: "tuyệt vời" }
-        ]
-      },
-      {
-        symbol: "/ʌ/",
-        category: "monophthong",
-        emoji: "☂️",
-        example: "umbrella",
-        tip: "Mẹo âm /ʌ/: Mở miệng tự nhiên, bật hơi ngắn và dứt khoát từ giữa khoang miệng (gần như 'ă' ngắn).",
-        words: [
-          { w: "umbrella", ipa: "/ʌmˈbrelə/", vi: "cây dù" },
-          { w: "cousin", ipa: "/ˈkʌzn/", vi: "anh chị em họ" },
-          { w: "country", ipa: "/ˈkʌntri/", vi: "đất nước" },
-          { w: "trouble", ipa: "/ˈtrʌbl/", vi: "rắc rối" },
-          { w: "enough", ipa: "/ɪˈnʌf/", vi: "đủ" },
-          { w: "touch", ipa: "/tʌtʃ/", vi: "chạm vào" },
-          { w: "blood", ipa: "/blʌd/", vi: "máu" },
-          { w: "stomach", ipa: "/ˈstʌmək/", vi: "dạ dày" },
-          { w: "public", ipa: "/ˈpʌblɪk/", vi: "công cộng" },
-          { w: "discover", ipa: "/dɪˈskʌvər/", vi: "khám phá" }
-        ]
-      },
-      {
-        symbol: "/ɑː/",
-        category: "monophthong",
-        emoji: "🎸",
-        example: "guitar",
-        tip: "Mẹo âm /ɑː/: Mở rộng khẩu hình theo chiều dọc, hạ thấp lưỡi và kéo dài âm 'a' sâu trong họng.",
-        words: [
-          { w: "guitar", ipa: "/ɡɪˈtɑːr/", vi: "đàn ghi-ta" },
-          { w: "father", ipa: "/ˈfɑːðər/", vi: "người cha" },
-          { w: "heart", ipa: "/hɑːrt/", vi: "trái tim" },
-          { w: "calm", ipa: "/kɑːm/", vi: "bình tĩnh" },
-          { w: "artist", ipa: "/ˈɑːrtɪst/", vi: "nghệ sĩ" },
-          { w: "market", ipa: "/ˈmɑːrkɪt/", vi: "chợ, thị trường" },
-          { w: "partner", ipa: "/ˈpɑːrtnər/", vi: "đối tác" },
-          { w: "garden", ipa: "/ˈɡɑːrdn/", vi: "khu vườn" },
-          { w: "remark", ipa: "/rɪˈmɑːrk/", vi: "nhận xét" },
-          { w: "palm", ipa: "/pɑːm/", vi: "lòng bàn tay" }
-        ]
-      },
-      {
-        symbol: "/ɒ/",
-        category: "monophthong",
-        emoji: "☕",
-        example: "coffee",
-        tip: "Mẹo âm /ɒ/: Tròn môi nhẹ, hạ hàm dưới và bật âm 'o' ngắn dứt khoát (giọng Mỹ mở rộng gần /ɑː/).",
-        words: [
-          { w: "coffee", ipa: "/ˈkɔːfi/", vi: "cà phê" },
-          { w: "doctor", ipa: "/ˈdɑːktər/", vi: "bác sĩ" },
-          { w: "honest", ipa: "/ˈɑːnɪst/", vi: "trung thực" },
-          { w: "bottle", ipa: "/ˈbɑːtl/", vi: "cái chai" },
-          { w: "pocket", ipa: "/ˈpɑːkɪt/", vi: "túi áo/quần" },
-          { w: "modern", ipa: "/ˈmɑːdərn/", vi: "hiện đại" },
-          { w: "promise", ipa: "/ˈprɑːmɪs/", vi: "lời hứa" },
-          { w: "hospital", ipa: "/ˈhɑːspɪtl/", vi: "bệnh viện" },
-          { w: "knowledge", ipa: "/ˈnɑːlɪdʒ/", vi: "kiến thức" },
-          { w: "quality", ipa: "/ˈkwɑːləti/", vi: "chất lượng" }
-        ]
-      },
+    const PHONEMES_JSON_URL = "./phonemes.json";
 
-      // 8 Nguyên âm đôi (Diphthongs & R-colored vowels)
-      {
-        symbol: "/eɪ/",
-        category: "diphthong",
-        emoji: "🍇",
-        example: "grape",
-        tip: "Mẹo âm /eɪ/: Bắt đầu bằng /e/ rồi lướt nhanh sang /ɪ/ (nâng nhẹ hàm), tránh đọc thành 'ê' phẳng.",
-        words: [
-          { w: "grape", ipa: "/ɡreɪp/", vi: "quả nho" },
-          { w: "paper", ipa: "/ˈpeɪpər/", vi: "giấy" },
-          { w: "station", ipa: "/ˈsteɪʃn/", vi: "nhà ga" },
-          { w: "mistake", ipa: "/mɪˈsteɪk/", vi: "lỗi lầm" },
-          { w: "patient", ipa: "/ˈpeɪʃnt/", vi: "bệnh nhân, kiên nhẫn" },
-          { w: "explain", ipa: "/ɪkˈspleɪn/", vi: "giải thích" },
-          { w: "ancient", ipa: "/ˈeɪnʃənt/", vi: "cổ đại" },
-          { w: "behave", ipa: "/bɪˈheɪv/", vi: "cư xử" },
-          { w: "neighbor", ipa: "/ˈneɪbər/", vi: "hàng xóm" },
-          { w: "straight", ipa: "/streɪt/", vi: "thẳng" }
-        ]
-      },
-      {
-        symbol: "/aɪ/",
-        category: "diphthong",
-        emoji: "🗼",
-        example: "lighthouse",
-        tip: "Mẹo âm /aɪ/: Mở rộng miệng ở /a/ rồi khép dần về /ɪ/, đọc liền mạch hai khẩu hình.",
-        words: [
-          { w: "lighthouse", ipa: "/ˈlaɪthaʊs/", vi: "ngọn hải đăng" },
-          { w: "island", ipa: "/ˈaɪlənd/", vi: "hòn đảo" },
-          { w: "science", ipa: "/ˈsaɪəns/", vi: "khoa học" },
-          { w: "quiet", ipa: "/ˈkwaɪət/", vi: "yên tĩnh" },
-          { w: "decide", ipa: "/dɪˈsaɪd/", vi: "quyết định" },
-          { w: "advice", ipa: "/ədˈvaɪs/", vi: "lời khuyên" },
-          { w: "height", ipa: "/haɪt/", vi: "chiều cao" },
-          { w: "remind", ipa: "/rɪˈmaɪnd/", vi: "nhắc nhở" },
-          { w: "survive", ipa: "/sərˈvaɪv/", vi: "sống sót" },
-          { w: "recognize", ipa: "/ˈrekəɡnaɪz/", vi: "nhận ra" }
-        ]
-      },
-      {
-        symbol: "/ɔɪ/",
-        category: "diphthong",
-        emoji: "🦪",
-        example: "oyster",
-        tip: "Mẹo âm /ɔɪ/: Tròn môi ở /ɔ/ rồi kéo khóe miệng sang ngang về /ɪ/.",
-        words: [
-          { w: "oyster", ipa: "/ˈɔɪstər/", vi: "con hàu" },
-          { w: "voice", ipa: "/vɔɪs/", vi: "giọng nói" },
-          { w: "choice", ipa: "/tʃɔɪs/", vi: "sự lựa chọn" },
-          { w: "noise", ipa: "/nɔɪz/", vi: "tiếng ồn" },
-          { w: "avoid", ipa: "/əˈvɔɪd/", vi: "tránh né" },
-          { w: "enjoy", ipa: "/ɪnˈdʒɔɪ/", vi: "tận hưởng" },
-          { w: "employ", ipa: "/ɪmˈplɔɪ/", vi: "thuê làm việc" },
-          { w: "destroy", ipa: "/dɪˈstrɔɪ/", vi: "phá hủy" },
-          { w: "poison", ipa: "/ˈpɔɪzn/", vi: "chất độc" },
-          { w: "appointment", ipa: "/əˈpɔɪntmənt/", vi: "cuộc hẹn" }
-        ]
-      },
-      {
-        symbol: "/oʊ/",
-        category: "diphthong",
-        emoji: "🌈",
-        example: "rainbow",
-        tip: "Mẹo âm /oʊ/: Bắt đầu từ giữa khoang miệng rồi thu tròn môi nhỏ lại về /ʊ/, không đọc thành 'ô' cứng.",
-        words: [
-          { w: "rainbow", ipa: "/ˈreɪnboʊ/", vi: "cầu vồng" },
-          { w: "oatmeal", ipa: "/ˈoʊtmiːl/", vi: "yến mạch" },
-          { w: "shoulder", ipa: "/ˈʃoʊldər/", vi: "bờ vai" },
-          { w: "window", ipa: "/ˈwɪndoʊ/", vi: "cửa sổ" },
-          { w: "throat", ipa: "/θroʊt/", vi: "cổ họng" },
-          { w: "approach", ipa: "/əˈproʊtʃ/", vi: "tiếp cận" },
-          { w: "focus", ipa: "/ˈfoʊkəs/", vi: "tập trung" },
-          { w: "notice", ipa: "/ˈnoʊtɪs/", vi: "chú ý" },
-          { w: "explode", ipa: "/ɪkˈsploʊd/", vi: "phát nổ" },
-          { w: "although", ipa: "/ɔːlˈðoʊ/", vi: "mặc dù" }
-        ]
-      },
-      {
-        symbol: "/aʊ/",
-        category: "diphthong",
-        emoji: "🏔️",
-        example: "mountain",
-        tip: "Mẹo âm /aʊ/: Mở rộng miệng ở /a/ rồi thu tròn môi dần về /ʊ/.",
-        words: [
-          { w: "mountain", ipa: "/ˈmaʊntn/", vi: "ngọn núi" },
-          { w: "flower", ipa: "/ˈflaʊər/", vi: "bông hoa" },
-          { w: "cloud", ipa: "/klaʊd/", vi: "đám mây" },
-          { w: "crowd", ipa: "/kraʊd/", vi: "đám đông" },
-          { w: "doubt", ipa: "/daʊt/", vi: "nghi ngờ" },
-          { w: "allow", ipa: "/əˈlaʊ/", vi: "cho phép" },
-          { w: "announce", ipa: "/əˈnaʊns/", vi: "thông báo" },
-          { w: "surround", ipa: "/səˈraʊnd/", vi: "bao quanh" },
-          { w: "thousand", ipa: "/ˈθaʊznd/", vi: "một nghìn" },
-          { w: "pronounce", ipa: "/prəˈnaʊns/", vi: "phát âm" }
-        ]
-      },
-      {
-        symbol: "/ɪr/",
-        category: "diphthong",
-        emoji: "💎",
-        example: "earring",
-        tip: "Mẹo âm /ɪr/: Đọc /ɪ/ ngắn rồi kéo nhẹ đầu lưỡi về sau sang /r/ (giọng Anh lướt sang /ə/).",
-        words: [
-          { w: "earring", ipa: "/ˈɪrɪŋ/", vi: "bông tai" },
-          { w: "beard", ipa: "/bɪrd/", vi: "bộ râu" },
-          { w: "clear", ipa: "/klɪr/", vi: "rõ ràng" },
-          { w: "fear", ipa: "/fɪr/", vi: "nỗi sợ" },
-          { w: "appear", ipa: "/əˈpɪr/", vi: "xuất hiện" },
-          { w: "career", ipa: "/kəˈrɪr/", vi: "sự nghiệp" },
-          { w: "serious", ipa: "/ˈsɪriəs/", vi: "nghiêm túc" },
-          { w: "period", ipa: "/ˈpɪriəd/", vi: "giai đoạn" },
-          { w: "sincere", ipa: "/sɪnˈsɪr/", vi: "chân thành" },
-          { w: "atmosphere", ipa: "/ˈætməsfɪr/", vi: "bầu không khí" }
-        ]
-      },
-      {
-        symbol: "/er/",
-        category: "diphthong",
-        emoji: "✈️",
-        example: "airplane",
-        tip: "Mẹo âm /er/: Mở miệng ở /e/ rồi kéo nhẹ đầu lưỡi về sau sang /r/ (giọng Anh lướt sang /ə/).",
-        words: [
-          { w: "airplane", ipa: "/ˈerpleɪn/", vi: "máy bay" },
-          { w: "careful", ipa: "/ˈkerfl/", vi: "cẩn thận" },
-          { w: "parents", ipa: "/ˈperənts/", vi: "cha mẹ" },
-          { w: "square", ipa: "/skwer/", vi: "hình vuông, quảng trường" },
-          { w: "prepare", ipa: "/prɪˈper/", vi: "chuẩn bị" },
-          { w: "repair", ipa: "/rɪˈper/", vi: "sửa chữa" },
-          { w: "rarely", ipa: "/ˈrerli/", vi: "hiếm khi" },
-          { w: "aware", ipa: "/əˈwer/", vi: "nhận thức" },
-          { w: "various", ipa: "/ˈveriəs/", vi: "đa dạng" },
-          { w: "staircase", ipa: "/ˈsterkeɪs/", vi: "cầu thang bộ" }
-        ]
-      },
-      {
-        symbol: "/ʊr/",
-        category: "diphthong",
-        emoji: "🧳",
-        example: "endure",
-        tip: "Mẹo âm /ʊr/: Chu nhẹ môi ở âm /ʊ/, rồi kéo cong nhẹ đầu lưỡi về sau sang /r/ (giọng Anh lướt sang /ə/).",
-        words: [
-          { w: "tour", ipa: "/tʊr/", vi: "chuyến du lịch" },
-          { w: "tourist", ipa: "/ˈtʊrɪst/", vi: "khách du lịch" },
-          { w: "sure", ipa: "/ʃʊr/", vi: "chắc chắn" },
-          { w: "pure", ipa: "/pjʊr/", vi: "tinh khiết" },
-          { w: "cure", ipa: "/kjʊr/", vi: "chữa khỏi" },
-          { w: "curious", ipa: "/ˈkjʊriəs/", vi: "tò mò" },
-          { w: "insurance", ipa: "/ɪnˈʃʊrəns/", vi: "bảo hiểm" },
-          { w: "secure", ipa: "/sɪˈkjʊr/", vi: "an toàn, bảo mật" },
-          { w: "mature", ipa: "/məˈtʃʊr/", vi: "trưởng thành" },
-          { w: "endure", ipa: "/ɪnˈdʊr/", vi: "chịu đựng, vượt qua" }
-        ]
-      },
+    // 44 loài hoa & trái cây độc nhất cho 44 âm (không trùng lặp)
+    const FARM_CROPS = ["🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑", "🍉", "🍍", "🥭", "🫐", "🌹", "🌷", "🪷", "🌼", "🌺", "🍒", "🥝", "🍋", "🍌", "🍐", "🍏", "🍈", "🥥", "🍅", "🍆", "🥑", "🌽", "🥕", "🫑", "🥒", "🥦", "🍄", "🌰", "🥜", "🫛", "🫚", "🧅", "🧄", "🥔", "🍠", "💐", "🪻", "🏵️"];
 
-      // 24 Phụ âm (Consonants)
-      {
-        symbol: "/p/",
-        category: "consonant",
-        emoji: "🐧",
-        example: "penguin",
-        tip: "Mẹo âm /p/: Mím chặt hai môi, nén hơi rồi bật mạnh luồng gió ra ngoài (vô thanh, không thêm 'ờ').",
-        words: [
-          { w: "penguin", ipa: "/ˈpeŋɡwɪn/", vi: "chim cánh cụt" },
-          { w: "pencil", ipa: "/ˈpensl/", vi: "bút chì" },
-          { w: "airport", ipa: "/ˈerpɔːrt/", vi: "sân bay" },
-          { w: "appear", ipa: "/əˈpɪr/", vi: "xuất hiện" },
-          { w: "support", ipa: "/səˈpɔːrt/", vi: "ủng hộ" },
-          { w: "envelope", ipa: "/ˈenvəloʊp/", vi: "phong bì" },
-          { w: "escape", ipa: "/ɪˈskeɪp/", vi: "trốn thoát" },
-          { w: "develop", ipa: "/dɪˈveləp/", vi: "phát triển" },
-          { w: "receipt", ipa: "/rɪˈsiːt/", vi: "hóa đơn" },
-          { w: "whisper", ipa: "/ˈwɪspər/", vi: "thì thầm" }
-        ]
-      },
-      {
-        symbol: "/b/",
-        category: "consonant",
-        emoji: "🦋",
-        example: "butterfly",
-        tip: "Mẹo âm /b/: Mím môi và bật âm có rung dây thanh quản rõ ràng.",
-        words: [
-          { w: "butterfly", ipa: "/ˈbʌtərflaɪ/", vi: "con bướm" },
-          { w: "bicycle", ipa: "/ˈbaɪsɪkl/", vi: "xe đạp" },
-          { w: "habit", ipa: "/ˈhæbɪt/", vi: "thói quen" },
-          { w: "ribbon", ipa: "/ˈrɪbən/", vi: "ruy băng" },
-          { w: "rubber", ipa: "/ˈrʌbər/", vi: "cao su" },
-          { w: "describe", ipa: "/dɪˈskraɪb/", vi: "mô tả" },
-          { w: "absorb", ipa: "/əbˈzɔːrb/", vi: "hấp thụ" },
-          { w: "disturb", ipa: "/dɪˈstɜːrb/", vi: "làm phiền" },
-          { w: "wardrobe", ipa: "/ˈwɔːrdroʊb/", vi: "tủ quần áo" },
-          { w: "neighbor", ipa: "/ˈneɪbər/", vi: "hàng xóm" }
-        ]
-      },
-      {
-        symbol: "/t/",
-        category: "consonant",
-        emoji: "🐢",
-        example: "turtle",
-        tip: "Mẹo âm /t/: Đặt đầu lưỡi chạm chân răng trên, bật luồng gió sắc gọn, không đọc thành 'tờ'.",
-        words: [
-          { w: "turtle", ipa: "/ˈtɜːrtl/", vi: "con rùa" },
-          { w: "ticket", ipa: "/ˈtɪkɪt/", vi: "tấm vé" },
-          { w: "tomato", ipa: "/təˈmeɪtoʊ/", vi: "cà chua" },
-          { w: "guitar", ipa: "/ɡɪˈtɑːr/", vi: "đàn ghi-ta" },
-          { w: "protect", ipa: "/prəˈtekt/", vi: "bảo vệ" },
-          { w: "receipt", ipa: "/rɪˈsiːt/", vi: "biên lai" },
-          { w: "exact", ipa: "/ɪɡˈzækt/", vi: "chính xác" },
-          { w: "honest", ipa: "/ˈɑːnɪst/", vi: "thật thà" },
-          { w: "attempt", ipa: "/əˈtempt/", vi: "nỗ lực" },
-          { w: "architect", ipa: "/ˈɑːrkɪtekt/", vi: "kiến trúc sư" }
-        ]
-      },
-      {
-        symbol: "/d/",
-        category: "consonant",
-        emoji: "💎",
-        example: "diamond",
-        tip: "Mẹo âm /d/: Đặt đầu lưỡi chạm chân răng trên, bật âm có rung cổ họng.",
-        words: [
-          { w: "diamond", ipa: "/ˈdaɪmənd/", vi: "kim cương" },
-          { w: "dolphin", ipa: "/ˈdɑːlfɪn/", vi: "cá heo" },
-          { w: "garden", ipa: "/ˈɡɑːrdn/", vi: "khu vườn" },
-          { w: "sudden", ipa: "/ˈsʌdn/", vi: "đột ngột" },
-          { w: "ladder", ipa: "/ˈlædər/", vi: "cái thang" },
-          { w: "decide", ipa: "/dɪˈsaɪd/", vi: "quyết định" },
-          { w: "beyond", ipa: "/bɪˈjɑːnd/", vi: "vượt ra ngoài" },
-          { w: "crowded", ipa: "/ˈkraʊdɪd/", vi: "đông đúc" },
-          { w: "thousand", ipa: "/ˈθaʊznd/", vi: "một nghìn" },
-          { w: "respond", ipa: "/rɪˈspɑːnd/", vi: "phản hồi" }
-        ]
-      },
-      {
-        symbol: "/k/",
-        category: "consonant",
-        emoji: "🌵",
-        example: "cactus",
-        tip: "Mẹo âm /k/: Nâng cuống lưỡi chạm vòm mềm và bật mạnh luồng hơi ra ngoài (không thêm 'ờ' ở đuôi).",
-        words: [
-          { w: "cactus", ipa: "/ˈkæktəs/", vi: "cây xương rồng" },
-          { w: "kitchen", ipa: "/ˈkɪtʃɪn/", vi: "nhà bếp" },
-          { w: "stomach", ipa: "/ˈstʌmək/", vi: "dạ dày" },
-          { w: "chemical", ipa: "/ˈkemɪkl/", vi: "hóa chất" },
-          { w: "technique", ipa: "/tekˈniːk/", vi: "kỹ thuật" },
-          { w: "antique", ipa: "/ænˈtiːk/", vi: "đồ cổ" },
-          { w: "conquer", ipa: "/ˈkɑːŋkər/", vi: "chinh phục" },
-          { w: "schedule", ipa: "/ˈskedʒuːl/", vi: "lịch trình" },
-          { w: "mistake", ipa: "/mɪˈsteɪk/", vi: "sai lầm" },
-          { w: "mechanic", ipa: "/məˈkænɪk/", vi: "thợ cơ khí" }
-        ]
-      },
-      {
-        symbol: "/g/",
-        category: "consonant",
-        emoji: "🌌",
-        example: "galaxy",
-        tip: "Mẹo âm /g/: Nâng cuống lưỡi chạm vòm mềm và bật âm có rung cổ họng.",
-        words: [
-          { w: "galaxy", ipa: "/ˈɡæləksi/", vi: "thiên hà" },
-          { w: "garlic", ipa: "/ˈɡɑːrlɪk/", vi: "củ tỏi" },
-          { w: "luggage", ipa: "/ˈlʌɡɪdʒ/", vi: "hành lý" },
-          { w: "trigger", ipa: "/ˈtrɪɡər/", vi: "kích hoạt" },
-          { w: "ignore", ipa: "/ɪɡˈnɔːr/", vi: "phớt lờ" },
-          { w: "colleague", ipa: "/ˈkɑːliːɡ/", vi: "đồng nghiệp" },
-          { w: "dialogue", ipa: "/ˈdaɪəlɔːɡ/", vi: "hội thoại" },
-          { w: "fatigue", ipa: "/fəˈtiːɡ/", vi: "sự mệt mỏi" },
-          { w: "organize", ipa: "/ˈɔːrɡənaɪz/", vi: "tổ chức" },
-          { w: "guarantee", ipa: "/ˌɡærənˈtiː/", vi: "bảo đảm" }
-        ]
-      },
-      {
-        symbol: "/f/",
-        category: "consonant",
-        emoji: "🦩",
-        example: "flamingo",
-        tip: "Mẹo âm /f/: Đặt nhẹ răng cửa trên chạm môi dưới, thổi luồng gió đều ra ngoài (không bặm hai môi như 'ph').",
-        words: [
-          { w: "flamingo", ipa: "/fləˈmɪŋɡoʊ/", vi: "chim hồng hạc" },
-          { w: "pharmacy", ipa: "/ˈfɑːrməsi/", vi: "nhà thuốc" },
-          { w: "elephant", ipa: "/ˈelɪfənt/", vi: "con voi" },
-          { w: "laughter", ipa: "/ˈlæftər/", vi: "tiếng cười" },
-          { w: "cough", ipa: "/kɔːf/", vi: "ho" },
-          { w: "enough", ipa: "/ɪˈnʌf/", vi: "đủ" },
-          { w: "rough", ipa: "/rʌf/", vi: "gồ ghề" },
-          { w: "paragraph", ipa: "/ˈpærəɡræf/", vi: "đoạn văn" },
-          { w: "giraffe", ipa: "/dʒəˈræf/", vi: "hươu cao cổ" },
-          { w: "atmosphere", ipa: "/ˈætməsfɪr/", vi: "khí quyển" }
-        ]
-      },
-      {
-        symbol: "/v/",
-        category: "consonant",
-        emoji: "🌋",
-        example: "volcano",
-        tip: "Mẹo âm /v/: Đặt nhẹ răng cửa trên chạm môi dưới và rung dây thanh quản rõ ràng (nhất là ở cuối từ).",
-        words: [
-          { w: "volcano", ipa: "/vɑːlˈkeɪnoʊ/", vi: "núi lửa" },
-          { w: "village", ipa: "/ˈvɪlɪdʒ/", vi: "ngôi làng" },
-          { w: "vitamin", ipa: "/ˈvaɪtəmɪn/", vi: "vi-ta-min" },
-          { w: "behavior", ipa: "/bɪˈheɪvjər/", vi: "hành vi" },
-          { w: "evidence", ipa: "/ˈevɪdəns/", vi: "bằng chứng" },
-          { w: "achieve", ipa: "/əˈtʃiːv/", vi: "đạt được" },
-          { w: "survive", ipa: "/sərˈvaɪv/", vi: "sống sót" },
-          { w: "involve", ipa: "/ɪnˈvɑːlv/", vi: "liên quan" },
-          { w: "observe", ipa: "/əbˈzɜːrv/", vi: "quan sát" },
-          { w: "creative", ipa: "/kriˈeɪtɪv/", vi: "sáng tạo" }
-        ]
-      },
-      {
-        symbol: "/θ/",
-        category: "consonant",
-        emoji: "⚡",
-        example: "thunder",
-        tip: "Mẹo âm /θ/ (th vô thanh): Đưa nhẹ đầu lưỡi ra giữa hai hàm răng và thổi gió đều, không đọc thành 'thờ' hay 's'.",
-        words: [
-          { w: "thunder", ipa: "/ˈθʌndər/", vi: "sấm sét" },
-          { w: "therapy", ipa: "/ˈθerəpi/", vi: "trị liệu" },
-          { w: "athlete", ipa: "/ˈæθliːt/", vi: "vận động viên" },
-          { w: "healthy", ipa: "/ˈhelθi/", vi: "lành mạnh" },
-          { w: "method", ipa: "/ˈmeθəd/", vi: "phương pháp" },
-          { w: "author", ipa: "/ˈɔːθər/", vi: "tác giả" },
-          { w: "breath", ipa: "/breθ/", vi: "hơi thở" },
-          { w: "growth", ipa: "/ɡroʊθ/", vi: "sự tăng trưởng" },
-          { w: "strength", ipa: "/streŋθ/", vi: "sức mạnh" },
-          { w: "sympathy", ipa: "/ˈsɪmpəθi/", vi: "sự đồng cảm" }
-        ]
-      },
-      {
-        symbol: "/ð/",
-        category: "consonant",
-        emoji: "🪶",
-        example: "feather",
-        tip: "Mẹo âm /ð/ (th hữu thanh): Đặt nhẹ đầu lưỡi giữa hai hàm răng và rung cổ họng (không đọc thành 'dờ').",
-        words: [
-          { w: "feather", ipa: "/ˈfeðər/", vi: "lông vũ" },
-          { w: "weather", ipa: "/ˈweðər/", vi: "thời tiết" },
-          { w: "leather", ipa: "/ˈleðər/", vi: "da thuộc" },
-          { w: "brother", ipa: "/ˈbrʌðər/", vi: "anh/em trai" },
-          { w: "together", ipa: "/təˈɡeðər/", vi: "cùng nhau" },
-          { w: "rhythm", ipa: "/ˈrɪðəm/", vi: "nhịp điệu" },
-          { w: "breathe", ipa: "/briːð/", vi: "thở" },
-          { w: "smooth", ipa: "/smuːð/", vi: "mịn màng" },
-          { w: "bother", ipa: "/ˈbɑːðər/", vi: "làm phiền" },
-          { w: "northern", ipa: "/ˈnɔːrðərn/", vi: "thuộc phương Bắc" }
-        ]
-      },
-      {
-        symbol: "/s/",
-        category: "consonant",
-        emoji: "🌻",
-        example: "sunflower",
-        tip: "Mẹo âm /s/: Khép nhẹ hai hàm răng, đẩy luồng gió xì sắc gọn qua kẽ răng (không rung cổ họng).",
-        words: [
-          { w: "sunflower", ipa: "/ˈsʌnflaʊər/", vi: "hoa hướng dương" },
-          { w: "science", ipa: "/ˈsaɪəns/", vi: "khoa học" },
-          { w: "ceiling", ipa: "/ˈsiːlɪŋ/", vi: "trần nhà" },
-          { w: "muscle", ipa: "/ˈmʌsl/", vi: "cơ bắp" },
-          { w: "bicycle", ipa: "/ˈbaɪsɪkl/", vi: "xe đạp" },
-          { w: "promise", ipa: "/ˈprɑːmɪs/", vi: "lời hứa" },
-          { w: "notice", ipa: "/ˈnoʊtɪs/", vi: "thông báo" },
-          { w: "purpose", ipa: "/ˈpɜːrpəs/", vi: "mục đích" },
-          { w: "practice", ipa: "/ˈpræktɪs/", vi: "luyện tập" },
-          { w: "surface", ipa: "/ˈsɜːrfɪs/", vi: "bề mặt" }
-        ]
-      },
-      {
-        symbol: "/z/",
-        category: "consonant",
-        emoji: "🦓",
-        example: "zebra",
-        tip: "Mẹo âm /z/: Giữ khẩu hình giống /s/ nhưng phải rung rõ dây thanh quản tạo tiếng vo ve.",
-        words: [
-          { w: "zebra", ipa: "/ˈziːbrə/", vi: "ngựa vằn" },
-          { w: "dessert", ipa: "/dɪˈzɜːrt/", vi: "tráng miệng" },
-          { w: "scissors", ipa: "/ˈsɪzərz/", vi: "cái kéo" },
-          { w: "museum", ipa: "/mjuˈziːəm/", vi: "bảo tàng" },
-          { w: "design", ipa: "/dɪˈzaɪn/", vi: "thiết kế" },
-          { w: "observe", ipa: "/əbˈzɜːrv/", vi: "quan sát" },
-          { w: "disease", ipa: "/dɪˈziːz/", vi: "bệnh tật" },
-          { w: "realize", ipa: "/ˈriːəlaɪz/", vi: "nhận ra" },
-          { w: "confuse", ipa: "/kənˈfjuːz/", vi: "gây bối rối" },
-          { w: "advise", ipa: "/ədˈvaɪz/", vi: "khuyên bảo" }
-        ]
-      },
-      {
-        symbol: "/ʃ/",
-        category: "consonant",
-        emoji: "🐚",
-        example: "seashell",
-        tip: "Mẹo âm /ʃ/ (sh): Chu tròn môi hướng về trước, nâng mặt lưỡi và thổi luồng gió dày.",
-        words: [
-          { w: "seashell", ipa: "/ˈsiːʃel/", vi: "vỏ sò" },
-          { w: "sugar", ipa: "/ˈʃʊɡər/", vi: "đường" },
-          { w: "ocean", ipa: "/ˈoʊʃn/", vi: "đại dương" },
-          { w: "patient", ipa: "/ˈpeɪʃnt/", vi: "bệnh nhân" },
-          { w: "machine", ipa: "/məˈʃiːn/", vi: "máy móc" },
-          { w: "brochure", ipa: "/broʊˈʃʊr/", vi: "tờ gấp quảng cáo" },
-          { w: "official", ipa: "/əˈfɪʃl/", vi: "chính thức" },
-          { w: "precious", ipa: "/ˈpreʃəs/", vi: "quý giá" },
-          { w: "ambition", ipa: "/æmˈbɪʃn/", vi: "tham vọng" },
-          { w: "conscious", ipa: "/ˈkɑːnʃəs/", vi: "có ý thức" }
-        ]
-      },
-      {
-        symbol: "/ʒ/",
-        category: "consonant",
-        emoji: "👑",
-        example: "treasure",
-        tip: "Mẹo âm /ʒ/: Chu tròn môi giống /ʃ/ nhưng rung mạnh dây thanh quản.",
-        words: [
-          { w: "treasure", ipa: "/ˈtreʒər/", vi: "kho báu" },
-          { w: "measure", ipa: "/ˈmeʒər/", vi: "đo lường" },
-          { w: "pleasure", ipa: "/ˈpleʒər/", vi: "niềm vui" },
-          { w: "leisure", ipa: "/ˈliːʒər/", vi: "thời gian rảnh" },
-          { w: "vision", ipa: "/ˈvɪʒn/", vi: "tầm nhìn" },
-          { w: "decision", ipa: "/dɪˈsɪʒn/", vi: "quyết định" },
-          { w: "occasion", ipa: "/əˈkeɪʒn/", vi: "dịp" },
-          { w: "television", ipa: "/ˈtelɪvɪʒn/", vi: "ti vi" },
-          { w: "usual", ipa: "/ˈjuːʒuəl/", vi: "thông thường" },
-          { w: "massage", ipa: "/məˈsɑːʒ/", vi: "xoa bóp" }
-        ]
-      },
-      {
-        symbol: "/tʃ/",
-        category: "consonant",
-        emoji: "🍒",
-        example: "cherry",
-        tip: "Mẹo âm /tʃ/ (ch): Chu môi nhẹ, đặt đầu lưỡi chạm lợi trên chặn hơi rồi bật mạnh luồng gió ra.",
-        words: [
-          { w: "cherry", ipa: "/ˈtʃeri/", vi: "quả anh đào" },
-          { w: "chocolate", ipa: "/ˈtʃɑːklət/", vi: "sô-cô-la" },
-          { w: "century", ipa: "/ˈsentʃəri/", vi: "thế kỷ" },
-          { w: "furniture", ipa: "/ˈfɜːrnɪtʃər/", vi: "đồ nội thất" },
-          { w: "adventure", ipa: "/ədˈventʃər/", vi: "phiêu lưu" },
-          { w: "question", ipa: "/ˈkwestʃən/", vi: "câu hỏi" },
-          { w: "research", ipa: "/ˈriːsɜːrtʃ/", vi: "nghiên cứu" },
-          { w: "approach", ipa: "/əˈproʊtʃ/", vi: "tiếp cận" },
-          { w: "sandwich", ipa: "/ˈsænwɪtʃ/", vi: "bánh kẹp" },
-          { w: "architecture", ipa: "/ˈɑːrkɪtektʃər/", vi: "kiến trúc" }
-        ]
-      },
-      {
-        symbol: "/dʒ/",
-        category: "consonant",
-        emoji: "🪼",
-        example: "jellyfish",
-        tip: "Mẹo âm /dʒ/ (j): Giữ khẩu hình giống /tʃ/ nhưng bật âm kèm rung dây thanh quản.",
-        words: [
-          { w: "jellyfish", ipa: "/ˈdʒelifɪʃ/", vi: "con sứa" },
-          { w: "giraffe", ipa: "/dʒəˈræf/", vi: "hươu cao cổ" },
-          { w: "engineer", ipa: "/ˌendʒɪˈnɪr/", vi: "kỹ sư" },
-          { w: "vegetable", ipa: "/ˈvedʒtəbl/", vi: "rau củ" },
-          { w: "gradually", ipa: "/ˈɡrædʒuəli/", vi: "dần dần" },
-          { w: "education", ipa: "/ˌedʒuˈkeɪʃn/", vi: "giáo dục" },
-          { w: "language", ipa: "/ˈlæŋɡwɪdʒ/", vi: "ngôn ngữ" },
-          { w: "luggage", ipa: "/ˈlʌɡɪdʒ/", vi: "hành lý" },
-          { w: "courage", ipa: "/ˈkɜːrɪdʒ/", vi: "lòng can đảm" },
-          { w: "knowledge", ipa: "/ˈnɑːlɪdʒ/", vi: "kiến thức" }
-        ]
-      },
-      {
-        symbol: "/m/",
-        category: "consonant",
-        emoji: "🍄",
-        example: "mushroom",
-        tip: "Mẹo âm /m/: Mím nhẹ hai môi, đẩy âm vang qua đường mũi (nhớ khép môi khi /m/ đứng cuối từ).",
-        words: [
-          { w: "mushroom", ipa: "/ˈmʌʃruːm/", vi: "cây nấm" },
-          { w: "memory", ipa: "/ˈmeməri/", vi: "trí nhớ" },
-          { w: "stomach", ipa: "/ˈstʌmək/", vi: "dạ dày" },
-          { w: "lemon", ipa: "/ˈlemən/", vi: "quả chanh" },
-          { w: "autumn", ipa: "/ˈɔːtəm/", vi: "mùa thu" },
-          { w: "column", ipa: "/ˈkɑːləm/", vi: "cái cột" },
-          { w: "symptom", ipa: "/ˈsɪmptəm/", vi: "triệu chứng" },
-          { w: "rhythm", ipa: "/ˈrɪðəm/", vi: "nhịp điệu" },
-          { w: "confirm", ipa: "/kənˈfɜːrm/", vi: "xác nhận" },
-          { w: "custom", ipa: "/ˈkʌstəm/", vi: "phong tục" }
-        ]
-      },
-      {
-        symbol: "/n/",
-        category: "consonant",
-        emoji: "📓",
-        example: "notebook",
-        tip: "Mẹo âm /n/: Đặt đầu lưỡi chạm lợi trên và đẩy âm qua đường mũi.",
-        words: [
-          { w: "notebook", ipa: "/ˈnoʊtbʊk/", vi: "quyển sổ tay" },
-          { w: "knowledge", ipa: "/ˈnɑːlɪdʒ/", vi: "kiến thức" },
-          { w: "pneumonia", ipa: "/nuːˈmoʊniə/", vi: "viêm phổi" },
-          { w: "journey", ipa: "/ˈdʒɜːrni/", vi: "chuyến đi" },
-          { w: "channel", ipa: "/ˈtʃænl/", vi: "kênh" },
-          { w: "modern", ipa: "/ˈmɑːdərn/", vi: "hiện đại" },
-          { w: "foreign", ipa: "/ˈfɔːrən/", vi: "nước ngoài" },
-          { w: "campaign", ipa: "/kæmˈpeɪn/", vi: "chiến dịch" },
-          { w: "design", ipa: "/dɪˈzaɪn/", vi: "thiết kế" },
-          { w: "explain", ipa: "/ɪkˈspleɪn/", vi: "giải thích" }
-        ]
-      },
-      {
-        symbol: "/ŋ/",
-        category: "consonant",
-        emoji: "💍",
-        example: "ring",
-        tip: "Mẹo âm /ŋ/ (ng): Nâng cuống lưỡi chạm vòm mềm và đẩy âm thoát qua đường mũi.",
-        words: [
-          { w: "ring", ipa: "/rɪŋ/", vi: "chiếc nhẫn" },
-          { w: "finger", ipa: "/ˈfɪŋɡər/", vi: "ngón tay" },
-          { w: "hungry", ipa: "/ˈhʌŋɡri/", vi: "đói bụng" },
-          { w: "language", ipa: "/ˈlæŋɡwɪdʒ/", vi: "ngôn ngữ" },
-          { w: "penguin", ipa: "/ˈpeŋɡwɪn/", vi: "chim cánh cụt" },
-          { w: "anxiety", ipa: "/æŋˈzaɪəti/", vi: "sự lo âu" },
-          { w: "strength", ipa: "/streŋθ/", vi: "sức mạnh" },
-          { w: "morning", ipa: "/ˈmɔːrnɪŋ/", vi: "buổi sáng" },
-          { w: "belong", ipa: "/bɪˈlɔːŋ/", vi: "thuộc về" },
-          { w: "nothing", ipa: "/ˈnʌθɪŋ/", vi: "không có gì" }
-        ]
-      },
-      {
-        symbol: "/h/",
-        category: "consonant",
-        emoji: "🐦",
-        example: "hummingbird",
-        tip: "Mẹo âm /h/: Mở miệng tự nhiên, đẩy nhẹ một luồng hơi ấm từ cổ họng ra ngoài.",
-        words: [
-          { w: "hummingbird", ipa: "/ˈhʌmɪŋbɜːrd/", vi: "chim ruồi" },
-          { w: "horizon", ipa: "/həˈraɪzn/", vi: "đường chân trời" },
-          { w: "hospital", ipa: "/ˈhɑːspɪtl/", vi: "bệnh viện" },
-          { w: "habitat", ipa: "/ˈhæbɪtæt/", vi: "môi trường sống" },
-          { w: "behave", ipa: "/bɪˈheɪv/", vi: "cư xử" },
-          { w: "behind", ipa: "/bɪˈhaɪnd/", vi: "phía sau" },
-          { w: "perhaps", ipa: "/pərˈhæps/", vi: "có lẽ" },
-          { w: "inhale", ipa: "/ɪnˈheɪl/", vi: "hít vào" },
-          { w: "childhood", ipa: "/ˈtʃaɪldhʊd/", vi: "thời thơ ấu" },
-          { w: "whole", ipa: "/hoʊl/", vi: "toàn bộ" }
-        ]
-      },
-      {
-        symbol: "/l/",
-        category: "consonant",
-        emoji: "🏮",
-        example: "lantern",
-        tip: "Mẹo âm /l/: Chạm chắc đầu lưỡi lên chân răng hàm trên; khi đứng cuối từ (Dark L) vẫn phải giữ đầu lưỡi chạm lợi, tránh nuốt thành 'u/o'.",
-        words: [
-          { w: "lantern", ipa: "/ˈlæntərn/", vi: "đèn lồng" },
-          { w: "library", ipa: "/ˈlaɪbreri/", vi: "thư viện" },
-          { w: "island", ipa: "/ˈaɪlənd/", vi: "hòn đảo" },
-          { w: "oatmeal", ipa: "/ˈoʊtmiːl/", vi: "cháo yến mạch" },
-          { w: "apple", ipa: "/ˈæpl/", vi: "quả táo" },
-          { w: "bottle", ipa: "/ˈbɑːtl/", vi: "cái chai" },
-          { w: "turtle", ipa: "/ˈtɜːrtl/", vi: "con rùa" },
-          { w: "control", ipa: "/kənˈtroʊl/", vi: "kiểm soát" },
-          { w: "smile", ipa: "/smaɪl/", vi: "nụ cười" },
-          { w: "careful", ipa: "/ˈkerfl/", vi: "cẩn thận" }
-        ]
-      },
-      {
-        symbol: "/r/",
-        category: "consonant",
-        emoji: "🚀",
-        example: "rocket",
-        tip: "Mẹo âm /r/: Hơi chu môi, uốn cong đầu lưỡi về phía sau (tuyệt đối không để đầu lưỡi chạm vòm miệng).",
-        words: [
-          { w: "rocket", ipa: "/ˈrɑːkɪt/", vi: "tên lửa" },
-          { w: "rhythm", ipa: "/ˈrɪðəm/", vi: "nhịp điệu" },
-          { w: "wrinkle", ipa: "/ˈrɪŋkl/", vi: "nếp nhăn" },
-          { w: "library", ipa: "/ˈlaɪbreri/", vi: "thư viện" },
-          { w: "camera", ipa: "/ˈkæmərə/", vi: "máy ảnh" },
-          { w: "arrive", ipa: "/əˈraɪv/", vi: "đến nơi" },
-          { w: "correct", ipa: "/kəˈrekt/", vi: "chính xác" },
-          { w: "surround", ipa: "/səˈraʊnd/", vi: "bao quanh" },
-          { w: "guitar", ipa: "/ɡɪˈtɑːr/", vi: "đàn ghi-ta" },
-          { w: "remember", ipa: "/rɪˈmembər/", vi: "ghi nhớ" }
-        ]
-      },
-      {
-        symbol: "/w/",
-        category: "consonant",
-        emoji: "🌊",
-        example: "waterfall",
-        tip: "Mẹo âm /w/: Chu tròn môi nhỏ như huýt sáo rồi mở nhanh sang nguyên âm kế tiếp.",
-        words: [
-          { w: "waterfall", ipa: "/ˈwɔːtərfɔːl/", vi: "thác nước" },
-          { w: "whisper", ipa: "/ˈwɪspər/", vi: "thì thầm" },
-          { w: "question", ipa: "/ˈkwestʃən/", vi: "câu hỏi" },
-          { w: "quiet", ipa: "/ˈkwaɪət/", vi: "yên lặng" },
-          { w: "language", ipa: "/ˈlæŋɡwɪdʒ/", vi: "ngôn ngữ" },
-          { w: "penguin", ipa: "/ˈpeŋɡwɪn/", vi: "chim cánh cụt" },
-          { w: "sandwich", ipa: "/ˈsænwɪtʃ/", vi: "bánh mì kẹp" },
-          { w: "forward", ipa: "/ˈfɔːrwərd/", vi: "về phía trước" },
-          { w: "awkward", ipa: "/ˈɔːkwərd/", vi: "lúng túng" },
-          { w: "persuade", ipa: "/pərˈsweɪd/", vi: "thuyết phục" }
-        ]
-      },
-      {
-        symbol: "/j/",
-        category: "consonant",
-        emoji: "🦄",
-        example: "unicorn",
-        tip: "Mẹo âm /j/ (y): Nâng phần giữa lưỡi sát vòm cứng và lướt nhanh sang nguyên âm sau.",
-        words: [
-          { w: "unicorn", ipa: "/ˈjuːnɪkɔːrn/", vi: "kỳ lân" },
-          { w: "yellow", ipa: "/ˈjeloʊ/", vi: "màu vàng" },
-          { w: "university", ipa: "/ˌjuːnɪˈvɜːrsəti/", vi: "trường đại học" },
-          { w: "Europe", ipa: "/ˈjʊrəp/", vi: "châu Âu" },
-          { w: "opinion", ipa: "/əˈpɪnjən/", vi: "ý kiến" },
-          { w: "onion", ipa: "/ˈʌnjən/", vi: "củ hành" },
-          { w: "million", ipa: "/ˈmɪljən/", vi: "một triệu" },
-          { w: "familiar", ipa: "/fəˈmɪliər/", vi: "quen thuộc" },
-          { w: "behavior", ipa: "/bɪˈheɪvjər/", vi: "hành vi" },
-          { w: "curious", ipa: "/ˈkjʊriəs/", vi: "tò mò" }
-        ]
-      }
+    // Phát âm thuần cho từng âm riêng khi bấm nút Nghe
+    const PHONEME_TTS_MAP = {
+      "/iː/": "ee",
+      "/ɪ/": "ih",
+      "/uː/": "oo",
+      "/ʊ/": "uh",
+      "/ɛ/": "eh",
+      "/ə/": "uh",
+      "/ɜːr/": "err",
+      "/ɔː/": "aw",
+      "/æ/": "aa",
+      "/ʌ/": "uh",
+      "/ɑː/": "aah",
+      "/ɒ/": "ah",
+      "/eɪ/": "ay",
+      "/aɪ/": "eye",
+      "/ɔɪ/": "oy",
+      "/oʊ/": "oh",
+      "/aʊ/": "ow",
+      "/ɪr/": "ear",
+      "/ɛr/": "air",
+      "/ʊr/": "oor",
+      "/p/": "puh",
+      "/b/": "buh",
+      "/t/": "tuh",
+      "/d/": "duh",
+      "/k/": "kuh",
+      "/ɡ/": "guh",
+      "/tʃ/": "ch",
+      "/dʒ/": "juh",
+      "/f/": "fff",
+      "/v/": "vvv",
+      "/θ/": "thhh",
+      "/ð/": "thh",
+      "/s/": "sss",
+      "/z/": "zzz",
+      "/ʃ/": "shhh",
+      "/ʒ/": "zhh",
+      "/h/": "hhh",
+      "/m/": "mmm",
+      "/n/": "nnn",
+      "/ŋ/": "ng",
+      "/l/": "lll",
+      "/r/": "rrr",
+      "/w/": "wuh",
+      "/j/": "yuh"
+    };
+
+    // Mẹo khẩu hình mặc định cho đủ 44 âm IPA (dùng khi Google Sheet chưa có cột tip)
+    const DEFAULT_PHONEME_TIPS = {
+      "/iː/": "Kéo khóe miệng sang hai bên như mỉm cười nhẹ, đầu lưỡi đặt sau răng dưới, giữ hơi dài.",
+      "/ɪ/": "Thả lỏng môi và hàm, miệng mở hơn /iː/ một chút, phát âm ngắn gọn giữa 'i' và 'ê'.",
+      "/uː/": "Chu môi tròn nhỏ về phía trước, nâng gốc lưỡi lên cao, kéo dài âm 'u'.",
+      "/ʊ/": "Môi hơi tròn nhưng thả lỏng, không chu chặt như /uː/, bật âm 'u' thật ngắn và gọn.",
+      "/ɛ/": "Mở miệng vừa phải, thả lỏng môi và lưỡi, phát âm ngắn gọn gần giống 'e' tiếng Việt.",
+      "/ə/": "Thả lỏng hoàn toàn môi, hàm và lưỡi; phát âm 'ơ' cực nhẹ, ngắn và không nhấn trọng âm.",
+      "/ɜːr/": "Môi hơi tròn nhẹ, kéo đầu lưỡi cong nhẹ vào trong (không chạm vòm miệng), giữ hơi dài.",
+      "/ɔː/": "Hạ hàm nhẹ, môi tròn và hơi đưa ra trước, kéo dài âm 'o' sâu trong khoang miệng.",
+      "/æ/": "Mở rộng miệng theo cả chiều dọc và ngang, hạ cằm xuống, phát âm bẹt giữa 'a' và 'e'.",
+      "/ʌ/": "Thả lỏng miệng, mở nhẹ và phát âm ngắn gọn từ giữa khoang miệng, gần giống 'â/ă'.",
+      "/ɑː/": "Hạ hàm rộng xuống, mở lớn khoang miệng, lưỡi hạ thấp phía sau, kéo dài âm 'a' trầm.",
+      "/ɒ/": "Mở miệng rộng và hơi tròn môi, phát âm ngắn gọn giữa 'o' và 'a' (giọng Mỹ thường đọc gần /ɑː/).",
+      "/eɪ/": "Bắt đầu từ miệng mở vừa (/e/), sau đó trượt mượt khóe miệng sang hai bên về /ɪ/.",
+      "/aɪ/": "Mở rộng miệng ở âm /a/, rồi nâng lưỡi và thu nhẹ khóe miệng lướt nhanh sang /ɪ/.",
+      "/ɔɪ/": "Tròn môi phát âm /ɔ/, sau đó giãn nhẹ khóe miệng lướt mượt sang /ɪ/.",
+      "/oʊ/": "Bắt đầu với âm /o/, rồi khép tròn môi dần về phía trước tạo đuôi /ʊ/ rõ ràng.",
+      "/aʊ/": "Mở rộng miệng ở âm /a/, sau đó chu tròn môi dần về trước lướt sang /ʊ/.",
+      "/ɪr/": "Bắt đầu với âm /ɪ/ ngắn, rồi cuộn nhẹ đầu lưỡi vào trong về âm /r/ (giọng Anh lướt sang /ə/).",
+      "/ɛr/": "Mở miệng ở âm /ɛ/, sau đó cuộn nhẹ đầu lưỡi vào trong sang /r/ (giọng Anh lướt sang /ə/).",
+      "/ʊr/": "Chu nhẹ môi ở âm /ʊ/, rồi kéo cong nhẹ đầu lưỡi về sau sang /r/ (giọng Anh lướt sang /ə/).",
+      "/p/": "Mím chặt hai môi, nén hơi bên trong rồi bật mạnh luồng khí ra ngoài; cổ họng không rung.",
+      "/b/": "Khẩu hình mím hai môi giống /p/, nhưng khi bật ra cần rung dây thanh quản ở cổ họng.",
+      "/t/": "Đặt đầu lưỡi chạm chân răng hàm trên, nén hơi rồi bật mạnh dứt khoát; cổ họng không rung.",
+      "/d/": "Đặt đầu lưỡi ở chân răng trên giống /t/, bật nhẹ hơn và làm rung dây thanh ở cổ họng.",
+      "/k/": "Nâng gốc lưỡi chạm ngạc mềm phía sau, chặn hơi rồi bật mạnh ra ngoài; cổ họng không rung.",
+      "/ɡ/": "Vị trí gốc lưỡi giống /k/, nhưng bật âm kèm rung dây thanh quản ở cổ họng.",
+      "/tʃ/": "Chu nhẹ môi, đặt đầu lưỡi chạm lợi trên như /t/ rồi bật mạnh luồng hơi xát ra như 'ch'; không rung cổ.",
+      "/dʒ/": "Chu nhẹ môi và đặt lưỡi giống /tʃ/, bật âm kèm rung rõ dây thanh quản ở cổ họng.",
+      "/f/": "Đặt nhẹ cạnh răng cửa hàm trên lên môi dưới, thổi luồng hơi ma sát qua khe; cổ họng không rung.",
+      "/v/": "Răng trên chạm nhẹ môi dưới giống /f/, đẩy hơi qua khe đồng thời rung dây thanh quản.",
+      "/θ/": "Đưa nhẹ đầu lưỡi ra giữa hai hàm răng (không cắn chặt), thổi hơi êm qua khe; cổ họng không rung.",
+      "/ð/": "Đặt đầu lưỡi giữa hai hàm răng giống /θ/, thổi hơi ra đồng thời rung rõ cổ họng.",
+      "/s/": "Khép nhẹ hai hàm răng, đầu lưỡi gần lợi trên (không chạm răng), đẩy hơi xì sắc nét; không rung cổ.",
+      "/z/": "Khẩu hình giống /s/, đẩy hơi qua khe răng đồng thời làm rung dây thanh như tiếng ong kêu.",
+      "/ʃ/": "Chu môi tròn ra trước, nâng mặt lưỡi gần vòm miệng rồi thổi luồng hơi dài 'suỵt'; không rung cổ.",
+      "/ʒ/": "Chu môi và đặt lưỡi giống /ʃ/, thổi hơi ma sát đồng thời rung dây thanh quản ở cổ họng.",
+      "/h/": "Mở nhẹ miệng và thả lỏng lưỡi, đẩy một luồng hơi ấm trực tiếp từ cổ họng ra ngoài; không rung thanh.",
+      "/m/": "Mím kín hai môi, đẩy âm rung đi qua khoang mũi; cổ họng rung rõ.",
+      "/n/": "Đặt đầu lưỡi áp chặt vào chân răng hàm trên để chặn hơi miệng, cho âm rung thoát qua mũi.",
+      "/ŋ/": "Hơi mở miệng, nâng gốc lưỡi chạm vòm mềm phía sau (như 'ng' cuối từ), đẩy âm rung qua mũi.",
+      "/l/": "Chạm đầu lưỡi lên chân răng hàm trên, để luồng âm rung thoát ra hai bên cạnh lưỡi.",
+      "/r/": "Chu nhẹ môi, cuộn đầu lưỡi cong lên về phía sau (tuyệt đối không chạm vòm miệng); cổ họng rung.",
+      "/w/": "Chu môi tròn nhỏ như sắp đọc /uː/, rồi mở nhanh sang nguyên âm kế tiếp; cổ họng rung.",
+      "/j/": "Nâng phần giữa lưỡi sát vòm cứng như chuẩn bị đọc /iː/, rồi lướt nhanh sang nguyên âm sau; cổ họng rung."
+    };
+
+    const DEFAULT_TIPS_BY_ID = [
+      "/iː/", "/ɪ/", "/uː/", "/ʊ/", "/ɛ/", "/ə/", "/ɜːr/", "/ɔː/", "/æ/", "/ʌ/",
+      "/ɑː/", "/ɒ/", "/eɪ/", "/aɪ/", "/ɔɪ/", "/oʊ/", "/aʊ/", "/ɪr/", "/ɛr/", "/ʊr/",
+      "/p/", "/b/", "/t/", "/d/", "/k/", "/ɡ/", "/tʃ/", "/dʒ/", "/f/", "/v/",
+      "/θ/", "/ð/", "/s/", "/z/", "/ʃ/", "/ʒ/", "/h/", "/m/", "/n/", "/ŋ/",
+      "/l/", "/r/", "/w/", "/j/"
     ];
 
-    const STORAGE_KEY = "ipa_garden_azure_progress_v1";
-    let scores = {};
-    try {
-      scores = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    } catch {
-      scores = {};
+    function getFallbackTip(ipa, id) {
+      const cleanIpa = String(ipa || "").trim();
+      if (DEFAULT_PHONEME_TIPS[cleanIpa]) return DEFAULT_PHONEME_TIPS[cleanIpa];
+      const normalized = cleanIpa.replace(/g/g, "ɡ").replace(/^\/e\/$/, "/ɛ/");
+      if (DEFAULT_PHONEME_TIPS[normalized]) return DEFAULT_PHONEME_TIPS[normalized];
+      const byIdKey = DEFAULT_TIPS_BY_ID[(Number(id) || 0) - 1];
+      return byIdKey ? (DEFAULT_PHONEME_TIPS[byIdKey] || "") : "";
     }
 
-    // Mặc định mở âm /ʊr/ (vị trí 20/44) và từ "endure"
-    let currentPhonemeIdx = 19;
-    let currentWordIdx = 9;
-    let currentFilter = "all";
-    let searchQuery = "";
-    let currentMode = "standard"; // standard | strict | fast
+    const STORAGE = {
+      mastered: "ipa44_mastered_v2",
+      goldStars: "ipa44_gold_stars_v6",
+      masteredPhrases: "ipa44_mastered_phrases_v3",
+      mode: "ipa44_grade_mode_v8",
+    };
 
-    // Recording state
-    let isRecording = false;
-    let isGrading = false;
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let activeStream = null;
-    let vadAudioCtx = null;
-    let vadRafId = null;
-    let maxDurationTimer = null;
-    let lastAudioUrl = null;
+    // Random sẵn từ đơn và câu cho toàn bộ 44 âm mỗi lần mở/tải lại trang
+    function buildRandomSessionSelections(phonemes) {
+      const wordMap = {};
+      const phraseMap = {};
+      phonemes.forEach((p) => {
+        const wLen = Array.isArray(p.words) ? p.words.length : 0;
+        const wIdx = wLen > 0 ? Math.floor(Math.random() * wLen) : 0;
+        wordMap[p.id] = wIdx;
 
-    // Elements
-    const wordPillsEl = document.getElementById("wordPills");
-    const targetWordEl = document.getElementById("targetWord");
-    const targetIpaEl = document.getElementById("targetIpa");
-    const targetMeaningEl = document.getElementById("targetMeaning");
-    const phonemeTipEl = document.getElementById("phonemeTip");
-    const btnWordLabelEl = document.getElementById("btnWordLabel");
-    const btnRecordEl = document.getElementById("btnRecord");
-    const micStatusEl = document.getElementById("micStatus");
-    const chkAutoStopEl = document.getElementById("chkAutoStop");
-    const resultBoxEl = document.getElementById("resultBox");
-    const resultTitleEl = document.getElementById("resultTitle");
-    const engineBadgeEl = document.getElementById("engineBadge");
-    const resultHeardEl = document.getElementById("resultHeard");
-    const phonemeBreakdownEl = document.getElementById("phonemeBreakdown");
-    const resultTipEl = document.getElementById("resultTip");
-    const playbackAudioEl = document.getElementById("playbackAudio");
-    const navCounterEl = document.getElementById("navCounter");
-    const ipaGridEl = document.getElementById("ipaGrid");
-    const searchInputEl = document.getElementById("searchInput");
+        const wObj = Array.isArray(p.words) ? p.words[wIdx] : null;
+        const pLen = wObj && Array.isArray(wObj.p) ? wObj.p.length : 0;
+        phraseMap[p.id] = pLen > 0 ? Math.floor(Math.random() * pLen) : 0;
+      });
+      return { wordMap, phraseMap };
+    }
 
-    function saveScores() {
+    const state = {
+      phonemes: [],
+      isLoadingData: true,
+      loadError: null,
+      selectedId: null,
+      practiceLevel: "phoneme", // Khóa tab khi đổi âm: "phoneme" | "word" | "phrase"
+      activeWordIdx: {},
+      activePhraseIdxByPhoneme: {},
+      category: "all",
+      search: "",
+      mode: localStorage.getItem(STORAGE.mode) || "hybrid", // Mặc định Hybrid từ đầu
+      mastered: new Set(JSON.parse(localStorage.getItem(STORAGE.mastered) || "[]")),
+      goldStars: new Set(JSON.parse(localStorage.getItem(STORAGE.goldStars) || "[]")),
+      masteredPhrases: new Set(JSON.parse(localStorage.getItem(STORAGE.masteredPhrases) || "[]")),
+      justBloomedId: null,
+      cfHealth: { checked: false, available: false, configured: false, model: "" },
+      isRecording: false,
+      isSwiping: false,
+      activeStream: null,
+      mediaRecorder: null,
+      audioChunks: [],
+      audioMimeType: "audio/webm",
+      audioCtx: null,
+      analyser: null,
+      vadRaf: null,
+      speechStats: {
+        measured: false,
+        heardVoice: false,
+        peakRms: 0,
+        voicedMs: 0,
+        noiseFloor: 0.008,
+        firstVoiceOffsetSec: null,
+      },
+      speechRec: null,
+      speechResult: null,
+      speechInterimResult: null,
+      speechError: null,
+      speechEnded: false,
+      recSessionId: 0,
+      browserFinalizedSessionId: 0,
+      browserStopTimer: null,
+      lastBlob: null,
+      lastBlobUrl: null,
+      lastRecordedTarget: null,
+      gradingInFlight: false,
+      preferredVoice: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const gridEl = $("phonemeGrid");
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function getCropForPhoneme(id) {
+      return FARM_CROPS[(Math.max(1, Number(id) || 1) - 1) % FARM_CROPS.length] || "🌸";
+    }
+
+    function normalizeHomophones(rawH) {
+      if (Array.isArray(rawH)) {
+        return rawH.map((s) => String(s ?? "").trim()).filter(Boolean);
+      }
+      if (typeof rawH === "string") {
+        return rawH
+          .split(/[,;|]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      return [];
+    }
+
+    function normalizePhraseEntry(entry) {
+      if (Array.isArray(entry)) {
+        const en = String(entry[0] ?? "").trim();
+        const pIpa = String(entry[1] ?? "").trim();
+        const vi = String(entry[2] ?? "").trim();
+        return en ? [en, pIpa, vi] : null;
+      }
+      if (typeof entry === "string") {
+        const en = entry.trim();
+        return en ? [en, "", ""] : null;
+      }
+      if (entry && typeof entry === "object") {
+        const en = String(
+          entry.en ?? entry.EN ?? entry.En ?? entry.phrase ?? entry.sentence ?? entry.text ?? entry.example ?? ""
+        ).trim();
+        const pIpa = String(
+          entry.pIpa ?? entry.p_ipa ?? entry.phraseIpa ?? entry.ipa ?? entry.IPA ?? entry.phonetic ?? ""
+        ).trim();
+        const vi = String(
+          entry.vi ?? entry.VI ?? entry.Vi ?? entry.meaning ?? entry.translation ?? ""
+        ).trim();
+        return en ? [en, pIpa, vi] : null;
+      }
+      return null;
+    }
+
+    function extractPhrasesFromWordItem(wItem) {
+      if (!wItem || typeof wItem !== "object") return [];
+
+      const rawList = Array.isArray(wItem.p)
+        ? wItem.p
+        : Array.isArray(wItem.phrases)
+          ? wItem.phrases
+          : Array.isArray(wItem.sentences)
+            ? wItem.sentences
+            : Array.isArray(wItem.examples)
+              ? wItem.examples
+              : null;
+
+      if (rawList) {
+        return rawList.map(normalizePhraseEntry).filter(Boolean);
+      }
+
+      // Trường hợp API trả dạng dòng phẳng từ Sheet (mỗi object có trực tiếp cột en, pIpa, vi)
+      const directEn = String(
+        wItem.en ?? wItem.EN ?? wItem.En ?? wItem.phrase ?? wItem.sentence ?? ""
+      ).trim();
+      if (directEn) {
+        const directIpa = String(
+          wItem.pIpa ?? wItem.p_ipa ?? wItem.phraseIpa ?? ""
+        ).trim();
+        const directVi = String(
+          wItem.vi ?? wItem.VI ?? wItem.Vi ?? ""
+        ).trim();
+        return [[directEn, directIpa, directVi]];
+      }
+
+      return [];
+    }
+
+    function normalizeWordsList(rawWords, phonemeLevelPhrases) {
+      const source = Array.isArray(rawWords) ? rawWords : [];
+      const wordMap = new Map();
+
+      source.forEach((wItem) => {
+        if (typeof wItem === "string") {
+          const w = wItem.trim();
+          if (!w) return;
+          const key = w.toLowerCase();
+          if (!wordMap.has(key)) {
+            wordMap.set(key, { w, t: "", h: [], p: [], m: "" });
+          }
+          return;
+        }
+        if (!wItem || typeof wItem !== "object") return;
+
+        const w = String(wItem.w ?? wItem.word ?? "").trim();
+        if (!w) return;
+
+        const key = w.toLowerCase();
+        const t = String(wItem.t ?? wItem.ipa ?? wItem.wordIpa ?? "").trim();
+        const m = String(wItem.m ?? wItem.meaning ?? wItem.viMeaning ?? "").trim();
+        const h = normalizeHomophones(wItem.h ?? wItem.homophones);
+        const extractedP = extractPhrasesFromWordItem(wItem);
+
+        if (!wordMap.has(key)) {
+          wordMap.set(key, { w, t, h: [...h], p: [], m });
+        }
+
+        const bucket = wordMap.get(key);
+        if (!bucket.t && t) bucket.t = t;
+        if (!bucket.m && m) bucket.m = m;
+        h.forEach((hom) => {
+          if (!bucket.h.includes(hom)) bucket.h.push(hom);
+        });
+
+        extractedP.forEach((ph) => {
+          const dup = bucket.p.some((existing) => existing[0].toLowerCase() === ph[0].toLowerCase());
+          if (!dup) bucket.p.push(ph);
+        });
+      });
+
+      const words = Array.from(wordMap.values());
+
+      // Nếu API đặt mảng câu ở cấp phoneme (item.phrases / item.sentences) thay vì trong từng từ
+      if (Array.isArray(phonemeLevelPhrases) && phonemeLevelPhrases.length && words.length) {
+        const normalizedTopPhrases = phonemeLevelPhrases
+          .map(normalizePhraseEntry)
+          .filter(Boolean);
+        const hasAnyWordPhrase = words.some((w) => w.p.length > 0);
+        if (!hasAnyWordPhrase && normalizedTopPhrases.length) {
+          normalizedTopPhrases.forEach((ph) => {
+            const lowerEn = ph[0].toLowerCase();
+            const matched = words.find((w) => lowerEn.includes(w.w.toLowerCase())) || words[0];
+            matched.p.push(ph);
+          });
+        }
+      }
+
+      return words;
+    }
+
+    function normalizePhonemesPayload(raw) {
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.phonemes)
+          ? raw.phonemes
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : Array.isArray(raw?.items)
+              ? raw.items
+              : [];
+
+      return list
+        .filter((item) => item && typeof item === "object")
+        .map((item, idx) => {
+          const id = Number(item.id) || idx + 1;
+          const ipa = String(item.ipa || "").trim();
+          const rawWords = Array.isArray(item.words)
+            ? item.words
+            : Array.isArray(item.rows)
+              ? item.rows
+              : [];
+          const phonemeLevelPhrases = Array.isArray(item.phrases)
+            ? item.phrases
+            : Array.isArray(item.sentences)
+              ? item.sentences
+              : [];
+          const words = normalizeWordsList(rawWords, phonemeLevelPhrases);
+          const apiTip = String(
+            item.tip ?? item.meo ?? item.note ?? item.khauHinh ?? ""
+          ).trim();
+
+          return {
+            ...item,
+            id,
+            ipa,
+            ukNote: String(item.ukNote || "").trim(),
+            category: String(item.category || "consonant").trim(),
+            voicing: String(item.voicing || "").trim(),
+            tip: apiTip || getFallbackTip(ipa, id),
+            words,
+          };
+        });
+    }
+
+    async function loadPhonemesFromJson() {
+      state.isLoadingData = true;
+      state.loadError = null;
+      renderAll();
+
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
+        const res = await fetch(PHONEMES_JSON_URL, {
+          method: "GET",
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const raw = await res.json();
+        const list = normalizePhonemesPayload(raw);
+        if (!list.length) {
+          throw new Error("File ./phonemes.json trả về danh sách rỗng hoặc sai cấu trúc.");
+        }
+
+        const randomSelections = buildRandomSessionSelections(list);
+        state.phonemes = list;
+        state.activeWordIdx = randomSelections.wordMap;
+        state.activePhraseIdxByPhoneme = randomSelections.phraseMap;
+        state.selectedId = list[0].id;
+        state.isLoadingData = false;
+        state.loadError = null;
+        renderAll();
+      } catch (err) {
+        state.phonemes = [];
+        state.selectedId = null;
+        state.isLoadingData = false;
+        state.loadError = err?.message || "Không thể tải dữ liệu âm từ ./phonemes.json.";
+        renderAll();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 0A. Auto-detect Local Custom Images (bg.*, Road Layers & Journey Icons)
+    // ---------------------------------------------------------
+    function probeOptionalImage(candidates, onFound) {
+      let idx = 0;
+      function tryNext() {
+        if (idx >= candidates.length) return;
+        const src = candidates[idx++];
+        const img = new Image();
+        img.onload = () => onFound(src);
+        img.onerror = tryNext;
+        img.src = src;
+      }
+      tryNext();
+    }
+
+    function initCustomVisualAssets() {
+      // 1. Background image: bg.jpg / bg.png / bg.webp / bg.jpeg in same folder
+      probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
+        const bgEl = $("bgLayer");
+        if (!bgEl) return;
+        bgEl.style.backgroundImage = `url("${src}")`;
+        bgEl.classList.add("active");
+      });
+
+      // 2. Layer 1 (Con đường nền chưa chạy đến) & Layer 2 (Con đường sau khi chạy qua - cây & hoa)
+      probeOptionalImage(["road-base.png", "road-base.webp", "road-base.jpg"], (src) => {
+        const img = $("roadBaseImg");
+        const svg = $("roadBaseSvg");
+        if (img && svg) {
+          img.src = src;
+          img.style.display = "block";
+          svg.style.display = "none";
+        }
+      });
+
+      probeOptionalImage(["road-bloom.png", "road-bloom.webp", "road-bloom.jpg"], (src) => {
+        const img = $("roadBloomImg");
+        const svg = $("roadBloomSvg");
+        if (img && svg) {
+          img.src = src;
+          img.style.display = "block";
+          svg.style.display = "none";
+        }
+      });
+
+      // 3. Progress journey icons (farm-start.*, truck-mover.*, city-end.*)
+      probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg"], (src) => {
+        const img = $("farmStartImg");
+        const fb = $("farmStartFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+
+      probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg"], (src) => {
+        const img = $("truckMoverImg");
+        const fb = $("truckMoverFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+
+      probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg"], (src) => {
+        const img = $("cityEndImg");
+        const fb = $("cityEndFallback");
+        if (img && fb) {
+          img.src = src;
+          img.style.display = "block";
+          fb.style.display = "none";
+          if (img.parentElement) img.parentElement.classList.add("has-img");
+        }
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 0B. Rich Farm Watering & Sunlight Audio + Visual FX
+    // ---------------------------------------------------------
+    function playFarmSound(type) {
+      try {
+        const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCls) return;
+        if (!state.audioCtx) state.audioCtx = new AudioContextCls();
+        if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+
+        const ctx = state.audioCtx;
+        const now = ctx.currentTime;
+
+        if (type === "gold") {
+          const notes = [880, 1174.66, 1567.98, 1760];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.068);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.068);
+            gain.gain.linearRampToValueAtTime(0.18, now + idx * 0.068 + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.068 + 0.34);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.068);
+            osc.stop(now + idx * 0.068 + 0.36);
+          });
+        } else if (type === "harvest") {
+          const notes = [783.99, 1174.66];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.085);
+            gain.gain.linearRampToValueAtTime(0.17, now + idx * 0.085 + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.085 + 0.3);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.085);
+            osc.stop(now + idx * 0.085 + 0.32);
+          });
+        } else {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(145, now + 0.19);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        }
       } catch {}
     }
 
-    function getPassThreshold() {
-      return currentMode === "strict" ? 85 : 80;
-    }
+    function triggerFarmHarvestFx(cropEmoji, isGold = false) {
+      playFarmSound(isGold ? "gold" : "harvest");
+      const fxLayer = $("fxLayer");
+      if (!fxLayer) return;
 
-    function isWordPassed(word) {
-      return Number(scores[word.toLowerCase()] || 0) >= 80;
-    }
+      // 1. Warm Sunlight Radial Glow
+      const glow = document.createElement("div");
+      glow.className = "sun-glow-burst" + (isGold ? " gold" : "");
+      fxLayer.appendChild(glow);
+      setTimeout(() => glow.remove(), 980);
 
-    function getPhonemeStats(phonemeObj) {
-      let passedCount = 0;
-      for (const item of phonemeObj.words) {
-        if (isWordPassed(item.w)) passedCount++;
+      // 2. Rotating Sunbeams
+      const rayCount = isGold ? 12 : 8;
+      for (let i = 0; i < rayCount; i++) {
+        const ray = document.createElement("div");
+        ray.className = "sun-ray";
+        const deg = Math.round((360 / rayCount) * i);
+        ray.style.setProperty("--ray-deg", `${deg}deg`);
+        fxLayer.appendChild(ray);
+        setTimeout(() => ray.remove(), 880);
       }
+
+      // 3. Water Ripple Ring
+      const ripple = document.createElement("div");
+      ripple.className = "water-ripple";
+      fxLayer.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 880);
+
+      // 4. Sparkling Water Droplets Arching Outward
+      const dropCount = isGold ? 14 : 10;
+      for (let i = 0; i < dropCount; i++) {
+        const drop = document.createElement("div");
+        drop.className = "water-droplet";
+        const side = i % 2 === 0 ? 1 : -1;
+        const spread = 35 + Math.random() * 115;
+        const midX = side * spread * 0.55;
+        const endX = side * spread;
+        const midY = -(35 + Math.random() * 55);
+        const endY = 30 + Math.random() * 65;
+
+        drop.style.left = `calc(50% + ${(Math.random() - 0.5) * 40}px)`;
+        drop.style.top = `36%`;
+        drop.style.setProperty("--dx-mid", `${Math.round(midX)}px`);
+        drop.style.setProperty("--dy-mid", `${Math.round(midY)}px`);
+        drop.style.setProperty("--dx-end", `${Math.round(endX)}px`);
+        drop.style.setProperty("--dy-end", `${Math.round(endY)}px`);
+        drop.style.animationDelay = `${(i % 4) * 0.03}s`;
+
+        fxLayer.appendChild(drop);
+        setTimeout(() => drop.remove(), 950);
+      }
+
+      // 5. Harvested Crop / Golden Star Pop Badge
+      const badge = document.createElement("div");
+      badge.className = "crop-float-badge";
+      badge.textContent = isGold ? `${cropEmoji}⭐` : cropEmoji;
+      fxLayer.appendChild(badge);
+      setTimeout(() => badge.remove(), 980);
+    }
+
+    function triggerWeedFailFx() {
+      playFarmSound("fail");
+      const card = $("focusCard");
+      if (!card) return;
+      card.classList.remove("weed-shake");
+      void card.offsetWidth;
+      card.classList.add("weed-shake");
+    }
+
+    // ---------------------------------------------------------
+    // 1. Target Helper (Âm / Từ đơn / Câu)
+    // ---------------------------------------------------------
+    function getSelectedPhoneme() {
+      if (!state.phonemes.length) return null;
+      return state.phonemes.find((p) => p.id === state.selectedId) || state.phonemes[0];
+    }
+
+    function getActiveWord(p) {
+      if (!p || !Array.isArray(p.words) || !p.words.length) {
+        return { w: "", t: "", h: [], p: [], m: "" };
+      }
+      const idx = state.activeWordIdx[p.id] ?? 0;
+      return p.words[idx] || p.words[0];
+    }
+
+    function getCurrentTarget() {
+      const phoneme = getSelectedPhoneme();
+      if (!phoneme) return null;
+      const wordObj = getActiveWord(phoneme);
+      const phrases = wordObj.p || [];
+
+      if (state.practiceLevel === "phrase" && phrases.length > 0) {
+        const rawIdx = state.activePhraseIdxByPhoneme[phoneme.id] ?? 0;
+        const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
+        const [en, pIpa, vi] = phrases[safeIdx];
+        return {
+          level: "phrase",
+          isIsolatedPhoneme: false,
+          isPhrase: true,
+          phraseIdx: safeIdx,
+          text: en,
+          speakText: en,
+          ipa: pIpa || "",
+          vi: vi || "",
+          targetWord: wordObj.w,
+          homophones: [],
+          phoneme,
+          wordObj,
+          silenceMs: 750,
+        };
+      }
+
+      if (state.practiceLevel === "word") {
+        return {
+          level: "word",
+          isIsolatedPhoneme: false,
+          isPhrase: false,
+          phraseIdx: null,
+          text: wordObj.w,
+          speakText: wordObj.w,
+          ipa: wordObj.t,
+          vi: "",
+          targetWord: wordObj.w,
+          homophones: wordObj.h || [],
+          phoneme,
+          wordObj,
+          silenceMs: 550,
+        };
+      }
+
       return {
-        passedCount,
-        total: phonemeObj.words.length,
-        started: passedCount > 0,
-        mastered: passedCount === phonemeObj.words.length
+        level: "phoneme",
+        isIsolatedPhoneme: true,
+        isPhrase: false,
+        phraseIdx: null,
+        text: phoneme.ipa,
+        speakText: PHONEME_TTS_MAP[phoneme.ipa] || wordObj.w,
+        ipa: phoneme.ipa,
+        vi: "",
+        targetWord: wordObj.w,
+        homophones: [],
+        phoneme,
+        wordObj,
+        silenceMs: 550,
       };
     }
 
-    function renderPracticeCard() {
-      const pObj = IPA_DATA[currentPhonemeIdx];
-      const wObj = pObj.words[currentWordIdx] || pObj.words[0];
-
-      // Render word pills
-      wordPillsEl.innerHTML = "";
-      pObj.words.forEach((item, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        const passed = isWordPassed(item.w);
-        btn.className =
-          "word-pill" +
-          (passed ? " passed" : "") +
-          (idx === currentWordIdx ? " active" : "");
-        btn.textContent = (passed ? "✓ " : "") + item.w;
-        btn.addEventListener("click", () => {
-          currentWordIdx = idx;
-          hideResult();
-          renderPracticeCard();
-        });
-        wordPillsEl.appendChild(btn);
-      });
-
-      targetWordEl.textContent = wObj.w;
-      targetIpaEl.textContent = wObj.ipa;
-      targetMeaningEl.textContent = wObj.vi;
-      phonemeTipEl.textContent = pObj.tip;
-      btnWordLabelEl.textContent = wObj.w;
-      navCounterEl.textContent = `${currentPhonemeIdx + 1} / ${IPA_DATA.length}`;
+    function setPracticeLevel(level, phraseIdx = null) {
+      state.practiceLevel = level;
+      if (level === "phrase" && phraseIdx !== null) {
+        state.activePhraseIdxByPhoneme[state.selectedId] = phraseIdx;
+      }
+      clearResult();
+      renderBigCard();
     }
 
-    function renderPhonemeGrid() {
-      ipaGridEl.innerHTML = "";
-      const q = searchQuery.trim().toLowerCase();
+    function selectWordForPhoneme(wordIdx) {
+      const p = getSelectedPhoneme();
+      if (!p || !p.words[wordIdx]) return;
+      state.activeWordIdx[p.id] = wordIdx;
+      const wObj = p.words[wordIdx];
+      const pLen = wObj && Array.isArray(wObj.p) ? wObj.p.length : 0;
+      state.activePhraseIdxByPhoneme[p.id] = pLen > 0 ? Math.floor(Math.random() * pLen) : 0;
+      clearResult();
+      renderAll();
+    }
 
-      IPA_DATA.forEach((pObj, idx) => {
-        const stats = getPhonemeStats(pObj);
+    // Giữ nguyên state.practiceLevel (Âm / Từ đơn / Câu) khi chuyển sang âm khác
+    function selectPhoneme(id, popEnter = false) {
+      state.selectedId = id;
+      clearResult();
+      renderAll();
 
-        if (currentFilter === "unmastered" && stats.mastered) return;
-        if (
-          (currentFilter === "monophthong" ||
-            currentFilter === "diphthong" ||
-            currentFilter === "consonant") &&
-          pObj.category !== currentFilter
-        ) {
-          return;
-        }
+      if (popEnter) {
+        const card = $("focusCard");
+        card.classList.remove("card-enter");
+        void card.offsetWidth;
+        card.classList.add("card-enter");
+      }
+    }
 
-        if (q) {
-          const matchSym = pObj.symbol.toLowerCase().includes(q);
-          const matchEx = pObj.example.toLowerCase().includes(q);
-          const matchWord = pObj.words.some(
-            (item) =>
-              item.w.toLowerCase().includes(q) || item.vi.toLowerCase().includes(q)
-          );
-          if (!matchSym && !matchEx && !matchWord) return;
-        }
+    // ---------------------------------------------------------
+    // 2. Sequential Phoneme Navigation (1..44 Wrap-Around)
+    // ---------------------------------------------------------
+    function switchPhoneme(direction, popEnter = true) {
+      const total = state.phonemes.length;
+      if (!total) return;
+      const curIdx = Math.max(0, state.phonemes.findIndex((p) => p.id === state.selectedId));
+      const nextIdx = (((curIdx + direction) % total) + total) % total;
+      selectPhoneme(state.phonemes[nextIdx].id, popEnter);
+    }
 
-        const tile = document.createElement("div");
-        tile.className =
-          "ipa-tile" +
-          (idx === currentPhonemeIdx ? " active" : "") +
-          (stats.mastered ? " mastered" : stats.started ? " started" : "");
+    function tossAndSwitchPhoneme(direction) {
+      if (state.isSwiping || state.isRecording || !state.phonemes.length) return;
+      state.isSwiping = true;
+      const card = $("focusCard");
+      const overlay = $("cardSwipeOverlay");
 
-        tile.innerHTML = `
-          <span class="tile-star">${stats.mastered ? "★" : stats.started ? "✦" : "☆"}</span>
-          <div class="tile-symbol">${pObj.symbol}</div>
-          <div class="tile-emoji">${pObj.emoji}</div>
-          <div class="tile-word">${pObj.example}</div>
+      overlay.style.transition = "background-color 0.18s ease-out";
+      overlay.style.backgroundColor = direction > 0
+        ? "rgba(56, 189, 248, 0.26)"
+        : "rgba(167, 139, 250, 0.26)";
+
+      card.style.transition = "transform 0.34s ease-in, opacity 0.26s ease-in";
+      card.style.transform = `translate(${direction > 0 ? 720 : -720}px, 16px) rotate(${direction > 0 ? 26 : -26}deg)`;
+      card.style.opacity = "0";
+
+      setTimeout(() => {
+        card.style.transition = "none";
+        card.style.transform = "translate(0px, 0px) rotate(0deg)";
+        card.style.opacity = "1";
+        overlay.style.transition = "none";
+        overlay.style.backgroundColor = "transparent";
+        state.isSwiping = false;
+        switchPhoneme(direction, true);
+      }, 260);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Rendering Big Focus Card & 44-Plot Farm Directory
+    // ---------------------------------------------------------
+    function renderProgress() {
+      const total = state.phonemes.length;
+      const count = state.mastered.size;
+      const goldCount = state.goldStars.size;
+      const pct = total > 0 ? Math.min(100, Math.max(0, (count / total) * 100)) : 0;
+
+      $("progressText").textContent = `${count}/${total}`;
+
+      // Layer 2 (cây xanh & hoa nở) mở lộ dần từ trái sang phải theo % tiến độ
+      const bloomLayer = $("roadBloomLayer");
+      if (bloomLayer) {
+        const rightInset = Math.max(0, Math.min(100, 100 - pct));
+        const clipVal = `inset(0 ${rightInset}% 0 0)`;
+        bloomLayer.style.clipPath = clipVal;
+        bloomLayer.style.webkitClipPath = clipVal;
+      }
+
+      const allTab = document.querySelector('#categoryTabs .tab[data-cat="all"]');
+      if (allTab) allTab.textContent = `Tất cả (${total})`;
+
+      // Truck runs smoothly along the road lane in front of the 2-layer road
+      const truck = $("truckMover");
+      if (truck) {
+        truck.style.left = `clamp(15px, ${pct}%, calc(100% - 15px))`;
+      }
+
+      const goldBadge = $("goldCountBadge");
+      if (goldCount > 0) {
+        goldBadge.style.display = "inline-flex";
+        goldBadge.textContent = `⭐${goldCount}`;
+      } else {
+        goldBadge.style.display = "none";
+      }
+    }
+
+    function highlightTargetWord(phrase, targetWord) {
+      const safePhrase = escapeHtml(phrase);
+      if (!targetWord) return safePhrase;
+      const escapedWord = targetWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`\\b(${escapedWord}[a-z']*)\\b`, "gi");
+      return safePhrase.replace(regex, "<mark>$1</mark>");
+    }
+
+    function renderBigCard() {
+      const p = getSelectedPhoneme();
+      const hasData = Boolean(p && !state.isLoadingData && !state.loadError);
+      $("recordBtn").disabled = !hasData;
+      $("prevPhonemeBtn").disabled = !hasData;
+      $("nextPhonemeBtn").disabled = !hasData;
+      $("toggleMasterBtn").disabled = !hasData;
+
+      if (state.isLoadingData) {
+        $("focusTopIpa").textContent = "⏳ Đang tải...";
+        $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ ./phonemes.json...</div>`;
+        $("indexLabel").textContent = "Đang tải...";
+        return;
+      }
+
+      if (state.loadError || !p) {
+        $("focusTopIpa").textContent = "⚠️ Lỗi dữ liệu";
+        $("stageBox").innerHTML = `
+          <div style="padding:18px 10px;color:#fca5a5;font-size:0.86rem;">
+            Không tải được dữ liệu âm: ${escapeHtml(state.loadError || "Danh sách trống")}
+          </div>
+          <div class="stage-controls">
+            <button id="retryLoadBtn" class="btn" type="button">Tải lại dữ liệu</button>
+          </div>
         `;
+        $("retryLoadBtn").addEventListener("click", loadPhonemesFromJson);
+        $("indexLabel").textContent = "0 / 0";
+        return;
+      }
 
-        tile.addEventListener("click", () => {
-          currentPhonemeIdx = idx;
-          currentWordIdx = 0;
-          hideResult();
-          renderPracticeCard();
-          renderPhonemeGrid();
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        });
+      const wordIdx = state.activeWordIdx[p.id] ?? 0;
+      const wObj = getActiveWord(p);
+      const phrases = wObj.p || [];
+      const mastered = state.mastered.has(p.id);
+      const isGold = mastered && state.goldStars.has(p.id);
+      const cropIcon = mastered ? getCropForPhoneme(p.id) : "🌱";
 
-        ipaGridEl.appendChild(tile);
+      const focusCard = $("focusCard");
+      focusCard.classList.toggle("mastered", mastered);
+      focusCard.classList.toggle("gold-star", isGold);
+
+      $("focusTopIpa").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
+
+      const mBtn = $("toggleMasterBtn");
+      if (isGold) {
+        mBtn.textContent = `⭐ Đạt chuẩn`;
+        mBtn.className = "master-pill gold";
+      } else if (mastered) {
+        mBtn.textContent = `✓ Đã đạt`;
+        mBtn.className = "master-pill done";
+      } else {
+        mBtn.textContent = `○ Chưa đạt`;
+        mBtn.className = "master-pill";
+      }
+
+      document.querySelectorAll("#levelTabs .level-tab-btn").forEach((btn) => {
+        const lvl = btn.dataset.level;
+        btn.classList.toggle("active", lvl === state.practiceLevel);
+        if (lvl === "phrase") {
+          btn.disabled = phrases.length === 0;
+        }
       });
+
+      const stageBox = $("stageBox");
+      const catLabel = p.category === "monophthong" ? "Nguyên âm đơn" : p.category === "diphthong" ? "Nguyên âm đôi" : "Phụ âm";
+      const vClass = p.voicing === "Nguyên âm" ? "vowel" : p.voicing === "Vô thanh" ? "voiceless" : "voiced";
+
+      if (state.practiceLevel === "phoneme") {
+        stageBox.innerHTML = `
+          <div class="stage-main-ipa">${escapeHtml(p.ipa)}</div>
+          <div class="tag-row">
+            <span class="tag">${catLabel}</span>
+            <span class="tag ${vClass}">${escapeHtml(p.voicing)}</span>
+            ${p.ukNote ? `<span class="tag">${escapeHtml(p.ukNote)}</span>` : ""}
+          </div>
+          ${p.tip ? `<div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+          <div class="stage-controls">
+            <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+            <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+          </div>
+        `;
+        $("listenNormalBtn").addEventListener("click", () => {
+          const t = getCurrentTarget();
+          speakText(t.speakText, 0.9);
+        });
+        $("listenSlowBtn").addEventListener("click", () => {
+          const t = getCurrentTarget();
+          speakText(t.speakText, 0.4);
+        });
+      } else if (state.practiceLevel === "word") {
+        const wordPillsHtml = p.words.map((item, idx) => {
+          const isAct = idx === wordIdx;
+          return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}" data-widx="${idx}">${escapeHtml(item.w)}</button>`;
+        }).join("");
+
+        stageBox.innerHTML = `
+          <div class="phrase-pills" id="wordPills">${wordPillsHtml}</div>
+          <div class="stage-main-word">${escapeHtml(wObj.w)}</div>
+          <div class="stage-sub-ipa">${escapeHtml(wObj.t)}</div>
+          ${wObj.m ? `<div class="stage-sub-vi">${escapeHtml(wObj.m)}</div>` : ""}
+          ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+          <div class="stage-controls">
+            <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+            <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+          </div>
+        `;
+        $("wordPills").addEventListener("click", (e) => {
+          const btn = e.target.closest(".phrase-pill-btn");
+          if (!btn) return;
+          selectWordForPhoneme(Number(btn.dataset.widx));
+        });
+        $("listenNormalBtn").addEventListener("click", () => speakText(wObj.w, 1.0));
+        $("listenSlowBtn").addEventListener("click", () => speakText(wObj.w, 0.4));
+      } else if (phrases.length === 0) {
+        stageBox.innerHTML = `
+          <div style="padding:18px 10px;color:var(--muted);font-size:0.88rem;">
+            Chưa có câu ví dụ (cột <strong>en</strong>) cho từ <strong>${escapeHtml(wObj.w || p.ipa)}</strong>.
+          </div>
+          <div class="stage-controls">
+            <button id="switchToWordBtn" class="btn" type="button">Chuyển sang Từ đơn</button>
+          </div>
+        `;
+        $("switchToWordBtn").addEventListener("click", () => setPracticeLevel("word"));
+      } else {
+        const rawIdx = state.activePhraseIdxByPhoneme[p.id] ?? 0;
+        const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
+        const [en, pIpa, vi] = phrases[safeIdx];
+        const pillsHtml = phrases.map((ph, idx) => {
+          const isPassed = state.masteredPhrases.has(normalizeForMatch(ph[0]));
+          const isAct = idx === safeIdx;
+          return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}${isPassed ? " passed" : ""}" data-pidx="${idx}">${isPassed ? "✓ " : ""}Câu ${idx + 1}</button>`;
+        }).join("");
+
+        stageBox.innerHTML = `
+          <div class="phrase-pills" id="phrasePills">${pillsHtml}</div>
+          <div class="stage-main-phrase">${highlightTargetWord(en, wObj.w)}</div>
+          ${pIpa ? `<div class="stage-sub-ipa">${escapeHtml(pIpa)}</div>` : ""}
+          ${vi ? `<div class="stage-sub-vi">${escapeHtml(vi)}</div>` : ""}
+          ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+          <div class="stage-controls">
+            <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+            <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+          </div>
+        `;
+        $("phrasePills").addEventListener("click", (e) => {
+          const btn = e.target.closest(".phrase-pill-btn");
+          if (!btn) return;
+          setPracticeLevel("phrase", Number(btn.dataset.pidx));
+        });
+        $("listenNormalBtn").addEventListener("click", () => speakText(en, 0.94));
+        $("listenSlowBtn").addEventListener("click", () => speakText(en, 0.4));
+      }
+
+      const target = getCurrentTarget();
+      $("autoStopLabel").textContent = target.isPhrase
+        ? "Tự ngắt sau 750ms im lặng cuối"
+        : "Tự ngắt sau 550ms im lặng cuối";
+      updateRecordButton(state.isRecording);
+
+      document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      });
+
+      const curIdx = Math.max(0, state.phonemes.findIndex((item) => item.id === p.id));
+      $("indexLabel").textContent = `${curIdx + 1} / ${state.phonemes.length}`;
     }
 
-    function hideResult() {
-      resultBoxEl.className = "result-box";
+    function renderGrid() {
+      if (state.isLoadingData) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--muted);font-size:0.84rem;">Đang tải danh sách âm...</div>`;
+        return;
+      }
+      if (state.loadError) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:#fca5a5;font-size:0.84rem;">Lỗi tải dữ liệu. Bấm "Tải lại dữ liệu" ở khung trên.</div>`;
+        return;
+      }
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.phonemes.filter((p) => {
+        if (state.category === "unlearned" && state.mastered.has(p.id)) return false;
+        if (state.category !== "all" && state.category !== "unlearned" && p.category !== state.category) return false;
+        if (!q) return true;
+        return (
+          p.ipa.toLowerCase().includes(q) ||
+          p.tip.toLowerCase().includes(q) ||
+          p.words.some((item) => item.w.toLowerCase().includes(q))
+        );
+      });
+
+      gridEl.innerHTML = "";
+      if (!filtered.length) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--muted);font-size:0.84rem;">Không có âm phù hợp.</div>`;
+        return;
+      }
+
+      filtered.forEach((p) => {
+        const wObj = getActiveWord(p);
+        const card = document.createElement("button");
+        card.type = "button";
+        const isSelected = p.id === state.selectedId;
+        const isMastered = state.mastered.has(p.id);
+        const isGold = isMastered && state.goldStars.has(p.id);
+        const justBloomed = state.justBloomedId === p.id;
+        card.className = `card${isSelected ? " selected" : ""}${isMastered ? " mastered" : ""}${isGold ? " gold-star" : ""}${justBloomed ? " just-bloomed" : ""}`;
+
+        const dotClass = p.voicing === "Nguyên âm" ? "v-vowel" : p.voicing === "Vô thanh" ? "v-voiceless" : "v-voiced";
+        const crop = isMastered ? getCropForPhoneme(p.id) : "🌱";
+        card.innerHTML = `
+          ${!isMastered ? `<span class="voicing-dot ${dotClass}"></span>` : ""}
+          ${isGold ? `<span class="star-badge">⭐</span>` : ""}
+          <span class="ipa-symbol">${escapeHtml(p.ipa)}</span>
+          <span class="crop-icon">${crop}</span>
+          <span class="card-word">${escapeHtml(wObj.w)}</span>
+        `;
+        card.addEventListener("click", () => {
+          selectPhoneme(p.id, true);
+          $("focusScene").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+        gridEl.appendChild(card);
+      });
+
+      if (state.justBloomedId !== null) {
+        state.justBloomedId = null;
+      }
     }
 
-    function speakText(text, rate = 0.95) {
+    function renderAll() {
+      renderProgress();
+      renderBigCard();
+      renderGrid();
+    }
+
+    function markMastered(id, value = true, options = {}) {
+      const { score = null, withFx = false } = options;
+      const wasMastered = state.mastered.has(id);
+      const wasGold = state.goldStars.has(id);
+      let upgradedToGold = false;
+
+      if (value) {
+        state.mastered.add(id);
+        if (typeof score === "number" && score >= 90) {
+          state.goldStars.add(id);
+          if (!wasGold) upgradedToGold = true;
+        }
+        if (!wasMastered || upgradedToGold) {
+          state.justBloomedId = id;
+        }
+      } else {
+        state.mastered.delete(id);
+        state.goldStars.delete(id);
+      }
+
+      localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
+      localStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
+
+      if (value && withFx) {
+        const isGoldNow = state.goldStars.has(id);
+        triggerFarmHarvestFx(getCropForPhoneme(id), isGoldNow);
+      }
+
+      renderProgress();
+      renderBigCard();
+      renderGrid();
+    }
+
+    function markPhrasePassed(phraseText) {
+      const k = normalizeForMatch(phraseText);
+      if (!k) return;
+      state.masteredPhrases.add(k);
+      localStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
+      renderBigCard();
+    }
+
+    // ---------------------------------------------------------
+    // 5. Text-to-Speech (ONLY triggered when user clicks Nghe)
+    // ---------------------------------------------------------
+    function loadPreferredVoice() {
       if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
+      const voices = speechSynthesis.getVoices();
+      if (!voices.length) return;
+      const usVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
+      state.preferredVoice =
+        usVoices.find((v) => /samantha|google us english|alex|allison|ava/i.test(v.name)) ||
+        usVoices[0] ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+        null;
+    }
+
+    if ("speechSynthesis" in window) {
+      loadPreferredVoice();
+      speechSynthesis.onvoiceschanged = loadPreferredVoice;
+    }
+
+    function speakText(text, rate = 1.0) {
+      if (!("speechSynthesis" in window) || !text) return;
+      speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = "en-US";
       utter.rate = rate;
-      const voices = window.speechSynthesis.getVoices();
-      const preferred =
-        voices.find((v) => /en[-_]US/i.test(v.lang) && /Samantha|Daniel|Alex|Google US/i.test(v.name)) ||
-        voices.find((v) => /en[-_]US/i.test(v.lang)) ||
-        voices.find((v) => /^en/i.test(v.lang));
-      if (preferred) utter.voice = preferred;
-      window.speechSynthesis.speak(utter);
+      if (state.preferredVoice) utter.voice = state.preferredVoice;
+      speechSynthesis.speak(utter);
     }
 
-    // Nén blob ghi âm -> WAV 16kHz Mono 16-bit PCM + tự cắt khoảng lặng 2 đầu
-    async function audioBlobToTrimmedWavBase64(audioBlob) {
-      const arrayBuffer = await audioBlob.arrayBuffer();
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
+    // ---------------------------------------------------------
+    // 6. On-Demand Mic, Sensitive VAD, Silence Trim & 16kHz WAV Export (Azure Ready)
+    // ---------------------------------------------------------
+    function pickSupportedMime() {
+      if (typeof MediaRecorder === "undefined") return "";
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+      return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    }
 
+    // Mở mic đúng lúc bấm đọc và giải phóng hoàn toàn sau khi xong (không giữ mic chạy ngầm)
+    async function acquireFreshStream() {
+      releaseActiveStream();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      state.activeStream = stream;
+      return stream;
+    }
+
+    function releaseActiveStream() {
+      if (state.activeStream) {
+        state.activeStream.getTracks().forEach((t) => t.stop());
+        state.activeStream = null;
+      }
+      $("meterBar").style.width = "0%";
+    }
+
+    function resetSpeechStats() {
+      state.speechStats = {
+        measured: false,
+        heardVoice: false,
+        peakRms: 0,
+        voicedMs: 0,
+        noiseFloor: 0.008,
+        firstVoiceOffsetSec: null,
+      };
+    }
+
+    // Không giới hạn thời gian cứng — chỉ tự ngắt sau silenceMs im lặng cuối câu (nếu bật) hoặc khi bấm dừng
+    function startVadMonitor(stream, silenceMs, onSilenceStop) {
       try {
-        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-        const numChannels = audioBuffer.numberOfChannels;
-        const length = audioBuffer.length;
-        const sampleRate = audioBuffer.sampleRate;
+        const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+        if (!state.audioCtx) state.audioCtx = new AudioContextCls();
+        if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+        const source = state.audioCtx.createMediaStreamSource(stream);
+        const analyser = state.audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        state.analyser = analyser;
 
-        const mono = new Float32Array(length);
-        for (let ch = 0; ch < numChannels; ch++) {
-          const chData = audioBuffer.getChannelData(ch);
-          for (let i = 0; i < length; i++) {
-            mono[i] += chData[i] / numChannels;
+        const data = new Uint8Array(analyser.fftSize);
+        let heardVoice = false;
+        let silenceStart = 0;
+        const startTime = performance.now();
+        let lastFrameTime = startTime;
+        let floorInitialized = false;
+
+        function tick() {
+          if (!state.isRecording) {
+            $("meterBar").style.width = "0%";
+            try { source.disconnect(); } catch {}
+            return;
+          }
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = (data[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / data.length);
+          const now = performance.now();
+          const elapsed = now - startTime;
+          const dt = Math.min(80, Math.max(0, now - lastFrameTime));
+          lastFrameTime = now;
+
+          state.speechStats.measured = true;
+          if (rms > state.speechStats.peakRms) {
+            state.speechStats.peakRms = rms;
+          }
+
+          if (elapsed >= 120 && rms > 0.0005) {
+            if (!floorInitialized && rms < 0.065) {
+              state.speechStats.noiseFloor = Math.min(0.065, Math.max(0.003, rms));
+              floorInitialized = true;
+            } else if (floorInitialized) {
+              if (rms < state.speechStats.noiseFloor) {
+                state.speechStats.noiseFloor = Math.max(0.003, state.speechStats.noiseFloor * 0.8 + rms * 0.2);
+              } else if (rms < state.speechStats.noiseFloor * 1.35) {
+                state.speechStats.noiseFloor = Math.min(0.065, state.speechStats.noiseFloor * 0.96 + rms * 0.04);
+              }
+            }
+          }
+
+          const speechThreshold = Math.max(0.011, state.speechStats.noiseFloor * 1.45);
+
+          $("meterBar").style.width = Math.min(100, Math.round(rms * 550)) + "%";
+
+          if (rms > speechThreshold) {
+            if (state.speechStats.firstVoiceOffsetSec === null) {
+              state.speechStats.firstVoiceOffsetSec = Math.max(0, elapsed / 1000);
+            }
+            state.speechStats.voicedMs += dt;
+            silenceStart = 0;
+            if (state.speechStats.voicedMs >= 65) {
+              state.speechStats.heardVoice = true;
+              heardVoice = true;
+              $("meterLabel").textContent = "Đang thu giọng đọc...";
+            }
+          } else if (heardVoice && $("autoStopCheck").checked) {
+            if (!silenceStart) silenceStart = now;
+            if (now - silenceStart >= silenceMs) {
+              try { source.disconnect(); } catch {}
+              onSilenceStop();
+              return;
+            }
+          }
+
+          state.vadRaf = requestAnimationFrame(tick);
+        }
+        state.vadRaf = requestAnimationFrame(tick);
+      } catch {}
+    }
+
+    // Box-averaged downsample to 16kHz mono (chuẩn Azure Speech REST API)
+    function downsampleMono(samples, inputRate, targetRate = 16000) {
+      if (!inputRate || inputRate <= targetRate) {
+        return { samples, sampleRate: inputRate || targetRate };
+      }
+      const ratio = inputRate / targetRate;
+      const newLen = Math.max(1, Math.floor(samples.length / ratio));
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+        let acc = 0;
+        let count = 0;
+        for (let j = start; j < end; j++) {
+          acc += samples[j];
+          count++;
+        }
+        out[i] = count > 0 ? acc / count : samples[start];
+      }
+      return { samples: out, sampleRate: targetRate };
+    }
+
+    // Encode mono 16-bit PCM WAV from Float32Array
+    function encodeMonoWav(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, samples.length * 2, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    // Cắt khoảng lặng 2 đầu + LUÔN xuất WAV 16kHz Mono chuẩn cho Azure Speech
+    async function analyzeAndTrimAudio(rawBlob) {
+      try {
+        const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCls) {
+          return { hasSpeech: rawBlob.size >= 400, blob: rawBlob };
+        }
+        if (!state.audioCtx) state.audioCtx = new AudioContextCls();
+        if (state.audioCtx.state === "suspended") await state.audioCtx.resume();
+
+        const arrBuf = await rawBlob.arrayBuffer();
+        const audioBuf = await state.audioCtx.decodeAudioData(arrBuf);
+        const sr = audioBuf.sampleRate;
+        const numCh = audioBuf.numberOfChannels;
+        const len = audioBuf.length;
+
+        // Gộp tất cả kênh về Mono
+        const ch = new Float32Array(len);
+        for (let c = 0; c < numCh; c++) {
+          const chData = audioBuf.getChannelData(c);
+          for (let i = 0; i < len; i++) {
+            ch[i] += chData[i] / numCh;
           }
         }
 
-        // Cắt khoảng lặng đầu/cuối, giữ đệm 80ms để bảo toàn phụ âm bật /p, t, k/
-        const threshold = 0.012;
-        const padSamples = Math.floor(sampleRate * 0.08);
-        let start = 0;
-        let end = length - 1;
-
-        while (start < length && Math.abs(mono[start]) < threshold) start++;
-        while (end > start && Math.abs(mono[end]) < threshold) end--;
-
-        if (start >= end) {
-          start = 0;
-          end = length - 1;
-        } else {
-          start = Math.max(0, start - padSamples);
-          end = Math.min(length - 1, end + padSamples);
+        let peak = 0;
+        for (let i = 0; i < ch.length; i++) {
+          const abs = Math.abs(ch[i]);
+          if (abs > peak) peak = abs;
         }
 
-        const trimmed = mono.subarray(start, end + 1);
+        // Frame-level RMS scan (10ms frames)
+        const frameSize = Math.max(1, Math.floor(sr * 0.01));
+        const totalFrames = Math.floor(ch.length / frameSize);
+        const frameRmsList = new Float32Array(totalFrames);
+        const nonZeroRms = [];
 
-        // Resample về 16,000 Hz chuẩn Azure Speech
-        const targetRate = 16000;
-        const targetLength = Math.max(1, Math.round((trimmed.length * targetRate) / sampleRate));
-        const resampled = new Float32Array(targetLength);
-        const ratio = trimmed.length / targetLength;
-
-        for (let i = 0; i < targetLength; i++) {
-          const pos = i * ratio;
-          const idx = Math.floor(pos);
-          const frac = pos - idx;
-          const s0 = trimmed[idx] || 0;
-          const s1 = trimmed[idx + 1] !== undefined ? trimmed[idx + 1] : s0;
-          resampled[i] = s0 + (s1 - s0) * frac;
+        for (let f = 0; f < totalFrames; f++) {
+          let sum = 0;
+          const base = f * frameSize;
+          for (let j = 0; j < frameSize; j++) {
+            const v = ch[base + j];
+            sum += v * v;
+          }
+          const r = Math.sqrt(sum / frameSize);
+          frameRmsList[f] = r;
+          if (r > 0.0002) nonZeroRms.push(r);
         }
 
-        // Tạo WAV header
-        const dataBytes = resampled.length * 2;
-        const wavBuffer = new ArrayBuffer(44 + dataBytes);
-        const view = new DataView(wavBuffer);
+        nonZeroRms.sort((a, b) => a - b);
+        const p20 = nonZeroRms.length ? nonZeroRms[Math.floor(nonZeroRms.length * 0.2)] : 0.005;
+        const noiseFloor = Math.min(0.065, Math.max(0.003, p20));
+        const onsetThreshold = Math.max(0.010, noiseFloor * 1.65);
 
-        const writeStr = (offset, str) => {
-          for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-        };
+        let firstSpeechFrame = -1;
+        let lastSpeechFrame = -1;
+        let voicedFrames = 0;
+        for (let f = 0; f < totalFrames; f++) {
+          if (frameRmsList[f] >= onsetThreshold) {
+            voicedFrames++;
+            const isConfirmed =
+              (f + 1 < totalFrames && frameRmsList[f + 1] >= onsetThreshold * 0.85) ||
+              frameRmsList[f] >= onsetThreshold * 1.35;
+            if (firstSpeechFrame === -1 && isConfirmed) firstSpeechFrame = f;
+            if (isConfirmed) lastSpeechFrame = f;
+          }
+        }
+        if (firstSpeechFrame === -1 && voicedFrames > 0) {
+          for (let f = 0; f < totalFrames; f++) {
+            if (frameRmsList[f] >= onsetThreshold) {
+              firstSpeechFrame = f;
+              break;
+            }
+          }
+        }
+        if (lastSpeechFrame === -1) lastSpeechFrame = totalFrames - 1;
 
-        writeStr(0, "RIFF");
-        view.setUint32(4, 36 + dataBytes, true);
-        writeStr(8, "WAVE");
-        writeStr(12, "fmt ");
-        view.setUint32(16, 16, true);
-        view.setUint16(20, 1, true);
-        view.setUint16(22, 1, true);
-        view.setUint32(24, targetRate, true);
-        view.setUint32(28, targetRate * 2, true);
-        view.setUint16(32, 2, true);
-        view.setUint16(34, 16, true);
-        writeStr(36, "data");
-        view.setUint32(40, dataBytes, true);
+        const voicedDurationMs = voicedFrames * 10;
+        const hasSpeech =
+          (peak >= 0.012 && voicedDurationMs >= 50) ||
+          (state.speechStats.measured && state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011);
 
-        let offset = 44;
-        for (let i = 0; i < resampled.length; i++, offset += 2) {
-          const clamped = Math.max(-1, Math.min(1, resampled[i]));
-          view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+        if (!hasSpeech) {
+          return { hasSpeech: false, blob: rawBlob };
         }
 
-        const bytes = new Uint8Array(wavBuffer);
-        let binary = "";
-        const chunkSize = 0x8000;
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-        }
-        return btoa(binary);
-      } finally {
-        if (ctx.state !== "closed") await ctx.close().catch(() => {});
+        // Cắt khoảng lặng thừa hai đầu (giữ đệm 120ms để bảo toàn phụ âm bật /p, t, k/ và tiết kiệm quota Azure)
+        const padSamples = Math.floor(sr * 0.12);
+        const startSample = firstSpeechFrame > 14
+          ? Math.max(0, firstSpeechFrame * frameSize - padSamples)
+          : 0;
+        const endSample = (totalFrames - 1 - lastSpeechFrame) > 16
+          ? Math.min(ch.length, (lastSpeechFrame + 1) * frameSize + padSamples)
+          : ch.length;
+
+        const finalSlice = (endSample - startSample > sr * 0.14)
+          ? ch.subarray(startSample, endSample)
+          : ch;
+
+        // Luôn đưa về 16,000 Hz Mono PCM WAV chuẩn Azure Speech
+        const { samples: dsSamples, sampleRate: dsRate } = downsampleMono(finalSlice, sr, 16000);
+        const wavBlob = encodeMonoWav(dsSamples, dsRate);
+        return { hasSpeech: true, blob: wavBlob };
+      } catch {
+        const fallbackOk = state.speechStats.measured
+          ? state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011
+          : rawBlob.size >= 450;
+        return { hasSpeech: fallbackOk, blob: rawBlob };
       }
     }
 
-    function cleanupAudioMonitors() {
-      if (vadRafId) {
-        cancelAnimationFrame(vadRafId);
-        vadRafId = null;
+    // ---------------------------------------------------------
+    // 7. Strict Browser Speech Recognition (for Hybrid / Nhanh)
+    // ---------------------------------------------------------
+    const SpeechRecognitionCls = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+    const CONTRACTIONS = [
+      [/\bi'm\b/g, "i am"],
+      [/\byou've\b/g, "you have"],
+      [/\byou're\b/g, "you are"],
+      [/\bwe're\b/g, "we are"],
+      [/\bwe'll\b/g, "we will"],
+      [/\bthey're\b/g, "they are"],
+      [/\bshe's\b/g, "she is"],
+      [/\bhe's\b/g, "he is"],
+      [/\bit's\b/g, "it is"],
+      [/\bdon't\b/g, "do not"],
+      [/\bcan't\b/g, "cannot"],
+      [/\bwon't\b/g, "will not"],
+      [/\bdoesn't\b/g, "does not"],
+    ];
+
+    function normalizeForMatch(str) {
+      let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
+      CONTRACTIONS.forEach(([re, rep]) => { s = s.replace(re, rep); });
+      return s
+        .replace(/-/g, " ")
+        .replace(/[^a-z0-9\s]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function lcsLength(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          dp[i][j] = a[i - 1] === b[j - 1]
+            ? dp[i - 1][j - 1] + 1
+            : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
       }
-      if (maxDurationTimer) {
-        clearTimeout(maxDurationTimer);
-        maxDurationTimer = null;
+      return dp[m][n];
+    }
+
+    function matchBrowserTranscript(alternatives, target) {
+      if (target.isIsolatedPhoneme) {
+        return { matched: false, heard: alternatives[0]?.transcript || "", confidence: 0, ratio: 0 };
       }
-      if (vadAudioCtx && vadAudioCtx.state !== "closed") {
-        vadAudioCtx.close().catch(() => {});
+
+      const alt = alternatives[0];
+      if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
+
+      const hasRawConf = typeof alt.confidence === "number" && alt.confidence > 0;
+      const conf = hasRawConf ? alt.confidence : 0.9;
+      const confPass = !hasRawConf || conf >= 0.82;
+
+      if (!target.isPhrase) {
+        const targetNorm = normalizeForMatch(target.text);
+        const validSet = new Set([targetNorm, ...(target.homophones || []).map(normalizeForMatch)]);
+        const transcript = normalizeForMatch(alt.transcript);
+        if (validSet.has(transcript) && confPass) {
+          return { matched: true, heard: alt.transcript, confidence: conf, ratio: 1 };
+        }
+        return { matched: false, heard: alt.transcript || "", confidence: conf, ratio: 0 };
       }
-      vadAudioCtx = null;
-      if (activeStream) {
-        activeStream.getTracks().forEach((t) => t.stop());
-        activeStream = null;
+
+      const targetTokens = normalizeForMatch(target.text).split(" ").filter(Boolean);
+      const heardTokens = normalizeForMatch(alt.transcript).split(" ").filter(Boolean);
+      if (!heardTokens.length || !targetTokens.length) {
+        return { matched: false, heard: alt.transcript || "", confidence: 0, ratio: 0 };
+      }
+      const common = lcsLength(targetTokens, heardTokens);
+      const denom = Math.max(targetTokens.length, heardTokens.length);
+      const ratio = common / denom;
+      if (ratio === 1 && confPass) {
+        return { matched: true, heard: alt.transcript, confidence: conf, ratio };
+      }
+      return { matched: false, heard: alt.transcript || "", confidence: conf, ratio };
+    }
+
+    // ---------------------------------------------------------
+    // 8. Azure Speech Pronunciation Grading (Cloudflare /api/grade)
+    // ---------------------------------------------------------
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || "");
+          const idx = res.indexOf(",");
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function callCloudflareApi(payload) {
+      const res = await fetch("/api/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const ct = res.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        throw new Error("Endpoint /api/grade không trả về JSON.");
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Lỗi Cloudflare API (${res.status})`);
+      }
+      return { ...data, via: data.modelUsed || "Azure Speech" };
+    }
+
+    async function gradeWithAI(blob, target) {
+      if (state.gradingInFlight) return;
+      state.gradingInFlight = true;
+      const t0 = performance.now();
+      showResult("neutral", "⏳ Đang phân tích sóng âm...", "Azure Speech", "Đang đo từng âm vị IPA & độ rõ...");
+
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const payload = {
+          text: target.text,
+          word: target.text,
+          targetWord: target.targetWord,
+          ipa: target.ipa,
+          targetPhoneme: target.phoneme.ipa,
+          isIsolatedPhoneme: target.isIsolatedPhoneme,
+          isPhrase: target.isPhrase,
+          mimeType: "audio/wav",
+          audioBase64,
+        };
+
+        const result = await callCloudflareApi(payload);
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+        const heardLine = result.heard ? `Hệ thống nghe thành: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
+
+        // Chip điểm từng âm vị từ Azure Speech (nếu có)
+        let phonemeHtml = "";
+        if (Array.isArray(result.phonemes) && result.phonemes.length > 0) {
+          const pills = result.phonemes.map((ph) => {
+            const color = ph.score >= 80 ? "#4ade80" : ph.score >= 60 ? "#facc15" : "#f87171";
+            const border = ph.score >= 80 ? "rgba(34,197,94,0.4)" : ph.score >= 60 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
+            return `<span style="display:inline-block;padding:1px 6px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}</span>`;
+          }).join("");
+          phonemeHtml = `<div style="margin:5px 0 4px;">${pills}</div>`;
+        }
+
+        const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong>${phonemeHtml}<br/>${escapeHtml(result.tip)}`;
+
+        if (result.ok) {
+          const isGold = result.score >= 90;
+          const crop = getCropForPhoneme(target.phoneme.id);
+          markMastered(target.phoneme.id, true, { score: result.score, withFx: true });
+          if (target.isPhrase) {
+            markPhrasePassed(target.text);
+          }
+          const title = isGold
+            ? `⭐ Thu hoạch Sao Vàng! ${crop} (${result.score}/100)`
+            : `✅ Thu hoạch ${crop}! (${result.score}/100)`;
+          showResult(
+            isGold ? "gold" : "pass",
+            title,
+            `${result.via} • ${elapsed}s`,
+            bodyHtml,
+            false
+          );
+        } else {
+          triggerWeedFailFx();
+          showResult("fail", `❌ Chưa đạt (${result.score}/100)`, `${result.via} • ${elapsed}s`, bodyHtml, false);
+        }
+      } catch (err) {
+        triggerWeedFailFx();
+        showResult("error", "⚠️ Không chấm được bằng Azure Speech", "Lỗi kết nối", escapeHtml(err.message), false);
+      } finally {
+        state.gradingInFlight = false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 9. Record & Grade Controller (On-Demand Mic + Reliable SpeechRecognition)
+    // ---------------------------------------------------------
+    function cleanupSpeechRec() {
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
+      if (state.speechRec) {
+        const oldRec = state.speechRec;
+        state.speechRec = null;
+        try {
+          oldRec.onresult = null;
+          oldRec.onerror = null;
+          oldRec.onend = null;
+          oldRec.onaudiostart = null;
+          oldRec.onspeechstart = null;
+          oldRec.abort();
+        } catch {}
+      }
+    }
+
+    function describeSpeechError(errCode) {
+      switch (errCode) {
+        case "not-allowed":
+        case "service-not-allowed":
+          return {
+            title: "⚠️ Trình duyệt chặn nhận diện giọng nói",
+            badge: `Web Speech • ${errCode}`,
+            body: "Hãy cấp quyền <strong>Micro</strong> (và bật <strong>Dictation / Đọc chính tả</strong> nếu dùng Safari trên Mac/iPhone), hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.",
+          };
+        case "network":
+          return {
+            title: "⚠️ Trình duyệt không kết nối được máy chủ nhận diện giọng nói",
+            badge: "Web Speech • network",
+            body: "Trình duyệt hiện tại (như Brave/Arc hoặc mạng chặn Web Speech) không chạy được chế độ <strong>Nhanh</strong>. Hãy chuyển sang <strong>Chấm AI</strong> hoặc <strong>Hybrid</strong>.",
+          };
+        case "audio-capture":
+          return {
+            title: "⚠️ Không truy cập được Micro",
+            badge: "Web Speech • audio-capture",
+            body: "Micro đang bận hoặc chưa sẵn sàng. Hãy đóng ứng dụng khác dùng mic rồi thử lại.",
+          };
+        case "language-not-supported":
+          return {
+            title: "⚠️ Trình duyệt chưa hỗ trợ giọng en-US",
+            badge: "Web Speech",
+            body: "Hãy chuyển sang <strong>Chấm AI</strong> để chấm trực tiếp bằng Azure Speech.",
+          };
+        default:
+          return null;
+      }
+    }
+
+    function launchSpeechRecognition(target, effectiveMode, sessionId, allowRetry = true) {
+      cleanupSpeechRec();
+      const startedAt = performance.now();
+      let gotSpeechEvent = false;
+      let latestError = null;
+
+      try {
+        const rec = new SpeechRecognitionCls();
+        rec.lang = "en-US";
+        rec.interimResults = true;
+        rec.maxAlternatives = 3;
+        rec.continuous = false;
+        state.speechRec = rec;
+
+        rec.onaudiostart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang nghe — hãy đọc rõ...";
+            $("meterBar").style.width = "32%";
+          }
+        };
+
+        rec.onspeechstart = () => {
+          if (sessionId !== state.recSessionId || !state.isRecording) return;
+          gotSpeechEvent = true;
+          if (effectiveMode === "browser") {
+            $("meterLabel").textContent = "Đang thu giọng đọc...";
+            $("meterBar").style.width = "72%";
+          }
+        };
+
+        rec.onresult = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          gotSpeechEvent = true;
+
+          let finalTranscript = "";
+          let finalConf = 0;
+          let interimTranscript = "";
+          let lastAlts = [];
+
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const first = res?.[0];
+            if (!first) continue;
+            if (res.isFinal) {
+              finalTranscript += (finalTranscript ? " " : "") + first.transcript;
+              if (typeof first.confidence === "number" && first.confidence > 0) {
+                finalConf = first.confidence;
+              }
+            } else {
+              interimTranscript += (interimTranscript ? " " : "") + first.transcript;
+            }
+            if (i === event.results.length - 1) {
+              lastAlts = Array.from(res);
+            }
+          }
+
+          if (interimTranscript.trim()) {
+            state.speechInterimResult = matchBrowserTranscript(
+              [{ transcript: interimTranscript.trim(), confidence: 0 }],
+              target
+            );
+            if (effectiveMode === "browser" && state.isRecording) {
+              $("meterLabel").textContent = `Đang nghe: "${interimTranscript.trim()}"`;
+              $("meterBar").style.width = "88%";
+            }
+          }
+
+          if (finalTranscript.trim()) {
+            const alts = event.results.length === 1 && lastAlts.length
+              ? lastAlts
+              : [{ transcript: finalTranscript.trim(), confidence: finalConf }];
+            state.speechResult = matchBrowserTranscript(alts, target);
+            if (effectiveMode === "browser" && state.isRecording) {
+              stopRecording();
+            } else if (effectiveMode === "hybrid" && state.isRecording && state.speechResult.matched) {
+              setTimeout(() => {
+                if (sessionId === state.recSessionId && state.isRecording) stopRecording();
+              }, 160);
+            }
+          }
+        };
+
+        rec.onerror = (event) => {
+          if (sessionId !== state.recSessionId) return;
+          latestError = event?.error || "unknown";
+          state.speechError = latestError;
+        };
+
+        rec.onend = () => {
+          if (sessionId !== state.recSessionId) return;
+          const elapsed = performance.now() - startedAt;
+
+          if (
+            effectiveMode === "browser" &&
+            allowRetry &&
+            state.isRecording &&
+            elapsed < 350 &&
+            !gotSpeechEvent &&
+            !state.speechResult &&
+            !state.speechInterimResult &&
+            (!latestError || latestError === "aborted" || latestError === "no-speech")
+          ) {
+            state.speechError = null;
+            setTimeout(() => {
+              if (sessionId === state.recSessionId && state.isRecording) {
+                launchSpeechRecognition(target, effectiveMode, sessionId, false);
+              }
+            }, 140);
+            return;
+          }
+
+          state.speechEnded = true;
+          if (effectiveMode === "browser") {
+            finalizeBrowserOnly(target, sessionId);
+          }
+        };
+
+        rec.start();
+      } catch (err) {
+        state.speechError = err?.name || "start-failed";
+        state.speechEnded = true;
+        if (effectiveMode === "browser") {
+          finalizeBrowserOnly(target, sessionId);
+        }
+      }
+    }
+
+    async function startRecording() {
+      if (state.isRecording || state.gradingInFlight) return;
+      if ("speechSynthesis" in window) {
+        try { speechSynthesis.cancel(); } catch {}
+      }
+
+      const target = getCurrentTarget();
+      if (!target) return;
+      const sessionId = ++state.recSessionId;
+      state.lastRecordedTarget = target;
+      state.speechResult = null;
+      state.speechInterimResult = null;
+      state.speechError = null;
+      state.speechEnded = false;
+      state.audioChunks = [];
+      resetSpeechStats();
+      cleanupSpeechRec();
+
+      const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const effectiveMode = target.isIsolatedPhoneme
+        ? "ai"
+        : (state.mode === "hybrid" && isIOS ? "ai" : state.mode);
+      const useBrowser = (effectiveMode === "browser" || effectiveMode === "hybrid") && Boolean(SpeechRecognitionCls);
+      const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
+
+      if (effectiveMode === "browser" && !SpeechRecognitionCls) {
+        showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Hybrid</strong> hoặc <strong>Chấm AI</strong>.");
+        return;
+      }
+
+      if (effectiveMode === "browser") {
+        state.isRecording = true;
+        updateRecordButton(true);
+        clearResult();
+        $("meterLabel").textContent = "Đang khởi động nhận diện nhanh...";
+        launchSpeechRecognition(target, effectiveMode, sessionId, true);
+        return;
+      }
+
+      let stream = null;
+      if (useRecorder) {
+        try { stream = await acquireFreshStream(); }
+        catch {
+          showResult("error", "⚠️ Chưa cấp quyền Micro", "Micro", "Hãy cho phép trình duyệt dùng micro.");
+          return;
+        }
+      }
+
+      if (sessionId !== state.recSessionId) {
+        releaseActiveStream();
+        return;
+      }
+
+      state.isRecording = true;
+      updateRecordButton(true);
+      clearResult();
+      $("meterLabel").textContent = target.isIsolatedPhoneme && state.mode !== "ai"
+        ? "Âm đơn dùng Azure soi âm vị — hãy đọc..."
+        : "Đang thu — hãy đọc tự nhiên...";
+
+      if (useRecorder && stream) {
+        const mime = pickSupportedMime();
+        state.audioMimeType = mime || "audio/webm";
+        const options = { audioBitsPerSecond: 48000 };
+        if (mime) options.mimeType = mime;
+
+        const recorder = new MediaRecorder(stream, options);
+        state.mediaRecorder = recorder;
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
+        recorder.onstop = () => {
+          releaseActiveStream();
+          handleRecordingFinished(target, effectiveMode, sessionId);
+        };
+        recorder.start(100);
+
+        startVadMonitor(stream, target.silenceMs, () => {
+          if (state.isRecording && sessionId === state.recSessionId) stopRecording();
+        });
+      }
+
+      if (useBrowser) {
+        launchSpeechRecognition(target, effectiveMode, sessionId, false);
       }
     }
 
     function stopRecording() {
-      if (!isRecording) return;
-      isRecording = false;
-      btnRecordEl.classList.remove("recording");
-      if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        mediaRecorder.stop();
+      if (!state.isRecording) return;
+      const sessionId = state.recSessionId;
+      state.isRecording = false;
+      updateRecordButton(false);
+      if (state.vadRaf) cancelAnimationFrame(state.vadRaf);
+      $("meterBar").style.width = "0%";
+      $("meterLabel").textContent = "Đang xử lý...";
+
+      if (state.speechRec) {
+        try { state.speechRec.stop(); } catch {}
       }
-      cleanupAudioMonitors();
+
+      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+        state.mediaRecorder.stop();
+      } else {
+        releaseActiveStream();
+        const target = state.lastRecordedTarget || getCurrentTarget();
+        if (state.browserStopTimer) clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = setTimeout(() => {
+          finalizeBrowserOnly(target, sessionId);
+        }, 1400);
+      }
     }
 
-    async function startRecording() {
-      if (isGrading) return;
-      if (isRecording) {
-        stopRecording();
+    function finalizeBrowserOnly(target, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
+      if (state.browserFinalizedSessionId === sessionId) return;
+      state.browserFinalizedSessionId = sessionId;
+
+      if (state.browserStopTimer) {
+        clearTimeout(state.browserStopTimer);
+        state.browserStopTimer = null;
+      }
+      state.isRecording = false;
+      updateRecordButton(false);
+      releaseActiveStream();
+      $("meterBar").style.width = "0%";
+      $("meterLabel").textContent = "Bấm micro để đọc";
+
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
+      if (!sr || !sr.heard || !sr.heard.trim()) {
+        triggerWeedFailFx();
+        const errInfo = describeSpeechError(state.speechError);
+        if (errInfo) {
+          showResult("error", errInfo.title, errInfo.badge, errInfo.body, false);
+        } else {
+          showResult(
+            "fail",
+            "🔇 Chưa nghe thấy giọng đọc",
+            "Trình duyệt • Im lặng",
+            "Chưa nghe thấy giọng đọc. Hãy nói rõ gần micro rồi thử lại (hoặc chuyển sang <strong>Hybrid</strong>)."
+          );
+        }
         return;
       }
 
-      try {
-        activeStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-      } catch (err) {
-        micStatusEl.textContent = "Không truy cập được micro. Hãy cấp quyền micro cho trình duyệt.";
+      if (sr.matched) {
+        const crop = getCropForPhoneme(target.phoneme.id);
+        markMastered(target.phoneme.id, true, { withFx: true });
+        if (target.isPhrase) markPhrasePassed(target.text);
+        const pct = Math.round((sr.confidence || 0.9) * 100);
+        showResult(
+          "pass",
+          `✅ Thu hoạch ${crop}! ("${escapeHtml(sr.heard)}")`,
+          `Trình duyệt • ${pct}%`,
+          `Khớp <strong>${escapeHtml(target.text)}</strong>.`,
+          false
+        );
+      } else {
+        triggerWeedFailFx();
+        showResult(
+          "fail",
+          `❌ Chưa khớp "${escapeHtml(target.text)}"`,
+          "Trình duyệt",
+          `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.`
+        );
+      }
+    }
+
+    async function handleRecordingFinished(target, effectiveMode, sessionId = state.recSessionId) {
+      if (sessionId !== state.recSessionId) return;
+      $("meterLabel").textContent = "Bấm micro để đọc";
+      const rawBlob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
+
+      const { hasSpeech, blob: cleanBlob } = await analyzeAndTrimAudio(rawBlob);
+
+      if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+      state.lastBlob = cleanBlob;
+      state.lastBlobUrl = URL.createObjectURL(cleanBlob);
+
+      const audioEl = $("audioPlayback");
+      audioEl.src = state.lastBlobUrl;
+      audioEl.style.display = "inline-block";
+
+      if (!hasSpeech) {
+        cleanupSpeechRec();
+        triggerWeedFailFx();
+        showResult(
+          "fail",
+          "🔇 Chưa nghe thấy giọng đọc",
+          "Micro • Im lặng",
+          "Chưa nghe thấy giọng đọc. Hãy đọc rõ gần micro rồi thử lại."
+        );
         return;
       }
 
-      audioChunks = [];
-      isRecording = true;
-      btnRecordEl.classList.add("recording");
-      const currentW = IPA_DATA[currentPhonemeIdx].words[currentWordIdx].w;
-      btnRecordEl.innerHTML = `⏹️ Đang nghe "${currentW}"... (Bấm để dừng)`;
-      micStatusEl.textContent = "Đang thu âm...";
-
-      mediaRecorder = new MediaRecorder(activeStream);
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) audioChunks.push(e.data);
-      };
-
-      mediaRecorder.onstop = async () => {
-        const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-        await submitAudioForGrading(blob);
-      };
-
-      mediaRecorder.start();
-
-      // Theo dõi khoảng lặng 550ms sau khi đã phát hiện giọng nói
-      if (chkAutoStopEl.checked) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        vadAudioCtx = new AudioCtx();
-        const source = vadAudioCtx.createMediaStreamSource(activeStream);
-        const analyser = vadAudioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        source.connect(analyser);
-
-        const dataArray = new Uint8Array(analyser.fftSize);
-        let speechDetected = false;
-        let silenceStart = null;
-
-        const checkSilence = () => {
-          if (!isRecording) return;
-          analyser.getByteTimeDomainData(dataArray);
-          let sumSq = 0;
-          for (let i = 0; i < dataArray.length; i++) {
-            const v = (dataArray[i] - 128) / 128;
-            sumSq += v * v;
-          }
-          const rms = Math.sqrt(sumSq / dataArray.length);
-
-          if (rms > 0.025) {
-            speechDetected = true;
-            silenceStart = null;
-          } else if (speechDetected) {
-            if (!silenceStart) silenceStart = performance.now();
-            else if (performance.now() - silenceStart >= 550) {
-              stopRecording();
-              return;
-            }
-          }
-          vadRafId = requestAnimationFrame(checkSilence);
-        };
-        vadRafId = requestAnimationFrame(checkSilence);
+      if (effectiveMode === "ai") {
+        cleanupSpeechRec();
+        await gradeWithAI(cleanBlob, target);
+        return;
       }
 
-      // Giới hạn tối đa 7 giây tránh treo micro
-      maxDurationTimer = setTimeout(() => {
-        if (isRecording) stopRecording();
-      }, 7000);
+      if (!state.speechResult && !state.speechEnded && SpeechRecognitionCls) {
+        const waitMax = target.isPhrase ? 500 : 380;
+        const tStart = performance.now();
+        while (!state.speechResult && !state.speechEnded && performance.now() - tStart < waitMax) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
+      cleanupSpeechRec();
+
+      const sr = (state.speechResult && state.speechResult.heard)
+        ? state.speechResult
+        : state.speechInterimResult;
+
+      if (sr && sr.matched) {
+        const crop = getCropForPhoneme(target.phoneme.id);
+        markMastered(target.phoneme.id, true, { withFx: true });
+        if (target.isPhrase) markPhrasePassed(target.text);
+        const pct = Math.round((sr.confidence || 0.9) * 100);
+        showResult(
+          "pass",
+          `✅ Thu hoạch ${crop}! ("${escapeHtml(sr.heard)}")`,
+          `Hybrid • ${pct}%`,
+          `Khớp nhanh <strong>${escapeHtml(target.text)}</strong>. Bấm <strong>Nhờ AI soi kỹ</strong> để săn ⭐ Sao Vàng (≥90 điểm).`,
+          true
+        );
+      } else {
+        await gradeWithAI(cleanBlob, target);
+      }
     }
 
-    async function submitAudioForGrading(audioBlob) {
-      const pObj = IPA_DATA[currentPhonemeIdx];
-      const wObj = pObj.words[currentWordIdx];
+    function updateRecordButton(recording) {
+      const btn = $("recordBtn");
+      const target = getCurrentTarget();
+      if (!target) return;
+      btn.classList.toggle("recording", recording);
+      btn.classList.toggle("phrase-mode", target.isPhrase && !recording);
+      $("recordIcon").textContent = recording ? "⏹️" : "🎤";
+      if (recording) {
+        $("recordLabel").textContent = "Đang thu... (Bấm dừng)";
+      } else if (target.isIsolatedPhoneme) {
+        $("recordLabel").textContent = `Đọc âm: ${target.text}`;
+      } else if (target.isPhrase) {
+        const shortText = target.text.length > 30 ? target.text.slice(0, 29) + "…" : target.text;
+        $("recordLabel").textContent = `Đọc câu: "${shortText}"`;
+      } else {
+        $("recordLabel").textContent = `Đọc từ: "${target.text}"`;
+      }
+    }
 
-      isGrading = true;
-      btnRecordEl.disabled = true;
-      btnRecordEl.innerHTML = `⏳ Đang phân tích sóng âm "${wObj.w}"...`;
-      micStatusEl.textContent = "Đang gửi tới Azure Speech...";
+    function showResult(type, title, badge, bodyHtml, showAskAi = false) {
+      const card = $("resultCard");
+      card.className = "result-card show" + (type !== "neutral" ? " " + type : "");
+      $("resultTitle").innerHTML = title;
+      $("resultBadge").textContent = badge;
+      $("resultBody").innerHTML = bodyHtml;
+      $("askAiBtn").style.display = showAskAi && state.lastBlob ? "inline-flex" : "none";
+    }
 
-      if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
-      lastAudioUrl = URL.createObjectURL(audioBlob);
-      playbackAudioEl.src = lastAudioUrl;
+    function clearResult() {
+      $("resultCard").className = "result-card";
+      $("audioPlayback").style.display = "none";
+      $("askAiBtn").style.display = "none";
+    }
 
-      const t0 = performance.now();
+    function escapeHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
 
-      try {
-        const wavBase64 = await audioBlobToTrimmedWavBase64(audioBlob);
+    // ---------------------------------------------------------
+    // 10. Card Swipe-Toss Gesture (Sequential Phoneme Switch)
+    // ---------------------------------------------------------
+    (function setupCardSwipe() {
+      const card = $("focusCard");
+      const overlay = $("cardSwipeOverlay");
+      let startX = 0;
+      let startY = 0;
+      let currentX = 0;
+      let currentY = 0;
+      let isDragging = false;
+      let horizontalLocked = false;
 
-        const res = await fetch("/api/grade", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: wObj.w,
-            word: wObj.w,
-            ipa: wObj.ipa,
-            targetPhoneme: pObj.symbol,
-            isPhrase: false,
-            mimeType: "audio/wav",
-            audioBase64: wavBase64
-          })
-        });
+      card.addEventListener("pointerdown", (e) => {
+        if (state.isRecording || state.isSwiping || !state.phonemes.length) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const interactive = e.target.closest("button, input, select, audio, a, label");
+        if (interactive) return;
 
-        const data = await res.json();
-        const elapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
+        isDragging = true;
+        horizontalLocked = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        currentX = startX;
+        currentY = startY;
+      });
 
-        if (!res.ok || data.error) {
-          throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
+      card.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        currentX = e.clientX;
+        currentY = e.clientY;
+        const dx = currentX - startX;
+        const dy = currentY - startY;
+
+        if (!horizontalLocked) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+            isDragging = false;
+            return;
+          }
+          if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+            horizontalLocked = true;
+            try { card.setPointerCapture(e.pointerId); } catch {}
+            card.style.transition = "none";
+            overlay.style.transition = "none";
+          } else {
+            return;
+          }
         }
 
-        const score = Number(data.score || 0);
-        const threshold = getPassThreshold();
-        const passed = score >= threshold && data.ok !== false;
+        e.preventDefault();
+        const rotate = dx * 0.05;
+        card.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotate}deg)`;
 
-        // Lưu điểm cao nhất
-        const key = wObj.w.toLowerCase();
-        if (score > Number(scores[key] || 0)) {
-          scores[key] = score;
-          saveScores();
+        const opacity = Math.min(Math.hypot(dx, dy) / 100, 0.35);
+        if (dx > 0) {
+          overlay.style.backgroundColor = `rgba(56, 189, 248, ${opacity})`;
+        } else {
+          overlay.style.backgroundColor = `rgba(167, 139, 250, ${opacity})`;
         }
+      });
 
-        resultBoxEl.className = `result-box show ${passed ? "pass" : "fail"}`;
-        resultTitleEl.textContent = passed
-          ? `✅ Đạt chuẩn (${score}/100)`
-          : `❌ Chưa đạt (${score}/100)`;
-        engineBadgeEl.textContent = `${data.modelUsed || "Azure Speech"} • ${elapsedSec}s`;
-
-        const heardText = data.heard ? `"${data.heard}"` : "(không rõ từ)";
-        resultHeardEl.textContent = `Hệ thống nghe thành: ${heardText} • Điểm: ${score}/100`;
-
-        // Hiển thị điểm chi tiết từng âm vị
-        phonemeBreakdownEl.innerHTML = "";
-        if (Array.isArray(data.phonemes) && data.phonemes.length > 0) {
-          data.phonemes.forEach((ph) => {
-            const chip = document.createElement("span");
-            const tier = ph.score >= 80 ? "good" : ph.score >= 60 ? "mid" : "bad";
-            chip.className = `ph-chip ${tier}`;
-            chip.textContent = `/${ph.phoneme}/ ${ph.score}`;
-            phonemeBreakdownEl.appendChild(chip);
-          });
+      function finishDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (e && card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) {
+          try { card.releasePointerCapture(e.pointerId); } catch {}
         }
+        if (!horizontalLocked) return;
+        horizontalLocked = false;
 
-        resultTipEl.textContent = data.tip || "";
-        micStatusEl.textContent = "Bấm micro để đọc lại";
+        const dx = currentX - startX;
+        const dy = currentY - startY;
 
-        renderPracticeCard();
-        renderPhonemeGrid();
-
-        // Chế độ Nhanh: tự chuyển từ kế tiếp nếu đạt
-        if (passed && currentMode === "fast") {
+        if (dx > 60) {
+          state.isSwiping = true;
+          card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
+          card.style.transform = `translate(800px, ${dy + dy * 2}px) rotate(30deg)`;
+          card.style.opacity = "0";
           setTimeout(() => {
-            if (currentWordIdx < pObj.words.length - 1) {
-              currentWordIdx++;
-              renderPracticeCard();
-            }
-          }, 950);
+            card.style.transition = "none";
+            card.style.transform = "translate(0px, 0px) rotate(0deg)";
+            card.style.opacity = "1";
+            overlay.style.transition = "none";
+            overlay.style.backgroundColor = "transparent";
+            state.isSwiping = false;
+            switchPhoneme(1, true);
+          }, 280);
+        } else if (dx < -60) {
+          state.isSwiping = true;
+          card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
+          card.style.transform = `translate(-800px, ${dy + dy * 2}px) rotate(-30deg)`;
+          card.style.opacity = "0";
+          setTimeout(() => {
+            card.style.transition = "none";
+            card.style.transform = "translate(0px, 0px) rotate(0deg)";
+            card.style.opacity = "1";
+            overlay.style.transition = "none";
+            overlay.style.backgroundColor = "transparent";
+            state.isSwiping = false;
+            switchPhoneme(-1, true);
+          }, 280);
+        } else {
+          card.style.transition = "transform 0.22s ease-out";
+          card.style.transform = "translate(0px, 0px) rotate(0deg)";
+          overlay.style.transition = "background-color 0.2s ease-out";
+          overlay.style.backgroundColor = "transparent";
         }
-      } catch (err) {
-        resultBoxEl.className = "result-box show fail";
-        resultTitleEl.textContent = "⚠️ Lỗi kết nối chấm điểm";
-        engineBadgeEl.textContent = "Lỗi API";
-        resultHeardEl.textContent = "";
-        phonemeBreakdownEl.innerHTML = "";
-        resultTipEl.textContent = err.message || "Không thể kết nối tới /api/grade.";
-        micStatusEl.textContent = "Thử bấm micro lại";
-      } finally {
-        isGrading = false;
-        btnRecordEl.disabled = false;
-        const freshWord = IPA_DATA[currentPhonemeIdx].words[currentWordIdx].w;
-        btnRecordEl.innerHTML = `🎤 Đọc từ: "<span id="btnWordLabel">${freshWord}</span>"`;
       }
-    }
 
-    // Event bindings
-    btnRecordEl.addEventListener("click", startRecording);
+      card.addEventListener("pointerup", finishDrag);
+      card.addEventListener("pointercancel", finishDrag);
+    })();
 
-    document.getElementById("btnSpeakNormal").addEventListener("click", () => {
-      speakText(IPA_DATA[currentPhonemeIdx].words[currentWordIdx].w, 0.95);
+    // Khóa vuốt mép trái/phải & khóa kéo xuống đầu trang trên mobile
+    (function lockBrowserSwipeMistakes() {
+      let touchStartY = 0;
+
+      document.addEventListener("touchstart", (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        touchStartY = e.touches[0].clientY;
+        if (e.target && e.target.closest("button, input, select, audio, a, label")) return;
+        const x = e.touches[0].pageX;
+        if (x < 18 || x > window.innerWidth - 18) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      document.addEventListener("touchmove", (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - touchStartY;
+        const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+        if (scrollTop <= 0 && dy > 0) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    })();
+
+    // ---------------------------------------------------------
+    // 11. UI Events & Keyboard Shortcuts
+    // ---------------------------------------------------------
+    $("levelTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".level-tab-btn");
+      if (!btn || btn.disabled) return;
+      setPracticeLevel(btn.dataset.level, null);
     });
 
-    document.getElementById("btnSpeakSlow").addEventListener("click", () => {
-      speakText(IPA_DATA[currentPhonemeIdx].words[currentWordIdx].w, 0.55);
+    $("categoryTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      state.category = btn.dataset.cat;
+      document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.toggle("active", t === btn));
+      renderGrid();
     });
 
-    document.getElementById("btnPrevPhoneme").addEventListener("click", () => {
-      currentPhonemeIdx = (currentPhonemeIdx - 1 + IPA_DATA.length) % IPA_DATA.length;
-      currentWordIdx = 0;
-      hideResult();
-      renderPracticeCard();
-      renderPhonemeGrid();
+    $("searchInput").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      renderGrid();
     });
 
-    document.getElementById("btnNextPhoneme").addEventListener("click", () => {
-      currentPhonemeIdx = (currentPhonemeIdx + 1) % IPA_DATA.length;
-      currentWordIdx = 0;
-      hideResult();
-      renderPracticeCard();
-      renderPhonemeGrid();
+    $("modeSwitch").addEventListener("click", (e) => {
+      const btn = e.target.closest(".mode-btn");
+      if (!btn) return;
+      state.mode = btn.dataset.mode;
+      localStorage.setItem(STORAGE.mode, state.mode);
+      renderBigCard();
     });
 
-    document.querySelectorAll(".mode-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentMode = btn.dataset.mode;
-      });
+    $("recordBtn").addEventListener("click", () => (state.isRecording ? stopRecording() : startRecording()));
+
+    $("askAiBtn").addEventListener("click", () => {
+      if (!state.lastBlob) return;
+      const target = state.lastRecordedTarget || getCurrentTarget();
+      gradeWithAI(state.lastBlob, target);
     });
 
-    document.querySelectorAll(".filter-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentFilter = btn.dataset.filter;
-        renderPhonemeGrid();
-      });
+    $("toggleMasterBtn").addEventListener("click", () => {
+      if (state.selectedId == null) return;
+      const nextVal = !state.mastered.has(state.selectedId);
+      markMastered(state.selectedId, nextVal, { withFx: nextVal });
     });
 
-    searchInputEl.addEventListener("input", (e) => {
-      searchQuery = e.target.value;
-      renderPhonemeGrid();
+    $("resetProgressBtn").addEventListener("click", () => {
+      if (!confirm("Đặt lại toàn bộ khu vườn 44 âm?")) return;
+      state.mastered.clear();
+      state.goldStars.clear();
+      state.masteredPhrases.clear();
+      localStorage.removeItem(STORAGE.mastered);
+      localStorage.removeItem(STORAGE.goldStars);
+      localStorage.removeItem(STORAGE.masteredPhrases);
+      renderAll();
     });
 
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
-    }
+    $("prevPhonemeBtn").addEventListener("click", () => tossAndSwitchPhoneme(-1));
+    $("nextPhonemeBtn").addEventListener("click", () => tossAndSwitchPhoneme(1));
 
-    // Init
-    renderPracticeCard();
-    renderPhonemeGrid();
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const key = e.key.toLowerCase();
+      if (key === "r") { e.preventDefault(); state.isRecording ? stopRecording() : startRecording(); }
+      else if (key === "l") {
+        const t = getCurrentTarget();
+        if (t) speakText(t.speakText, t.isIsolatedPhoneme ? 0.9 : t.isPhrase ? 0.94 : 1.0);
+      }
+      else if (key === "s") {
+        const t = getCurrentTarget();
+        if (t) speakText(t.speakText, 0.4);
+      }
+      else if (key === "arrowleft") { e.preventDefault(); tossAndSwitchPhoneme(-1); }
+      else if (key === "arrowright") { e.preventDefault(); tossAndSwitchPhoneme(1); }
+    });
+
+    // Boot
+    initCustomVisualAssets();
+    loadPhonemesFromJson();
   </script>
 </body>
 </html>
