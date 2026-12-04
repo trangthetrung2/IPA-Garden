@@ -1111,7 +1111,7 @@
           <div class="micro-options">
             <label>
               <input type="checkbox" id="autoStopCheck" checked />
-              <span id="autoStopLabel">Tự ngắt sau 550ms im lặng cuối</span>
+              <span id="autoStopLabel">Tự ngắt sau 1s im lặng cuối</span>
             </label>
           </div>
         </div>
@@ -1825,7 +1825,7 @@
           homophones: [],
           phoneme,
           wordObj,
-          silenceMs: 750,
+          silenceMs: 1000,
         };
       }
 
@@ -1843,7 +1843,7 @@
           homophones: wordObj.h || [],
           phoneme,
           wordObj,
-          silenceMs: 550,
+          silenceMs: 1000,
         };
       }
 
@@ -1860,7 +1860,7 @@
         homophones: [],
         phoneme,
         wordObj,
-        silenceMs: 550,
+        silenceMs: 1000,
       };
     }
 
@@ -2136,8 +2136,8 @@
 
       const target = getCurrentTarget();
       $("autoStopLabel").textContent = target.isPhrase
-        ? "Tự ngắt sau 750ms im lặng cuối"
-        : "Tự ngắt sau 550ms im lặng cuối";
+        ? "Tự ngắt sau 1s im lặng cuối"
+        : "Tự ngắt sau 1s im lặng cuối";
       updateRecordButton(state.isRecording);
 
       document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
@@ -2299,7 +2299,7 @@
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: false,
+          autoGainControl: true,
           channelCount: 1,
         },
       });
