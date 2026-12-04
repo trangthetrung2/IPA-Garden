@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: /api/grade
 // Parallel Architecture:
 // 1. Azure Speech (Scripted + NBestPhonemeCount: 5 + Acoustic Word Stress dB/F0 + ProsodyScore)
-// 2. Gemini Audio Auditor (True STT "heard", word-match verification, Vietnamese-accent & naturalness gatekeeper)
+// 2. Gemini Audio Auditor (True STT "heard", word-match verification, 30% blended naturalness score)
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -574,7 +574,7 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
     temperature: 0.1,
     responseMimeType: "application/json",
   };
-  if (model.includes("2.5")) {
+  if (model.startsWith("gemini-2.5")) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
@@ -585,8 +585,8 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
         parts: [
           { text: prompt },
           {
-            inline_data: {
-              mime_type: "audio/wav",
+            inlineData: {
+              mimeType: "audio/wav",
               data: cleanBase64,
             },
           },
@@ -653,6 +653,7 @@ export async function onRequestGet({ env }) {
       engine: "Azure Speech + Gemini Gatekeeper (Parallel)",
       azureConfigured: configs.length > 0,
       geminiConfigured: geminiKeys.length > 0,
+      geminiModel: String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
       keyCount: configs.length,
       region: configs[0]?.region || null,
     }),
@@ -913,7 +914,7 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    // 6. Hậu kiểm từ Gemini Audio Gác cổng
+    // 6. Trộn trực tiếp điểm Tự nhiên từ Gemini (70% Azure + 30% Gemini) & Gác cổng
     let geminiWordMismatch = false;
     let geminiAccentCap = false;
     const naturalnessScore = gemini?.naturalness ?? null;
@@ -923,14 +924,10 @@ export async function onRequestPost({ request, env }) {
         geminiWordMismatch = true;
         score = Math.min(score, 54);
       } else if (naturalnessScore !== null) {
-        if (naturalnessScore < 62) {
-          geminiAccentCap = true;
-          score = Math.min(score, 74);
-        } else if (naturalnessScore < 72) {
+        score = Math.max(0, Math.min(100, Math.round(score * 0.7 + naturalnessScore * 0.3)));
+        if (naturalnessScore < 65) {
           geminiAccentCap = true;
           score = Math.min(score, 78);
-        } else if (naturalnessScore < 82) {
-          score = Math.min(score, 87);
         }
       }
     }
