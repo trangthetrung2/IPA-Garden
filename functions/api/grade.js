@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: /api/grade
 // Parallel Architecture:
 // 1. Azure Speech (Scripted + NBestPhonemeCount: 5 + Acoustic Word Stress dB/F0 + ProsodyScore)
-// 2. Gemini Audio Auditor (True STT "heard", word-match verification, 30% blended naturalness score)
+// 2. Gemini Audio Auditor (True STT "heard", word-match verification, per-phoneme proportional multipliers)
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -13,6 +13,7 @@ const JSON_HEADERS = {
 
 const AZURE_TIMEOUT_MS = 8500;
 const GEMINI_TIMEOUT_MS = 6500;
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const AZURE_DISPLAY_MAP = {
   "i": "iː",
@@ -112,22 +113,22 @@ const PHONEME_TIPS = {
 
 const IPA_EQUIVALENTS = {
   "iː": ["iː", "i"],
-  "ɪ": ["ɪ"],
+  "ɪ": ["ɪ", "i"],
   "uː": ["uː", "u"],
-  "ʊ": ["ʊ"],
+  "ʊ": ["ʊ", "u"],
   "ɛ": ["ɛ", "e"],
   "e": ["e", "ɛ"],
-  "ə": ["ə", "ər"],
+  "ə": ["ə", "ər", "ʌ"],
   "ɜːr": ["ɜːr", "ɜː", "ər"],
-  "ɔː": ["ɔː", "ɔːr"],
-  "æ": ["æ"],
+  "ɔː": ["ɔː", "ɔːr", "ɔ"],
+  "æ": ["æ", "a"],
   "ʌ": ["ʌ", "ə"],
-  "ɑː": ["ɑː", "ɑːr"],
-  "ɒ": ["ɒ", "ɑː", "ɔː"],
-  "eɪ": ["eɪ"],
+  "ɑː": ["ɑː", "ɑːr", "ɑ", "a"],
+  "ɒ": ["ɒ", "ɑː", "ɔː", "o"],
+  "eɪ": ["eɪ", "e"],
   "aɪ": ["aɪ"],
   "ɔɪ": ["ɔɪ"],
-  "oʊ": ["oʊ", "əʊ"],
+  "oʊ": ["oʊ", "əʊ", "o"],
   "aʊ": ["aʊ"],
   "ɪr": ["ɪr", "ɪə"],
   "ɛr": ["ɛr", "er", "eə"],
@@ -136,7 +137,7 @@ const IPA_EQUIVALENTS = {
   "r": ["r", "ɜːr", "ər", "ɪr", "ɛr", "ʊr", "ɑːr", "ɔːr"],
   "tʃ": ["tʃ"],
   "dʒ": ["dʒ"],
-  "j": ["j"],
+  "j": ["j", "y"],
   "θ": ["θ"],
   "ð": ["ð"],
   "ʃ": ["ʃ"],
@@ -146,6 +147,13 @@ const IPA_EQUIVALENTS = {
 
 function cleanIpa(sym) {
   return String(sym || "").replace(/^\/+|\/+$/g, "").replace(/\u0361/g, "").trim();
+}
+
+function cleanWord(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9']/g, "")
+    .trim();
 }
 
 function normalizeAzureDisplayIpa(sym) {
@@ -175,6 +183,10 @@ function getSpeechConfigs(env) {
 
 function getGeminiKeys(env) {
   return splitEnvKeys(env.GEMINI_API_KEY);
+}
+
+function getGeminiModel(env) {
+  return String(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
 }
 
 function base64ToUint8Array(base64) {
@@ -212,6 +224,17 @@ function lookupPhonemeTip(sym, isWordFinal = false) {
     PHONEME_TIPS[raw.replace(/ː/g, "")] ||
     `Âm ${formatPhonemeLabel(raw)} chưa chuẩn xác, hãy chú ý đặt đúng vị trí lưỡi và độ mở của môi.`
   );
+}
+
+function isSameIpaSymbol(chipSym, querySym) {
+  const a = normalizeAzureDisplayIpa(chipSym);
+  const b = normalizeAzureDisplayIpa(querySym);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.replace(/ː/g, "") === b.replace(/ː/g, "")) return true;
+  if (IPA_EQUIVALENTS[a]?.includes(b)) return true;
+  if (IPA_EQUIVALENTS[b]?.includes(a)) return true;
+  return false;
 }
 
 // =========================================================
@@ -389,16 +412,16 @@ function analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate }) {
   const expected = parseExpectedStressFromIpa(ipa);
   if (!expected) return null;
 
-  const nuclei = phonemeDetails.filter(
-    (p) => VOWEL_NUCLEI_SET.has(cleanIpa(p.phoneme)) && p.duration > 0
-  );
+  const nuclei = phonemeDetails
+    .map((p, detailIdx) => ({ ...p, detailIdx }))
+    .filter((p) => VOWEL_NUCLEI_SET.has(cleanIpa(p.phoneme)) && p.duration > 0);
   if (nuclei.length < 2) return null;
   if (expected.expectedIdx >= nuclei.length) return null;
   if (expected.expectedIdx > 0 && expected.totalSyllables !== nuclei.length) return null;
 
   const metrics = nuclei.map((n, idx) => {
     const m = measureVowelAcoustics(samples, sampleRate, n.offset, n.duration);
-    return m ? { idx, phoneme: n.phoneme, ...m } : null;
+    return m ? { idx, detailIdx: n.detailIdx, phoneme: n.phoneme, ...m } : null;
   });
   if (metrics.some((m) => m === null)) return null;
 
@@ -438,6 +461,7 @@ function analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate }) {
     expectedPhoneme: expM.phoneme,
     detectedSyllable: misplaced ? strongestWrong.idx + 1 : expected.expectedIdx + 1,
     detectedPhoneme: misplaced ? strongestWrong.phoneme : expM.phoneme,
+    detectedDetailIdx: misplaced ? strongestWrong.detailIdx : expM.detailIdx,
     dbDiff: strongestWrong ? Number(strongestWrong.dbDiff.toFixed(1)) : 0,
   };
 }
@@ -480,7 +504,112 @@ function findTargetPhonemeMatch(phonemeDetails, targetPhoneme) {
 }
 
 // =========================================================
-// 3. Gọi Azure Speech (Scripted + NBestPhonemeCount: 5)
+// 3. Áp dụng hệ số nhân từ Gemini trực tiếp lên từng chip
+// =========================================================
+function applyGeminiMultipliers(phonemeDetails, gemini) {
+  if (!gemini) return { appliedCount: 0, topPenalty: null };
+
+  const penalties = Array.isArray(gemini.penalties) ? gemini.penalties : [];
+  const bestMultiplierByIdx = new Map();
+  let topPenalty = null;
+
+  for (const pen of penalties) {
+    const rawMult = toFiniteNumber(pen?.multiplier);
+    if (rawMult === null || rawMult >= 0.98) continue;
+    const mult = Math.max(0.15, Math.min(0.95, rawMult));
+
+    const targetW = cleanWord(pen?.word || "");
+    const targetP = cleanIpa(pen?.phoneme || "");
+    if (!targetP) continue;
+
+    // Ưu tiên khớp đúng cả từ + âm vị
+    let matchedIndices = [];
+    for (let i = 0; i < phonemeDetails.length; i++) {
+      const item = phonemeDetails[i];
+      const wOk = !targetW || cleanWord(item.word) === targetW;
+      if (wOk && isSameIpaSymbol(item.phoneme, targetP)) {
+        matchedIndices.push(i);
+      }
+    }
+
+    // Dự phòng nếu có đúng 1 từ mà Gemini ghi lệch nhẹ ký hiệu nguyên âm
+    if (!matchedIndices.length && targetW) {
+      const isVowelQuery = VOWEL_NUCLEI_SET.has(normalizeAzureDisplayIpa(targetP)) || /^[aeiouɑɔəɛɪʊʌæɒ]/.test(targetP);
+      if (isVowelQuery) {
+        const wordVowels = [];
+        for (let i = 0; i < phonemeDetails.length; i++) {
+          if (cleanWord(phonemeDetails[i].word) === targetW && VOWEL_NUCLEI_SET.has(cleanIpa(phonemeDetails[i].phoneme))) {
+            wordVowels.push(i);
+          }
+        }
+        if (wordVowels.length === 1) {
+          matchedIndices.push(wordVowels[0]);
+        }
+      }
+    }
+
+    for (const idx of matchedIndices) {
+      const prev = bestMultiplierByIdx.get(idx);
+      if (!prev || mult < prev.mult) {
+        const heardAsClean = cleanIpa(pen?.heardAs || "");
+        bestMultiplierByIdx.set(idx, {
+          mult,
+          heardAs: mult <= 0.75 && heardAsClean ? heardAsClean : null,
+          reason: typeof pen?.reason === "string" ? pen.reason.trim() : "",
+        });
+      }
+    }
+  }
+
+  // Dự phòng khi đọc sai từ (wordMatch === false) nhưng Gemini chưa trả penalties cho từ lệch
+  if (gemini.wordMatch === false && bestMultiplierByIdx.size === 0 && gemini.heard) {
+    const heardSet = new Set(
+      String(gemini.heard)
+        .toLowerCase()
+        .replace(/[^a-z0-9'\s]/g, " ")
+        .split(/\s+/)
+        .filter(Boolean)
+    );
+    for (let i = 0; i < phonemeDetails.length; i++) {
+      const wNorm = cleanWord(phonemeDetails[i].word);
+      if (wNorm && !heardSet.has(wNorm)) {
+        bestMultiplierByIdx.set(i, {
+          mult: 0.35,
+          heardAs: null,
+          reason: "Đọc nhầm sang từ khác",
+        });
+      }
+    }
+  }
+
+  for (const [idx, info] of bestMultiplierByIdx.entries()) {
+    const item = phonemeDetails[idx];
+    const oldScore = item.score;
+    const newScore = Math.max(0, Math.min(100, Math.round(oldScore * info.mult)));
+    item.score = newScore;
+    if (info.heardAs) {
+      item.heardAs = info.heardAs;
+    }
+
+    if (!topPenalty || info.mult < topPenalty.mult) {
+      topPenalty = {
+        word: item.word,
+        phoneme: item.phoneme,
+        oldScore,
+        newScore,
+        mult: info.mult,
+        heardAs: info.heardAs,
+        reason: info.reason,
+        isWordFinal: item.isWordFinal,
+      };
+    }
+  }
+
+  return { appliedCount: bestMultiplierByIdx.size, topPenalty };
+}
+
+// =========================================================
+// 4. Gọi Azure Speech (Scripted + NBestPhonemeCount: 5)
 // =========================================================
 async function callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase }) {
   const assessmentConfig = {
@@ -544,28 +673,36 @@ async function callAzurePronunciation({ configs, referenceText, wavBytes, sample
 }
 
 // =========================================================
-// 4. Gọi Gemini Audio Gác cổng (chạy song song với Azure)
+// 5. Gọi Gemini Audio Auditor (chạy song song với Azure)
 // =========================================================
-async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophones, isPhrase, isIsolatedPhoneme }) {
+async function callGeminiGatekeeper({ env, cleanBase64, referenceText, ipa, homophones, isPhrase, isIsolatedPhoneme }) {
   const keys = getGeminiKeys(env);
-  if (!keys.length) return null;
+  if (!keys.length) return { ok: false, reason: "Thiếu GEMINI_API_KEY" };
 
-  const model = String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const model = getGeminiModel(env);
+  const ipaNote = ipa ? `Reference IPA: /${cleanIpa(ipa)}/.` : "";
   const homophoneNote =
     Array.isArray(homophones) && homophones.length
       ? `Valid homophones: ${homophones.join(", ")}.`
       : "";
 
   const prompt = [
-    "You are an independent English pronunciation gatekeeper auditing a Vietnamese learner's audio.",
+    "You are an expert English pronunciation auditor evaluating a Vietnamese learner's audio.",
     `Target ${isPhrase ? "sentence/phrase" : "word"}: "${referenceText}".`,
+    ipaNote,
     isIsolatedPhoneme ? "Note: The user is practicing a target phoneme by speaking this sample word." : "",
     homophoneNote,
     "Listen carefully to the audio and return ONLY a JSON object with these exact keys:",
-    '- "heard": string — transcribe literally the English word(s) the speaker ACTUALLY said (do NOT auto-correct to the target if they said a different word, e.g. if they said "I am a car" instead of "I am a cat", write "I am a car"; if they said "enjoy" instead of "endure", write "enjoy").',
+    '- "heard": string — transcribe literally the English word(s) the speaker ACTUALLY said (do NOT auto-correct to the target if they said a different word, e.g. "I am a car" instead of "I am a cat").',
     '- "wordMatch": boolean — true ONLY if the speaker actually pronounced all words of the target text (or a listed valid homophone) intelligibly without substituting or dropping words.',
-    '- "naturalness": integer (0-100) — rate natural English rhythm, word stress, aspiration (/p,t,k/), final consonants, and prosody. Penalize heavy Vietnamese-accented flat/choppy syllable timing (50-68), acceptable learner speech (70-82), natural native-like delivery (85-100).',
-    '- "tip": string — 1-2 short, helpful sentences in Vietnamese. If wordMatch is false, state clearly what word(s) you heard instead of the target. If wordMatch is true but naturalness < 75, give one concrete tip to fix Vietnamese-accent habits (e.g., bật hơi, nhấn trọng âm, nối âm, âm cuối).',
+    '- "naturalness": integer (0-100) — rate overall English rhythm, diphthong glides, aspiration, word stress, and absence of Vietnamese lexical tones.',
+    '- "penalties": array of objects — list ONLY the specific target phonemes that suffer from Vietnamese accent habits, Vietnamese lexical tones (e.g. reading "lotion" as "lố sần" with sắc/huyền tones, flat Vietnamese "ô" instead of /oʊ/), weak aspiration, dropped endings, or wrong word substitution. Each object must have:',
+    '    * "word": string (exact English word from the target text)',
+    '    * "phoneme": string (IPA symbol of the affected phoneme without slashes, e.g. "oʊ", "ə", "t", "æ")',
+    '    * "multiplier": number between 0.2 and 0.85 (0.75-0.85 = mild stiffness/flat diphthong; 0.50-0.65 = Vietnamese tone/syllable reading like "lố sần"; 0.20-0.40 = completely wrong sound or wrong word substitution)',
+    '    * "heardAs": string (short IPA or Vietnamese sound heard if multiplier <= 0.75, e.g. "ô", "ần", "r", "t"; otherwise "")',
+    '    * "reason": string (very brief Vietnamese note, e.g. "đọc thành \'lố\' có dấu sắc, bẹt âm đôi /oʊ/")',
+    '- "tip": string — 1-2 short, helpful sentences in Vietnamese explaining the main pronunciation adjustment needed.',
   ]
     .filter(Boolean)
     .join("\n");
@@ -596,6 +733,8 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
     generationConfig,
   };
 
+  let lastReason = "Gemini không phản hồi";
+
   for (let i = 0; i < keys.length; i++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
@@ -612,32 +751,42 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
         signal: controller.signal,
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const errMsg = data?.error?.message || `HTTP ${res.status}`;
+        lastReason = `Gemini ${res.status}: ${errMsg.slice(0, 70)}`;
         if (res.status === 429 || res.status === 403 || res.status >= 500) continue;
-        return null;
+        return { ok: false, reason: lastReason };
       }
 
-      const data = await res.json();
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       const cleaned = rawText.replace(/^```json\s*|\s*```$/g, "").trim();
-      if (!cleaned) return null;
+      if (!cleaned) {
+        lastReason = "Gemini trả rỗng";
+        continue;
+      }
 
       const parsed = JSON.parse(cleaned);
       const nat = toFiniteNumber(parsed.naturalness);
       return {
-        heard: typeof parsed.heard === "string" ? parsed.heard.trim() : "",
-        wordMatch: typeof parsed.wordMatch === "boolean" ? parsed.wordMatch : true,
-        naturalness: nat !== null ? Math.max(0, Math.min(100, Math.round(nat))) : null,
-        tip: typeof parsed.tip === "string" ? parsed.tip.trim() : "",
+        ok: true,
+        data: {
+          heard: typeof parsed.heard === "string" ? parsed.heard.trim() : "",
+          wordMatch: typeof parsed.wordMatch === "boolean" ? parsed.wordMatch : true,
+          naturalness: nat !== null ? Math.max(0, Math.min(100, Math.round(nat))) : null,
+          penalties: Array.isArray(parsed.penalties) ? parsed.penalties : [],
+          tip: typeof parsed.tip === "string" ? parsed.tip.trim() : "",
+        },
       };
-    } catch {
-      return null;
+    } catch (err) {
+      lastReason = err?.name === "AbortError" ? "Gemini timeout" : (err?.message || "Lỗi gọi Gemini");
+      return { ok: false, reason: lastReason };
     } finally {
       clearTimeout(timer);
     }
   }
 
-  return null;
+  return { ok: false, reason: lastReason };
 }
 
 export async function onRequestOptions() {
@@ -650,10 +799,10 @@ export async function onRequestGet({ env }) {
   return new Response(
     JSON.stringify({
       ok: true,
-      engine: "Azure Speech + Gemini Gatekeeper (Parallel)",
+      engine: "Azure Speech + Gemini Phoneme Multipliers (Parallel)",
       azureConfigured: configs.length > 0,
       geminiConfigured: geminiKeys.length > 0,
-      geminiModel: String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
+      geminiModel: getGeminiModel(env),
       keyCount: configs.length,
       region: configs[0]?.region || null,
     }),
@@ -717,10 +866,10 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    // Chạy song song Azure (chấm âm vị + trọng âm) và Gemini (nghe thực tế + gác cổng)
+    // Chạy song song Azure (chấm âm vị + trọng âm) và Gemini (nghe thực tế + gán hệ số nhân âm vị)
     const [azureOutcome, geminiOutcome] = await Promise.allSettled([
       callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase }),
-      callGeminiGatekeeper({ env, cleanBase64, referenceText, homophones, isPhrase, isIsolatedPhoneme }),
+      callGeminiGatekeeper({ env, cleanBase64, referenceText, ipa, homophones, isPhrase, isIsolatedPhoneme }),
     ]);
 
     if (azureOutcome.status === "rejected") {
@@ -731,7 +880,9 @@ export async function onRequestPost({ request, env }) {
     }
 
     const azureData = azureOutcome.value;
-    const gemini = geminiOutcome.status === "fulfilled" ? geminiOutcome.value : null;
+    const geminiRes = geminiOutcome.status === "fulfilled" ? geminiOutcome.value : null;
+    const gemini = geminiRes?.ok ? geminiRes.data : null;
+    const geminiDebug = !gemini ? (geminiRes?.reason || "Gemini lỗi") : null;
 
     const status = String(azureData.RecognitionStatus || "");
     const best = azureData.NBest?.[0];
@@ -756,24 +907,15 @@ export async function onRequestPost({ request, env }) {
     const phonemeDetails = [];
     const substitutions = [];
     const omittedWords = [];
-    const weakWords = [];
-    let weakestPhoneme = null;
-    let firstWordAccuracy = null;
 
     for (let wIdx = 0; wIdx < words.length; wIdx++) {
       const wObj = words[wIdx];
       const wText = String(wObj.Word || "");
       const wAssess = { ...wObj, ...(wObj.PronunciationAssessment || {}) };
-      const wAcc = toFiniteNumber(wAssess.AccuracyScore);
-      const wScore = Math.round(wAcc ?? 0);
       const errType = String(wAssess.ErrorType || "None");
-
-      if (wIdx === 0 && wAcc !== null) firstWordAccuracy = wAcc;
 
       if (errType === "Omission") {
         omittedWords.push(wText);
-      } else if (wScore < 75 || errType === "Mispronunciation") {
-        weakWords.push({ word: wText, score: wScore });
       }
 
       const phList = Array.isArray(wObj.Phonemes) ? wObj.Phonemes : [];
@@ -790,7 +932,8 @@ export async function onRequestPost({ request, env }) {
           substitutions.push({ ...sub, word: wText, isWordFinal });
         }
 
-        const item = {
+        phonemeDetails.push({
+          wordIdx: wIdx,
           word: wText,
           phoneme: pSym,
           score: pScore,
@@ -798,12 +941,54 @@ export async function onRequestPost({ request, env }) {
           heardAs: sub ? sub.heardAs : null,
           offset: Number(pObj.Offset || 0),
           duration: Number(pObj.Duration || 0),
-        };
-        phonemeDetails.push(item);
+        });
+      }
+    }
 
-        if (!weakestPhoneme || pScore < weakestPhoneme.score) {
-          weakestPhoneme = item;
+    // 1. Nhân hệ số tỷ lệ từ Gemini trực tiếp lên từng chip âm vị bị dính tiếng Việt / đọc sai
+    const { topPenalty: geminiTopPenalty } = applyGeminiMultipliers(phonemeDetails, gemini);
+
+    // 2. Bộ đo trọng âm từ đơn trên sóng WAV (nhân trực tiếp 0.65 vào chip nguyên âm nhấn sai)
+    let stressInfo = null;
+    if (!isPhrase && !isIsolatedPhoneme) {
+      stressInfo = analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate });
+      if (stressInfo && !stressInfo.ok && typeof stressInfo.detectedDetailIdx === "number") {
+        const wrongChip = phonemeDetails[stressInfo.detectedDetailIdx];
+        if (wrongChip) {
+          wrongChip.score = Math.max(0, Math.round(wrongChip.score * 0.65));
         }
+      }
+    }
+
+    // 3. Tính lại toàn bộ điểm từ & điểm tổng từ các chip âm vị đã cập nhật (không ghim trần ngầm)
+    let weakestPhoneme = null;
+    const perWordScores = [];
+    const weakWords = [];
+
+    for (let wIdx = 0; wIdx < words.length; wIdx++) {
+      const wObj = words[wIdx];
+      const wText = String(wObj.Word || "");
+      const wAssess = { ...wObj, ...(wObj.PronunciationAssessment || {}) };
+      const errType = String(wAssess.ErrorType || "None");
+
+      const wChips = phonemeDetails.filter((p) => p.wordIdx === wIdx);
+      for (const chip of wChips) {
+        if (!weakestPhoneme || chip.score < weakestPhoneme.score) {
+          weakestPhoneme = chip;
+        }
+      }
+
+      if (errType === "Omission") {
+        perWordScores.push(0);
+      } else if (wChips.length > 0) {
+        const wAvg = wChips.reduce((sum, c) => sum + c.score, 0) / wChips.length;
+        perWordScores.push(wAvg);
+        if (Math.round(wAvg) < 75) {
+          weakWords.push({ word: wText, score: Math.round(wAvg) });
+        }
+      } else {
+        const fallbackW = toFiniteNumber(wAssess.AccuracyScore) ?? 0;
+        perWordScores.push(fallbackW);
       }
     }
 
@@ -812,34 +997,24 @@ export async function onRequestPost({ request, env }) {
         ? Math.round(phonemeDetails.reduce((acc, p) => acc + p.score, 0) / phonemeDetails.length)
         : null;
 
+    const avgWordScore =
+      perWordScores.length > 0
+        ? perWordScores.reduce((sum, s) => sum + s, 0) / perWordScores.length
+        : null;
+
     const targetPhonemeMatch = findTargetPhonemeMatch(phonemeDetails, targetPhoneme);
     const prosodyScore = isPhrase ? toFiniteNumber(pron.ProsodyScore) : null;
-
-    // 1. Điểm nền từ Azure (tách riêng công thức công bằng cho tab Câu)
-    const wordScoreList = words.map((wObj) => {
-      const wAssess = { ...wObj, ...(wObj.PronunciationAssessment || {}) };
-      return String(wAssess.ErrorType || "") === "Omission"
-        ? 0
-        : Math.round(toFiniteNumber(wAssess.AccuracyScore) ?? 0);
-    });
-    const avgWordScore =
-      wordScoreList.length > 0
-        ? wordScoreList.reduce((sum, s) => sum + s, 0) / wordScoreList.length
-        : null;
 
     let rawScore = null;
     if (isIsolatedPhoneme && targetPhonemeMatch) {
       rawScore = targetPhonemeMatch.score;
     } else if (!isPhrase) {
-      rawScore = firstWordAccuracy ?? toFiniteNumber(pron.AccuracyScore) ?? toFiniteNumber(pron.PronScore) ?? avgPhoneme;
+      rawScore = perWordScores[0] ?? avgPhoneme ?? toFiniteNumber(pron.AccuracyScore);
     } else if (avgWordScore !== null) {
-      // Tab Câu: tính theo trung bình các từ + ngữ điệu, trừ tỷ lệ 6đ/từ yếu thay vì vách đá PronScore của Azure
       const pVal = prosodyScore ?? avgWordScore;
-      const blended = avgWordScore * 0.78 + pVal * 0.22;
-      const weakWordCount = weakWords.length + omittedWords.length;
-      rawScore = blended - weakWordCount * 6;
+      rawScore = avgWordScore * 0.82 + pVal * 0.18 - omittedWords.length * 8;
     } else {
-      rawScore = toFiniteNumber(pron.PronScore) ?? toFiniteNumber(pron.AccuracyScore) ?? avgPhoneme;
+      rawScore = avgPhoneme ?? toFiniteNumber(pron.PronScore);
     }
 
     if (rawScore === null) {
@@ -851,96 +1026,27 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    let score = Math.max(0, Math.min(100, Math.round(rawScore)));
+    const score = Math.max(0, Math.min(100, Math.round(rawScore)));
     const isUnstressedVowel = (sym) => ["ə", "ər"].includes(cleanIpa(sym));
+    const naturalnessScore = gemini?.naturalness ?? null;
+    const geminiWordMismatch = gemini?.wordMatch === false;
+    const stressPassed = !stressInfo || stressInfo.ok;
 
-    // 2. Khóa trần theo âm trọng tâm & tỷ lệ lỗi thực tế
-    if (!isIsolatedPhoneme && avgPhoneme !== null) {
-      score = Math.min(score, isPhrase ? avgPhoneme + 4 : avgPhoneme);
+    const ok =
+      score >= 80 &&
+      omittedWords.length === 0 &&
+      stressPassed &&
+      !geminiWordMismatch;
 
-      // Âm mục tiêu đang luyện bị yếu -> luôn chặn dưới 80
-      if (targetPhonemeMatch && targetPhonemeMatch.score < 70) {
-        score = Math.min(score, 76);
-      }
-
-      if (!isPhrase) {
-        // Tab Từ đơn: 1 âm vị chính bị hỏng nặng (<55) -> chặn dưới 80
-        const severeFail = phonemeDetails.find(
-          (p) => p.score < 55 && !isUnstressedVowel(p.phoneme)
-        );
-        if (severeFail) {
-          score = Math.min(score, 76);
-        }
-      } else {
-        // Tab Câu: chỉ chặn dưới 80 khi thiếu từ hoặc từ >= 25% số từ trong câu bị yếu
-        const totalW = Math.max(1, words.length);
-        const weakRatio = (weakWords.length + omittedWords.length) / totalW;
-        if (omittedWords.length > 0 || weakRatio >= 0.25) {
-          score = Math.min(score, 76);
-        }
-      }
-    }
-
-    // 3. Kiểm tra lỗi đọc nhầm âm vị từ NBestPhonemes
+    // 4. Tổng hợp nhận xét khớp trực tiếp với chip bị trừ điểm
     let primarySub = null;
     if (substitutions.length > 0) {
       const targetSub = targetPhonemeMatch?.heardAs
         ? substitutions.find((s) => s.expected === cleanIpa(targetPhonemeMatch.phoneme))
         : null;
       primarySub = targetSub || substitutions.sort((a, b) => b.gap - a.gap)[0];
-
-      if (targetSub) {
-        score = Math.min(score, 74);
-      } else if (!isPhrase && primarySub.gap >= 20) {
-        score = Math.max(0, score - 10);
-        if (primarySub.expectedScore < 65) score = Math.min(score, 78);
-      } else if (isPhrase && primarySub.gap >= 20) {
-        // Trong câu dài, 1 từ phụ bị trệch âm chỉ trừ nhẹ 3đ (đã trừ 6đ ở weakWordCount)
-        score = Math.max(0, score - 3);
-      }
     }
 
-    // 4. Kiểm tra ngữ điệu câu của Azure
-    if (isPhrase && prosodyScore !== null && prosodyScore < 60) {
-      score = Math.min(score, 78);
-    }
-
-    // 5. Bộ đo trọng âm từ đơn trên sóng WAV
-    let stressInfo = null;
-    if (!isPhrase && !isIsolatedPhoneme) {
-      stressInfo = analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate });
-      if (stressInfo && !stressInfo.ok) {
-        score = Math.max(0, Math.min(score - 16, 74));
-      }
-    }
-
-    // 6. Trộn trực tiếp điểm Tự nhiên từ Gemini (70% Azure + 30% Gemini) & Gác cổng
-    let geminiWordMismatch = false;
-    let geminiAccentCap = false;
-    const naturalnessScore = gemini?.naturalness ?? null;
-
-    if (gemini) {
-      if (gemini.wordMatch === false) {
-        geminiWordMismatch = true;
-        score = Math.min(score, 54);
-      } else if (naturalnessScore !== null) {
-        score = Math.max(0, Math.min(100, Math.round(score * 0.7 + naturalnessScore * 0.3)));
-        if (naturalnessScore < 65) {
-          geminiAccentCap = true;
-          score = Math.min(score, 78);
-        }
-      }
-    }
-
-    const stressPassed = !stressInfo || stressInfo.ok;
-    const ok =
-      score >= 80 &&
-      omittedWords.length === 0 &&
-      stressPassed &&
-      !geminiWordMismatch &&
-      !geminiAccentCap;
-
-    // 7. Tổng hợp nhận xét ưu tiên lỗi thực tế nhất
     let tip = "";
     if (geminiWordMismatch) {
       tip =
@@ -952,22 +1058,28 @@ export async function onRequestPost({ request, env }) {
       )}), nhưng từ "${referenceText}" cần nhấn mạnh và cao giọng hơn ở âm tiết ${
         stressInfo.expectedSyllable
       } (${formatPhonemeLabel(stressInfo.expectedPhoneme)}).`;
-    } else if (geminiAccentCap && gemini?.tip) {
-      tip = gemini.tip;
+    } else if (!ok && geminiTopPenalty) {
+      const reasonPart = geminiTopPenalty.reason
+        ? ` (${geminiTopPenalty.reason})`
+        : geminiTopPenalty.heardAs
+        ? ` — nghe thành /${geminiTopPenalty.heardAs}/`
+        : "";
+      const extraTip = gemini?.tip || lookupPhonemeTip(geminiTopPenalty.phoneme, geminiTopPenalty.isWordFinal);
+      tip = `Âm ${formatPhonemeLabel(geminiTopPenalty.phoneme)} trong từ "${geminiTopPenalty.word}" còn ${
+        geminiTopPenalty.newScore
+      }/100${reasonPart}. ${extraTip}`;
     } else if (!ok && primarySub) {
       const posNote = primarySub.isWordFinal ? " ở cuối từ" : "";
       tip = `Âm ${formatPhonemeLabel(primarySub.expected)}${posNote} đang bị đọc thành ${formatPhonemeLabel(
         primarySub.heardAs
       )} (${primarySub.expectedScore}/100). ${lookupPhonemeTip(primarySub.expected, primarySub.isWordFinal)}`;
     } else if (ok) {
-      if (gemini?.tip && naturalnessScore !== null && naturalnessScore < 84) {
-        tip = `Đạt chuẩn (${score}/100)! ${gemini.tip}`;
-      } else if (primarySub && isPhrase) {
-        tip = `Đạt chuẩn (${score}/100)! Âm trọng tâm ${formatPhonemeLabel(
-          targetPhonemeMatch?.phoneme || targetPhoneme
-        )} rất tốt — chỉ cần chỉnh nhẹ âm ${formatPhonemeLabel(primarySub.expected)} trong từ "${
-          primarySub.word
-        }" để lên Sao Vàng.`;
+      if (geminiTopPenalty) {
+        tip = `Đạt chuẩn (${score}/100)! Muốn lên Sao Vàng, bạn chỉnh thêm âm ${formatPhonemeLabel(
+          geminiTopPenalty.phoneme
+        )} trong từ "${geminiTopPenalty.word}" (${geminiTopPenalty.newScore}/100${
+          geminiTopPenalty.reason ? ` — ${geminiTopPenalty.reason}` : ""
+        }).`;
       } else if (targetPhonemeMatch && targetPhonemeMatch.score >= 80) {
         tip = `Chuẩn xác! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100 và phát âm rất tự nhiên.`;
       } else if (targetPhonemeMatch) {
@@ -985,10 +1097,6 @@ export async function onRequestPost({ request, env }) {
         : `Để đo chuẩn âm ${formatPhonemeLabel(targetPhoneme)}, bạn hãy đọc từ mẫu "${referenceText}" nhé.`;
     } else if (omittedWords.length > 0) {
       tip = `Bạn bị đọc thiếu hoặc nuốt mất từ: "${omittedWords.join(", ")}". Hãy đọc chậm lại và đủ tất cả các từ.`;
-    } else if (isPhrase && prosodyScore !== null && prosodyScore < 65) {
-      tip = `Ngữ điệu câu còn hơi đều (${Math.round(
-        prosodyScore
-      )}/100). Hãy nhấn rõ trọng âm ở các từ mang nghĩa chính và nối âm mượt hơn.`;
     } else if (targetPhonemeMatch && targetPhonemeMatch.score < 78) {
       tip = `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(
         targetPhonemeMatch.phoneme,
@@ -1027,11 +1135,12 @@ export async function onRequestPost({ request, env }) {
         stressInfo,
         prosodyScore: prosodyScore !== null ? Math.round(prosodyScore) : null,
         naturalnessScore,
-        accuracyScore: Math.round(toFiniteNumber(pron.AccuracyScore) ?? score),
+        accuracyScore: avgWordScore !== null ? Math.round(avgWordScore) : score,
         fluencyScore: Math.round(toFiniteNumber(pron.FluencyScore) ?? score),
         completenessScore: Math.round(toFiniteNumber(pron.CompletenessScore) ?? 100),
         via: engineLabel,
         modelUsed: engineLabel,
+        geminiDebug,
       }),
       { status: 200, headers: JSON_HEADERS }
     );
