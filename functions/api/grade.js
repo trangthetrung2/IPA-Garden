@@ -1,5 +1,7 @@
 // Cloudflare Pages Function: /api/grade
-// Azure Speech Pronunciation Assessment (REST v1) + Phoneme Clamp + Acoustic Word Stress + Phrase Prosody
+// Split Strategy:
+// - Phoneme / Word: Scripted Azure Assessment + NBestPhonemes Substitution Check + Acoustic Word Stress (dB/F0)
+// - Phrase: Unscripted (Listen-Only) Azure Assessment + Contraction-Aware Word Alignment + Prosody
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -11,7 +13,7 @@ const JSON_HEADERS = {
 
 const REQUEST_TIMEOUT_MS = 8500;
 
-// Chuẩn hóa ký hiệu IPA hẹp của Azure về chuẩn từ điển 44 âm của IPA Garden
+// Quy đổi ký hiệu IPA hẹp của Azure về hệ thống 44 âm IPA Oxford của IPA Garden
 const AZURE_DISPLAY_MAP = {
   "i": "iː",
   "u": "uː",
@@ -39,16 +41,67 @@ const VOWEL_NUCLEI_SET = new Set([
   "eɪ", "aɪ", "ɔɪ", "oʊ", "əʊ", "aʊ", "ɪr", "ɛr", "ʊr", "ɪə", "eə", "ʊə",
 ]);
 
-function cleanIpa(sym) {
-  return String(sym || "").replace(/^\/+|\/+$/g, "").replace(/\u0361/g, "").trim();
-}
+// Các biến thể bản xứ/vùng miền hợp lệ (tránh phạt oan khi kiểm tra NBestPhonemes)
+const ACCEPTABLE_VARIANTS = {
+  "t": new Set(["d", "ɾ"]),
+  "ɪ": new Set(["ɛ", "ə", "iː"]),
+  "ɛ": new Set(["ɪ", "ə", "e"]),
+  "e": new Set(["ɛ", "ɪ", "ə"]),
+  "ə": new Set(["ʌ", "ɪ", "ɛ", "ʊ", "ər", "ɑː", "ɔː"]),
+  "ʌ": new Set(["ə", "ɑː"]),
+  "ɑː": new Set(["ɔː", "ɒ", "ʌ", "ɑːr"]),
+  "ɔː": new Set(["ɑː", "ɒ", "ɔːr"]),
+  "ɒ": new Set(["ɑː", "ɔː"]),
+  "ɜːr": new Set(["ər", "r", "ɜː"]),
+  "ər": new Set(["ɜːr", "ə", "r"]),
+  "ɪr": new Set(["ɪ", "iː", "ɛr"]),
+  "ɛr": new Set(["ɛ", "ɪr"]),
+  "ʊr": new Set(["ʊ", "ɔːr", "ɜːr"]),
+  "r": new Set(["ər", "ɜːr"]),
+};
 
-function normalizeAzureDisplayIpa(sym) {
-  const raw = cleanIpa(sym);
-  if (!raw) return "";
-  if (AZURE_DISPLAY_MAP[raw]) return AZURE_DISPLAY_MAP[raw];
-  return raw.replace(/ɹ/g, "r").replace(/g/g, "ɡ");
-}
+const CONTRACTIONS = [
+  [/\bi'm\b/g, "i am"],
+  [/\bi've\b/g, "i have"],
+  [/\bi'll\b/g, "i will"],
+  [/\bi'd\b/g, "i would"],
+  [/\byou're\b/g, "you are"],
+  [/\byou've\b/g, "you have"],
+  [/\byou'll\b/g, "you will"],
+  [/\byou'd\b/g, "you would"],
+  [/\bwe're\b/g, "we are"],
+  [/\bwe've\b/g, "we have"],
+  [/\bwe'll\b/g, "we will"],
+  [/\bwe'd\b/g, "we would"],
+  [/\bthey're\b/g, "they are"],
+  [/\bthey've\b/g, "they have"],
+  [/\bthey'll\b/g, "they will"],
+  [/\bthey'd\b/g, "they would"],
+  [/\bshe's\b/g, "she is"],
+  [/\bhe's\b/g, "he is"],
+  [/\bit's\b/g, "it is"],
+  [/\bthat's\b/g, "that is"],
+  [/\bthere's\b/g, "there is"],
+  [/\bwhat's\b/g, "what is"],
+  [/\bwho's\b/g, "who is"],
+  [/\blet's\b/g, "let us"],
+  [/\bdon't\b/g, "do not"],
+  [/\bdoesn't\b/g, "does not"],
+  [/\bdidn't\b/g, "did not"],
+  [/\bcan't\b/g, "can not"],
+  [/\bcannot\b/g, "can not"],
+  [/\bwon't\b/g, "will not"],
+  [/\bwouldn't\b/g, "would not"],
+  [/\bcouldn't\b/g, "could not"],
+  [/\bshouldn't\b/g, "should not"],
+  [/\bisn't\b/g, "is not"],
+  [/\baren't\b/g, "are not"],
+  [/\bwasn't\b/g, "was not"],
+  [/\bweren't\b/g, "were not"],
+  [/\bhaven't\b/g, "have not"],
+  [/\bhasn't\b/g, "has not"],
+  [/\bhadn't\b/g, "had not"],
+];
 
 const PHONEME_TIPS = {
   "iː": "Âm /iː/ dài: kéo khóe miệng sang hai bên như đang cười, căng lưỡi và ngân dài hơi hơn âm 'i' tiếng Việt.",
@@ -135,6 +188,22 @@ const IPA_EQUIVALENTS = {
   "ŋ": ["ŋ"],
 };
 
+function cleanIpa(sym) {
+  return String(sym || "").replace(/^\/+|\/+$/g, "").replace(/\u0361/g, "").trim();
+}
+
+function normalizeAzureDisplayIpa(sym) {
+  const raw = cleanIpa(sym);
+  if (!raw) return "";
+  if (AZURE_DISPLAY_MAP[raw]) return AZURE_DISPLAY_MAP[raw];
+  return raw.replace(/ɹ/g, "r").replace(/g/g, "ɡ");
+}
+
+function formatPhonemeLabel(sym) {
+  const clean = cleanIpa(sym);
+  return clean ? `/${clean}/` : "";
+}
+
 function getSpeechConfigs(env) {
   const rawKeys = String(env.AZURE_SPEECH_KEY || "")
     .split(/[\n,;]+/)
@@ -145,16 +214,15 @@ function getSpeechConfigs(env) {
 }
 
 function normalizeText(str) {
-  return String(str || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s']/g, "")
+  let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  for (const [re, rep] of CONTRACTIONS) {
+    s = s.replace(re, rep);
+  }
+  return s
+    .replace(/-/g, " ")
+    .replace(/[^a-z0-9\s]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function formatPhonemeLabel(sym) {
-  const clean = cleanIpa(sym);
-  return clean ? `/${clean}/` : "";
 }
 
 function base64ToUint8Array(base64) {
@@ -195,7 +263,118 @@ function lookupPhonemeTip(sym, isWordFinal = false) {
 }
 
 // =========================================================
-// Giải mã sóng âm WAV PCM & Bộ đo trọng âm từ đơn (dB + F0)
+// 1. So khớp câu nghe mù (Unscripted Phrase Alignment)
+// =========================================================
+function alignPhraseTokens(expectedStr, heardStr, targetWord = "") {
+  const expTokens = normalizeText(expectedStr).split(" ").filter(Boolean);
+  const hrdTokens = normalizeText(heardStr).split(" ").filter(Boolean);
+
+  if (!expTokens.length) {
+    return { matchRatio: 1, missingWords: [], wrongWords: [], targetWordMatched: true };
+  }
+  if (!hrdTokens.length) {
+    return { matchRatio: 0, missingWords: expTokens, wrongWords: [], targetWordMatched: false };
+  }
+
+  // Trường hợp tách/gộp từ ghép (vd: "seashells" vs "sea shells")
+  if (expTokens.join("") === hrdTokens.join("")) {
+    return { matchRatio: 1, missingWords: [], wrongWords: [], targetWordMatched: true };
+  }
+
+  const m = expTokens.length;
+  const n = hrdTokens.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      if (expTokens[i - 1] === hrdTokens[j - 1]) {
+        dp[i][j] = dp[i - 1][j - 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+  }
+
+  // Truy ngược LCS để biết chính xác từ nào bị thiếu / từ nào bị nghe nhầm
+  const matchedExp = new Set();
+  const matchedHrd = new Set();
+  let i = m;
+  let j = n;
+  while (i > 0 && j > 0) {
+    if (expTokens[i - 1] === hrdTokens[j - 1]) {
+      matchedExp.add(i - 1);
+      matchedHrd.add(j - 1);
+      i--;
+      j--;
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+
+  const missingWords = [];
+  for (let idx = 0; idx < m; idx++) {
+    if (!matchedExp.has(idx)) missingWords.push(expTokens[idx]);
+  }
+  const wrongWords = [];
+  for (let idx = 0; idx < n; idx++) {
+    if (!matchedHrd.has(idx)) wrongWords.push(hrdTokens[idx]);
+  }
+
+  // Kiểm tra từ trọng tâm (targetWord) trong câu có được máy nghe ra đúng không
+  const targetNorm = normalizeText(targetWord);
+  let targetWordMatched = true;
+  if (targetNorm) {
+    const targetIndices = [];
+    for (let idx = 0; idx < m; idx++) {
+      if (expTokens[idx] === targetNorm || expTokens[idx].startsWith(targetNorm)) {
+        targetIndices.push(idx);
+      }
+    }
+    if (targetIndices.length > 0) {
+      targetWordMatched = targetIndices.some((idx) => matchedExp.has(idx));
+    }
+  }
+
+  const common = dp[m][n];
+  const matchRatio = common / Math.max(m, n);
+
+  return { matchRatio, missingWords, wrongWords, targetWordMatched };
+}
+
+// =========================================================
+// 2. Bắt lỗi đọc nhầm sang âm khác qua NBestPhonemes (có ngưỡng an toàn)
+// =========================================================
+function detectPhonemeSubstitution(expectedSym, expectedScore, nBestList) {
+  if (!Array.isArray(nBestList) || !nBestList.length) return null;
+  const expClean = cleanIpa(expectedSym);
+  if (!expClean || expClean === "ə" || expClean === "ər") return null;
+
+  const top = nBestList[0];
+  const heardSym = normalizeAzureDisplayIpa(top?.Phoneme || "");
+  const heardScore = Math.round(toFiniteNumber(top?.Score ?? top?.AccuracyScore) ?? 0);
+
+  if (!heardSym || heardSym === expClean) return null;
+  if (heardSym.replace(/ː/g, "") === expClean.replace(/ː/g, "")) return null;
+  if (ACCEPTABLE_VARIANTS[expClean]?.has(heardSym)) return null;
+
+  const gap = heardScore - expectedScore;
+  // Chỉ kết luận đọc nhầm âm khi âm nghe nhầm vượt rõ rệt âm mục tiêu (>= 15 điểm) và âm mục tiêu chưa đạt chuẩn
+  if (expectedScore < 78 && heardScore >= 65 && gap >= 15) {
+    return {
+      expected: expClean,
+      heardAs: heardSym,
+      expectedScore,
+      heardScore,
+      gap,
+    };
+  }
+  return null;
+}
+
+// =========================================================
+// 3. Giải mã WAV PCM & Bộ đo trọng âm từ đơn (dB + F0)
 // =========================================================
 function parseWavPcm(bytes) {
   if (!bytes || bytes.length < 44) return { isWav: false, sampleRate: 16000, samples: null };
@@ -264,7 +443,6 @@ function measureVowelAcoustics(samples, sampleRate, offsetTicks, durationTicks) 
   const len = endIdx - startIdx;
   if (len < Math.floor(sampleRate * 0.015)) return null;
 
-  // 1. Đo độ to lõi nguyên âm (trung bình top 50% khung 10ms mạnh nhất để không bị phụ âm pha loãng)
   const frameLen = Math.max(32, Math.floor(sampleRate * 0.01));
   const frameRms = [];
   for (let i = startIdx; i + frameLen <= endIdx; i += frameLen) {
@@ -290,7 +468,6 @@ function measureVowelAcoustics(samples, sampleRate, offsetTicks, durationTicks) 
   }
   const db = 20 * Math.log10(Math.max(coreRms, 1e-5));
 
-  // 2. Đo cao độ giọng (F0 - Hz) bằng tự tương quan chuẩn hóa trên đoạn giữa nguyên âm (tối đa 70ms)
   let pitchHz = null;
   const maxWin = Math.min(len, Math.floor(sampleRate * 0.07));
   if (maxWin >= Math.floor(sampleRate * 0.025)) {
@@ -342,17 +519,12 @@ function analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate }) {
   const expected = parseExpectedStressFromIpa(ipa);
   if (!expected) return null;
 
-  // Lọc các nguyên âm lõi (tương ứng từng âm tiết) có mốc thời gian hợp lệ
   const nuclei = phonemeDetails.filter(
     (p) => VOWEL_NUCLEI_SET.has(cleanIpa(p.phoneme)) && p.duration > 0
   );
   if (nuclei.length < 2) return null;
   if (expected.expectedIdx >= nuclei.length) return null;
-
-  // Chỉ kiểm tra khi số âm tiết IPA khớp với số nguyên âm Azure (hoặc nhấn âm tiết đầu) để tránh lệch vị trí
-  if (expected.expectedIdx > 0 && expected.totalSyllables !== nuclei.length) {
-    return null;
-  }
+  if (expected.expectedIdx > 0 && expected.totalSyllables !== nuclei.length) return null;
 
   const metrics = nuclei.map((n, idx) => {
     const m = measureVowelAcoustics(samples, sampleRate, n.offset, n.duration);
@@ -370,7 +542,6 @@ function analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate }) {
     const pitchDiff =
       m.pitchHz && expM.pitchHz ? 12 * Math.log2(m.pitchHz / expM.pitchHz) : 0;
     const durRatio = m.durMs / Math.max(25, expM.durMs);
-    // Không tính kéo dài tự nhiên ở âm tiết cuối từ nếu không đi kèm độ to/cao độ
     const durTerm =
       m.idx === metrics.length - 1
         ? 0
@@ -385,7 +556,6 @@ function analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate }) {
     }
   }
 
-  // Ngưỡng phát hiện sai trọng âm rõ ràng (tránh bắt oan giọng đọc đều)
   const misplaced =
     Boolean(strongestWrong) &&
     strongestWrong.strength >= 2.8 &&
@@ -430,6 +600,7 @@ function findTargetPhonemeMatch(phonemeDetails, targetPhoneme) {
           phoneme: target,
           score: Math.round((phonemeDetails[i].score + phonemeDetails[i + 1].score) / 2),
           isWordFinal: phonemeDetails[i + 1].isWordFinal,
+          heardAs: phonemeDetails[i].heardAs || phonemeDetails[i + 1].heardAs || null,
         };
       }
     }
@@ -439,15 +610,27 @@ function findTargetPhonemeMatch(phonemeDetails, targetPhoneme) {
 }
 
 async function callAzurePronunciation({ key, region, referenceText, wavBytes, sampleRate, isPhrase }) {
-  const assessmentConfig = {
-    ReferenceText: referenceText,
-    GradingSystem: "HundredMark",
-    Granularity: "Phoneme",
-    Dimension: "Comprehensive",
-    EnableMiscue: true,
-    PhonemeAlphabet: "IPA",
-    EnableProsodyAssessment: Boolean(isPhrase),
-  };
+  // Tab Câu: Nghe mù (Unscripted, ReferenceText: "") + Prosody
+  // Tab Từ / Âm: Có đáp án (Scripted) + NBestPhonemeCount: 5
+  const assessmentConfig = isPhrase
+    ? {
+        ReferenceText: "",
+        GradingSystem: "HundredMark",
+        Granularity: "Phoneme",
+        Dimension: "Comprehensive",
+        PhonemeAlphabet: "IPA",
+        EnableProsodyAssessment: true,
+      }
+    : {
+        ReferenceText: referenceText,
+        GradingSystem: "HundredMark",
+        Granularity: "Phoneme",
+        Dimension: "Comprehensive",
+        EnableMiscue: true,
+        PhonemeAlphabet: "IPA",
+        NBestPhonemeCount: 5,
+        EnableProsodyAssessment: false,
+      };
 
   const url = `https://${encodeURIComponent(
     region
@@ -496,7 +679,7 @@ export async function onRequestGet({ env }) {
   return new Response(
     JSON.stringify({
       ok: true,
-      engine: "Azure Speech Pronunciation Assessment",
+      engine: "Azure Speech (Scripted Word + Unscripted Phrase)",
       configured: configs.length > 0,
       keyCount: configs.length,
       region: configs[0]?.region || null,
@@ -605,10 +788,12 @@ export async function onRequestPost({ request, env }) {
     }
 
     const heard = String(best.Display || azureData.DisplayText || "").trim();
+    const heardLexical = String(best.Lexical || heard).trim();
     const pron = { ...best, ...(best.PronunciationAssessment || {}) };
     const words = Array.isArray(best.Words) ? best.Words : [];
 
     const phonemeDetails = [];
+    const substitutions = [];
     const omittedWords = [];
     const weakWords = [];
     let weakestPhoneme = null;
@@ -638,11 +823,18 @@ export async function onRequestPost({ request, env }) {
         const pScore = Math.round(toFiniteNumber(pAssess.AccuracyScore) ?? 0);
         const isWordFinal = pIdx === phList.length - 1;
 
+        const nBestList = pObj.NBestPhonemes || pObj.PronunciationAssessment?.NBestPhonemes || [];
+        const sub = !isPhrase ? detectPhonemeSubstitution(pSym, pScore, nBestList) : null;
+        if (sub) {
+          substitutions.push({ ...sub, word: wText, isWordFinal });
+        }
+
         const item = {
           word: wText,
           phoneme: pSym,
           score: pScore,
           isWordFinal,
+          heardAs: sub ? sub.heardAs : null,
           offset: Number(pObj.Offset || 0),
           duration: Number(pObj.Duration || 0),
         };
@@ -654,17 +846,22 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
+    const avgPhoneme =
+      phonemeDetails.length > 0
+        ? Math.round(phonemeDetails.reduce((acc, p) => acc + p.score, 0) / phonemeDetails.length)
+        : null;
+
     const targetPhonemeMatch = findTargetPhonemeMatch(phonemeDetails, targetPhoneme);
     const prosodyScore = isPhrase ? toFiniteNumber(pron.ProsodyScore) : null;
 
-    // 1. Lấy điểm gốc theo cấp độ (Âm / Từ đơn / Câu)
+    // 1. Lấy điểm nền theo từng cấp độ
     let rawScore = null;
     if (isIsolatedPhoneme && targetPhonemeMatch) {
       rawScore = targetPhonemeMatch.score;
     } else if (!isPhrase) {
-      rawScore = firstWordAccuracy ?? toFiniteNumber(pron.AccuracyScore) ?? toFiniteNumber(pron.PronScore);
+      rawScore = firstWordAccuracy ?? toFiniteNumber(pron.AccuracyScore) ?? toFiniteNumber(pron.PronScore) ?? avgPhoneme;
     } else {
-      rawScore = toFiniteNumber(pron.PronScore) ?? toFiniteNumber(pron.AccuracyScore);
+      rawScore = toFiniteNumber(pron.PronScore) ?? toFiniteNumber(pron.AccuracyScore) ?? avgPhoneme;
     }
 
     if (rawScore === null) {
@@ -677,125 +874,190 @@ export async function onRequestPost({ request, env }) {
     }
 
     let score = Math.max(0, Math.min(100, Math.round(rawScore)));
+    let stressInfo = null;
+    let phraseCheck = null;
+    let primarySub = null;
+    let ok = false;
+    let tip = "";
 
-    // 2. KHÓA ĐIỂM TỔNG THEO TRUNG BÌNH ÂM VỊ (tránh điểm tổng cao hơn từng âm thành phần)
-    if (!isIsolatedPhoneme && phonemeDetails.length > 0) {
-      const avgPhoneme = Math.round(
-        phonemeDetails.reduce((acc, p) => acc + p.score, 0) / phonemeDetails.length
-      );
-      if (!isPhrase) {
+    const isUnstressedVowel = (sym) => ["ə", "ər"].includes(cleanIpa(sym));
+
+    // =========================================================
+    // NHÁNH A: TAB CÂU (UNSCRIPTED — NGHE MÙ 100%)
+    // =========================================================
+    if (isPhrase) {
+      if (avgPhoneme !== null) {
+        score = Math.min(score, avgPhoneme + 4);
+      }
+
+      phraseCheck = alignPhraseTokens(referenceText, heardLexical, targetWord);
+      const exactPhraseMatch =
+        phraseCheck.missingWords.length === 0 && phraseCheck.wrongWords.length === 0;
+
+      if (!exactPhraseMatch) {
+        const matchCap = Math.max(25, Math.round(phraseCheck.matchRatio * 86));
+        score = Math.min(score, matchCap);
+      }
+
+      if (!phraseCheck.targetWordMatched) {
+        score = Math.min(score, 68);
+      }
+
+      if (prosodyScore !== null && prosodyScore < 60) {
+        score = Math.min(score, 78);
+      }
+
+      ok = score >= 80 && exactPhraseMatch && phraseCheck.targetWordMatched;
+
+      if (!phraseCheck.targetWordMatched) {
+        const wrongNote = phraseCheck.wrongWords.length
+          ? ` (máy nghe nhầm thành: "${phraseCheck.wrongWords.slice(0, 3).join(", ")}")`
+          : "";
+        tip = `Nghe mù chưa nhận ra từ trọng tâm "${targetWord}"${wrongNote}. Hãy đọc rõ âm ${formatPhonemeLabel(
+          targetPhoneme
+        )} và bật đủ âm cuối của từ này!`;
+      } else if (!exactPhraseMatch) {
+        const parts = [];
+        if (phraseCheck.missingWords.length) {
+          parts.push(`thiếu/nuốt từ: ${phraseCheck.missingWords.slice(0, 4).join(", ")}`);
+        }
+        if (phraseCheck.wrongWords.length) {
+          parts.push(`nghe lệch sang: ${phraseCheck.wrongWords.slice(0, 4).join(", ")}`);
+        }
+        tip = `Nghe mù phát hiện chưa khớp hoàn toàn câu mẫu (${parts.join(" • ")}). Hãy đọc rõ từng từ khóa và giữ đủ âm cuối.`;
+      } else if (ok) {
+        if (prosodyScore !== null && prosodyScore < 75) {
+          tip = `Nghe mù khớp 100% câu mẫu (${score}/100), nhưng ngữ điệu còn hơi đều (Ngữ điệu: ${Math.round(
+            prosodyScore
+          )}/100). Hãy lên xuống giọng và nhấn rõ từ khóa hơn!`;
+        } else if (targetPhonemeMatch && targetPhonemeMatch.score >= 80) {
+          tip = `Quá chuẩn! Nghe mù bắt trúng 100% câu mẫu, âm trọng tâm ${formatPhonemeLabel(
+            targetPhonemeMatch.phoneme
+          )} đạt ${targetPhonemeMatch.score}/100 và ngữ điệu rất tự nhiên.`;
+        } else {
+          tip = "Nghe mù khớp 100% câu mẫu, phát âm rõ ràng và giữ nhịp điệu rất tốt!";
+        }
+      } else if (prosodyScore !== null && prosodyScore < 65) {
+        tip = `Câu đã khớp chữ nhưng ngữ điệu còn cứng (${Math.round(
+          prosodyScore
+        )}/100). Hãy nối âm mượt hơn và nhấn trọng âm vào các từ mang nghĩa chính.`;
+      } else if (weakestPhoneme && weakestPhoneme.score < 80) {
+        const posNote = weakestPhoneme.isWordFinal ? " ở cuối từ" : "";
+        tip = `Khớp chữ nhưng âm ${formatPhonemeLabel(weakestPhoneme.phoneme)}${posNote} trong từ "${
+          weakestPhoneme.word
+        }" còn yếu (${weakestPhoneme.score}/100). ${lookupPhonemeTip(
+          weakestPhoneme.phoneme,
+          weakestPhoneme.isWordFinal
+        )}`;
+      } else {
+        tip = "Đã nghe ra đúng câu nhưng độ rõ âm vị chưa chạm mốc 80. Hãy đọc chậm lại một chút và giữ rõ âm cuối.";
+      }
+    }
+
+    // =========================================================
+    // NHÁNH B: TAB ÂM & TỪ ĐƠN (SCRIPTED + NBEST + TRỌNG ÂM WAV)
+    // =========================================================
+    else {
+      if (!isIsolatedPhoneme && avgPhoneme !== null) {
         score = Math.min(score, avgPhoneme);
-        // Nếu âm trọng tâm đang luyện bị yếu (< 70), khóa trần không cho qua mốc 80
         if (targetPhonemeMatch && targetPhonemeMatch.score < 70) {
           score = Math.min(score, 76);
         }
-        // Nếu có âm vị không phải schwa bị hỏng nặng (< 55), khóa trần 76
         const severeFail = phonemeDetails.find(
-          (p) => p.score < 55 && !["ə", "ər"].includes(cleanIpa(p.phoneme))
+          (p) => p.score < 55 && !isUnstressedVowel(p.phoneme)
         );
         if (severeFail) {
           score = Math.min(score, 76);
         }
-      } else {
-        // Với câu: không để PronScore cao hơn trung bình âm vị quá 4 điểm
-        score = Math.min(score, avgPhoneme + 4);
-        if (prosodyScore !== null && prosodyScore < 60) {
-          score = Math.min(score, 78);
+      }
+
+      // Kiểm tra lỗi đọc nhầm âm vị từ NBestPhonemes
+      if (substitutions.length > 0) {
+        const targetSub = targetPhonemeMatch?.heardAs
+          ? substitutions.find((s) => s.expected === cleanIpa(targetPhonemeMatch.phoneme))
+          : null;
+        primarySub = targetSub || substitutions.sort((a, b) => b.gap - a.gap)[0];
+
+        if (targetSub) {
+          score = Math.min(score, 74);
+        } else if (primarySub.gap >= 20) {
+          score = Math.max(0, score - 10);
+          if (primarySub.expectedScore < 65) score = Math.min(score, 78);
         }
       }
-    }
 
-    // 3. Kiểm tra từ đơn đọc nhầm sang từ khác (giữ ngoại lệ cho từ đồng âm)
-    const validWordSet = new Set([
-      normalizeText(referenceText),
-      ...(Array.isArray(homophones) ? homophones.map(normalizeText).filter(Boolean) : []),
-    ]);
-    const isMatchedWord = validWordSet.has(normalizeText(heard));
+      // Kiểm tra đọc nhầm sang từ khác (giữ ngoại lệ cho từ đồng âm)
+      const validWordSet = new Set([
+        normalizeText(referenceText),
+        ...(Array.isArray(homophones) ? homophones.map(normalizeText).filter(Boolean) : []),
+      ]);
+      const isMatchedWord = validWordSet.has(normalizeText(heardLexical)) || validWordSet.has(normalizeText(heard));
 
-    if (!isPhrase && !isIsolatedPhoneme && !isMatchedWord) {
-      score = Math.min(score, 62);
-    }
+      if (!isIsolatedPhoneme && !isMatchedWord) {
+        score = Math.min(score, 62);
+      }
 
-    // 4. BỘ ĐO TRỌNG ÂM TỪ ĐƠN THEO DẤU ˈ TRÊN SÓNG ÂM WAV
-    let stressInfo = null;
-    if (!isPhrase && !isIsolatedPhoneme && isMatchedWord) {
-      stressInfo = analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate });
+      // Bộ đo trọng âm từ đơn theo dấu ˈ trên sóng WAV
+      if (!isIsolatedPhoneme && isMatchedWord) {
+        stressInfo = analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate });
+        if (stressInfo && !stressInfo.ok) {
+          score = Math.max(0, Math.min(score - 16, 74));
+        }
+      }
+
+      const stressPassed = !stressInfo || stressInfo.ok;
+      ok = score >= 80 && omittedWords.length === 0 && stressPassed;
+
       if (stressInfo && !stressInfo.ok) {
-        score = Math.min(score - 16, 74);
-        score = Math.max(0, score);
-      }
-    }
-
-    // 5. Kiểm tra đọc thiếu từ trong câu
-    if (isPhrase && omittedWords.length > 0) {
-      const cap = Math.max(
-        30,
-        Math.round(((words.length - omittedWords.length) / Math.max(1, words.length)) * 85)
-      );
-      score = Math.min(score, cap);
-    }
-
-    const stressPassed = !stressInfo || stressInfo.ok;
-    const ok = score >= 80 && omittedWords.length === 0 && stressPassed;
-    const isUnstressedVowel = (sym) => ["ə", "ər"].includes(cleanIpa(sym));
-    let tip = "";
-
-    if (stressInfo && !stressInfo.ok) {
-      tip = `Sai trọng âm! Bạn đang nhấn mạnh vào âm tiết ${stressInfo.detectedSyllable} (${formatPhonemeLabel(
-        stressInfo.detectedPhoneme
-      )}), nhưng từ "${referenceText}" cần nhấn mạnh và cao giọng hơn ở âm tiết ${
-        stressInfo.expectedSyllable
-      } (${formatPhonemeLabel(stressInfo.expectedPhoneme)}).`;
-    } else if (ok) {
-      if (isPhrase && prosodyScore !== null && prosodyScore < 75) {
-        tip = `Đạt chuẩn (${score}/100) nhưng ngữ điệu còn hơi đều (Ngữ điệu: ${Math.round(
-          prosodyScore
-        )}/100). Hãy lên xuống giọng và nhấn rõ từ khóa chính trong câu!`;
-      } else if (targetPhonemeMatch && targetPhonemeMatch.score >= 80) {
-        tip = `Chuẩn xác! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100, khẩu hình và trọng âm rất tốt.`;
-      } else if (targetPhonemeMatch) {
-        tip = `Đạt chuẩn (${score}/100)! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100 — trau chuốt thêm chút khẩu hình để lên Sao Vàng.`;
-      } else if (weakestPhoneme && weakestPhoneme.score < 78 && !isUnstressedVowel(weakestPhoneme.phoneme)) {
-        tip = `Đạt chuẩn (${score}/100)! Để tự nhiên hơn nữa, bạn có thể đọc rõ thêm âm ${formatPhonemeLabel(weakestPhoneme.phoneme)} (${weakestPhoneme.score}/100).`;
+        tip = `Sai trọng âm! Bạn đang nhấn mạnh vào âm tiết ${stressInfo.detectedSyllable} (${formatPhonemeLabel(
+          stressInfo.detectedPhoneme
+        )}), nhưng từ "${referenceText}" cần nhấn mạnh và cao giọng hơn ở âm tiết ${
+          stressInfo.expectedSyllable
+        } (${formatPhonemeLabel(stressInfo.expectedPhoneme)}).`;
+      } else if (!ok && primarySub) {
+        const posNote = primarySub.isWordFinal ? " ở cuối từ" : "";
+        tip = `Âm ${formatPhonemeLabel(primarySub.expected)}${posNote} đang bị đọc thành ${formatPhonemeLabel(
+          primarySub.heardAs
+        )} (${primarySub.expectedScore}/100). ${lookupPhonemeTip(primarySub.expected, primarySub.isWordFinal)}`;
+      } else if (ok) {
+        if (targetPhonemeMatch && targetPhonemeMatch.score >= 80) {
+          tip = `Chuẩn xác! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100, khẩu hình và trọng âm rất tốt.`;
+        } else if (targetPhonemeMatch) {
+          tip = `Đạt chuẩn (${score}/100)! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100 — trau chuốt thêm chút khẩu hình để lên Sao Vàng.`;
+        } else if (weakestPhoneme && weakestPhoneme.score < 78 && !isUnstressedVowel(weakestPhoneme.phoneme)) {
+          tip = `Đạt chuẩn (${score}/100)! Để tự nhiên hơn nữa, bạn có thể đọc rõ thêm âm ${formatPhonemeLabel(weakestPhoneme.phoneme)} (${weakestPhoneme.score}/100).`;
+        } else {
+          tip = "Phát âm chuẩn xác, rõ âm tiết và đúng trọng âm!";
+        }
+      } else if (isIsolatedPhoneme) {
+        tip = targetPhonemeMatch
+          ? `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} trong "${referenceText}" mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(targetPhonemeMatch.phoneme, targetPhonemeMatch.isWordFinal)}`
+          : `Để Azure đo chuẩn âm ${formatPhonemeLabel(targetPhoneme)}, bạn hãy đọc từ mẫu "${referenceText}" nhé.`;
+      } else if (!isMatchedWord) {
+        const targetTip = weakestPhoneme ? lookupPhonemeTip(weakestPhoneme.phoneme, weakestPhoneme.isWordFinal) : "";
+        tip = `Hệ thống nghe thành "${heard}" thay vì "${referenceText}". ${targetTip}`;
+      } else if (targetPhonemeMatch && targetPhonemeMatch.score < 78) {
+        tip = `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(
+          targetPhonemeMatch.phoneme,
+          targetPhonemeMatch.isWordFinal
+        )}`;
+      } else if (weakestPhoneme && weakestPhoneme.score < 80) {
+        const posNote = weakestPhoneme.isWordFinal ? " ở cuối từ" : "";
+        tip = `Âm ${formatPhonemeLabel(weakestPhoneme.phoneme)}${posNote} bị yếu (${weakestPhoneme.score}/100). ${lookupPhonemeTip(
+          weakestPhoneme.phoneme,
+          weakestPhoneme.isWordFinal
+        )}`;
       } else {
-        tip = "Phát âm chuẩn xác, rõ âm tiết và đúng trọng âm!";
+        tip = "Âm tiết hoặc trọng âm chưa thật sự sắc nét, hãy đọc chậm lại một nhịp và nhấn rõ âm chính.";
       }
-    } else if (omittedWords.length > 0) {
-      tip = `Bạn đọc thiếu từ (${omittedWords.slice(0, 4).join(", ")}). Hãy đọc đầy đủ từng từ và không nuốt âm cuối.`;
-    } else if (isIsolatedPhoneme) {
-      tip = targetPhonemeMatch
-        ? `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} trong "${referenceText}" mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(targetPhonemeMatch.phoneme, targetPhonemeMatch.isWordFinal)}`
-        : `Để Azure đo chuẩn âm ${formatPhonemeLabel(targetPhoneme)}, bạn hãy đọc từ mẫu "${referenceText}" nhé.`;
-    } else if (!isPhrase && !isMatchedWord) {
-      const targetTip = weakestPhoneme ? lookupPhonemeTip(weakestPhoneme.phoneme, weakestPhoneme.isWordFinal) : "";
-      tip = `Hệ thống nghe thành "${heard}" thay vì "${referenceText}". ${targetTip}`;
-    } else if (targetPhonemeMatch && targetPhonemeMatch.score < 78) {
-      tip = `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(
-        targetPhonemeMatch.phoneme,
-        targetPhonemeMatch.isWordFinal
-      )}`;
-    } else if (isPhrase && prosodyScore !== null && prosodyScore < 65) {
-      tip = `Ngữ điệu và nhịp điệu câu còn hơi cứng (${Math.round(prosodyScore)}/100). Hãy đọc liền mạch hơn và nhấn vào các từ mang nghĩa chính.`;
-    } else if (weakestPhoneme && weakestPhoneme.score < 80) {
-      const posNote = weakestPhoneme.isWordFinal ? " ở cuối từ" : "";
-      const wordNote = isPhrase ? ` trong từ "${weakestPhoneme.word}"` : "";
-      tip = `Âm ${formatPhonemeLabel(weakestPhoneme.phoneme)}${posNote}${wordNote} bị yếu (${weakestPhoneme.score}/100). ${lookupPhonemeTip(
-        weakestPhoneme.phoneme,
-        weakestPhoneme.isWordFinal
-      )}`;
-    } else if (weakWords.length > 0) {
-      const worstWord = weakWords.sort((a, b) => a.score - b.score)[0];
-      tip = `Từ "${worstWord.word}" chưa rõ (${worstWord.score}/100), hãy chú ý nhấn đúng trọng âm và bật rõ phụ âm cuối.`;
-    } else {
-      tip = "Âm tiết hoặc trọng âm chưa thật sự sắc nét, hãy đọc chậm lại một nhịp và nhấn rõ âm chính.";
     }
 
-    // Lược bỏ offset/duration nội bộ trước khi trả về frontend cho nhẹ JSON
-    const publicPhonemes = phonemeDetails.map(({ word: w, phoneme, score: s, isWordFinal }) => ({
+    const publicPhonemes = phonemeDetails.map(({ word: w, phoneme, score: s, isWordFinal, heardAs }) => ({
       word: w,
       phoneme,
       score: s,
       isWordFinal,
+      ...(heardAs ? { heardAs } : {}),
     }));
 
     return new Response(
@@ -804,13 +1066,17 @@ export async function onRequestPost({ request, env }) {
         score,
         heard,
         tip,
+        unscripted: Boolean(isPhrase),
         phonemes: publicPhonemes,
         stressInfo,
+        phraseCheck,
         prosodyScore: prosodyScore !== null ? Math.round(prosodyScore) : null,
         accuracyScore: Math.round(toFiniteNumber(pron.AccuracyScore) ?? score),
         fluencyScore: Math.round(toFiniteNumber(pron.FluencyScore) ?? score),
-        completenessScore: Math.round(toFiniteNumber(pron.CompletenessScore) ?? 100),
-        modelUsed: "Azure Speech",
+        completenessScore: isPhrase
+          ? Math.round((phraseCheck?.matchRatio ?? 1) * 100)
+          : Math.round(toFiniteNumber(pron.CompletenessScore) ?? 100),
+        modelUsed: isPhrase ? "Azure Nghe Mù" : "Azure Speech",
       }),
       { status: 200, headers: JSON_HEADERS }
     );
