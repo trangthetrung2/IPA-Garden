@@ -12,7 +12,7 @@ const JSON_HEADERS = {
 };
 
 const AZURE_TIMEOUT_MS = 8500;
-const GEMINI_TIMEOUT_MS = 4500;
+const GEMINI_TIMEOUT_MS = 6500;
 
 const AZURE_DISPLAY_MAP = {
   "i": "iː",
@@ -175,14 +175,6 @@ function getSpeechConfigs(env) {
 
 function getGeminiKeys(env) {
   return splitEnvKeys(env.GEMINI_API_KEY);
-}
-
-function normalizeWord(str) {
-  return String(str || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9'\s-]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function base64ToUint8Array(base64) {
@@ -582,7 +574,7 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
     temperature: 0.1,
     responseMimeType: "application/json",
   };
-  if (model.startsWith("gemini-2.5")) {
+  if (model.includes("2.5")) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
@@ -639,7 +631,6 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
         tip: typeof parsed.tip === "string" ? parsed.tip.trim() : "",
       };
     } catch {
-      // Timeout hoặc lỗi mạng -> bỏ qua Gemini, dùng Azure dự phòng
       return null;
     } finally {
       clearTimeout(timer);
@@ -823,12 +814,29 @@ export async function onRequestPost({ request, env }) {
     const targetPhonemeMatch = findTargetPhonemeMatch(phonemeDetails, targetPhoneme);
     const prosodyScore = isPhrase ? toFiniteNumber(pron.ProsodyScore) : null;
 
-    // 1. Điểm nền từ Azure
+    // 1. Điểm nền từ Azure (tách riêng công thức công bằng cho tab Câu)
+    const wordScoreList = words.map((wObj) => {
+      const wAssess = { ...wObj, ...(wObj.PronunciationAssessment || {}) };
+      return String(wAssess.ErrorType || "") === "Omission"
+        ? 0
+        : Math.round(toFiniteNumber(wAssess.AccuracyScore) ?? 0);
+    });
+    const avgWordScore =
+      wordScoreList.length > 0
+        ? wordScoreList.reduce((sum, s) => sum + s, 0) / wordScoreList.length
+        : null;
+
     let rawScore = null;
     if (isIsolatedPhoneme && targetPhonemeMatch) {
       rawScore = targetPhonemeMatch.score;
     } else if (!isPhrase) {
       rawScore = firstWordAccuracy ?? toFiniteNumber(pron.AccuracyScore) ?? toFiniteNumber(pron.PronScore) ?? avgPhoneme;
+    } else if (avgWordScore !== null) {
+      // Tab Câu: tính theo trung bình các từ + ngữ điệu, trừ tỷ lệ 6đ/từ yếu thay vì vách đá PronScore của Azure
+      const pVal = prosodyScore ?? avgWordScore;
+      const blended = avgWordScore * 0.78 + pVal * 0.22;
+      const weakWordCount = weakWords.length + omittedWords.length;
+      rawScore = blended - weakWordCount * 6;
     } else {
       rawScore = toFiniteNumber(pron.PronScore) ?? toFiniteNumber(pron.AccuracyScore) ?? avgPhoneme;
     }
@@ -845,19 +853,30 @@ export async function onRequestPost({ request, env }) {
     let score = Math.max(0, Math.min(100, Math.round(rawScore)));
     const isUnstressedVowel = (sym) => ["ə", "ər"].includes(cleanIpa(sym));
 
-    // 2. Khóa trần theo trung bình âm vị & âm trọng tâm
+    // 2. Khóa trần theo âm trọng tâm & tỷ lệ lỗi thực tế
     if (!isIsolatedPhoneme && avgPhoneme !== null) {
       score = Math.min(score, isPhrase ? avgPhoneme + 4 : avgPhoneme);
 
+      // Âm mục tiêu đang luyện bị yếu -> luôn chặn dưới 80
       if (targetPhonemeMatch && targetPhonemeMatch.score < 70) {
         score = Math.min(score, 76);
       }
 
-      const severeFail = phonemeDetails.find(
-        (p) => p.score < 55 && !isUnstressedVowel(p.phoneme)
-      );
-      if (severeFail) {
-        score = Math.min(score, 76);
+      if (!isPhrase) {
+        // Tab Từ đơn: 1 âm vị chính bị hỏng nặng (<55) -> chặn dưới 80
+        const severeFail = phonemeDetails.find(
+          (p) => p.score < 55 && !isUnstressedVowel(p.phoneme)
+        );
+        if (severeFail) {
+          score = Math.min(score, 76);
+        }
+      } else {
+        // Tab Câu: chỉ chặn dưới 80 khi thiếu từ hoặc từ >= 25% số từ trong câu bị yếu
+        const totalW = Math.max(1, words.length);
+        const weakRatio = (weakWords.length + omittedWords.length) / totalW;
+        if (omittedWords.length > 0 || weakRatio >= 0.25) {
+          score = Math.min(score, 76);
+        }
       }
     }
 
@@ -871,9 +890,12 @@ export async function onRequestPost({ request, env }) {
 
       if (targetSub) {
         score = Math.min(score, 74);
-      } else if (primarySub.gap >= 20) {
+      } else if (!isPhrase && primarySub.gap >= 20) {
         score = Math.max(0, score - 10);
         if (primarySub.expectedScore < 65) score = Math.min(score, 78);
+      } else if (isPhrase && primarySub.gap >= 20) {
+        // Trong câu dài, 1 từ phụ bị trệch âm chỉ trừ nhẹ 3đ (đã trừ 6đ ở weakWordCount)
+        score = Math.max(0, score - 3);
       }
     }
 
@@ -908,7 +930,6 @@ export async function onRequestPost({ request, env }) {
           geminiAccentCap = true;
           score = Math.min(score, 78);
         } else if (naturalnessScore < 82) {
-          // Chặn Sao Vàng (>=90) nếu giọng còn hơi đều/Việt hóa
           score = Math.min(score, 87);
         }
       }
@@ -944,6 +965,12 @@ export async function onRequestPost({ request, env }) {
     } else if (ok) {
       if (gemini?.tip && naturalnessScore !== null && naturalnessScore < 84) {
         tip = `Đạt chuẩn (${score}/100)! ${gemini.tip}`;
+      } else if (primarySub && isPhrase) {
+        tip = `Đạt chuẩn (${score}/100)! Âm trọng tâm ${formatPhonemeLabel(
+          targetPhonemeMatch?.phoneme || targetPhoneme
+        )} rất tốt — chỉ cần chỉnh nhẹ âm ${formatPhonemeLabel(primarySub.expected)} trong từ "${
+          primarySub.word
+        }" để lên Sao Vàng.`;
       } else if (targetPhonemeMatch && targetPhonemeMatch.score >= 80) {
         tip = `Chuẩn xác! Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} đạt ${targetPhonemeMatch.score}/100 và phát âm rất tự nhiên.`;
       } else if (targetPhonemeMatch) {
