@@ -550,7 +550,7 @@ async function callGeminiGatekeeper({ env, cleanBase64, referenceText, homophone
   const keys = getGeminiKeys(env);
   if (!keys.length) return null;
 
-  const model = String(env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const model = String(env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const homophoneNote =
     Array.isArray(homophones) && homophones.length
       ? `Valid homophones: ${homophones.join(", ")}.`
