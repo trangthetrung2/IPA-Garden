@@ -2690,7 +2690,12 @@
       if (state.gradingInFlight) return;
       state.gradingInFlight = true;
       const t0 = performance.now();
-      showResult("neutral", "⏳ Đang phân tích sóng âm...", "Azure Speech", "Đang đo từng âm vị IPA, trọng âm & ngữ điệu...");
+      showResult(
+        "neutral",
+        "⏳ Đang phân tích sóng âm...",
+        "Azure + Gemini",
+        "Đang chấm từng âm vị IPA & kiểm tra độ tự nhiên..."
+      );
 
       try {
         const audioBase64 = await blobToBase64(blob);
@@ -2709,19 +2714,45 @@
 
         const result = await callCloudflareApi(payload);
         const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
-        const heardLine = result.heard ? `Hệ thống nghe thành: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
+        const heardLine = result.heard ? `AI nghe thành: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
 
-        // Chip điểm từng âm vị + trạng thái trọng âm / ngữ điệu
-        const tags = [];
+        // Gom chip âm vị theo từng từ
+        const wordRows = [];
         if (Array.isArray(result.phonemes) && result.phonemes.length > 0) {
-          result.phonemes.forEach((ph) => {
-            const color = ph.score >= 80 ? "#4ade80" : ph.score >= 60 ? "#facc15" : "#f87171";
-            const border = ph.score >= 80 ? "rgba(34,197,94,0.4)" : ph.score >= 60 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
-            tags.push(
-              `<span style="display:inline-block;padding:1px 6px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}</span>`
-            );
+          const wordGroups = [];
+          for (const ph of result.phonemes) {
+            const wLabel = String(ph.word || "").trim();
+            const lastGrp = wordGroups[wordGroups.length - 1];
+            if (lastGrp && lastGrp.word === wLabel) {
+              lastGrp.items.push(ph);
+            } else {
+              wordGroups.push({ word: wLabel, items: [ph] });
+            }
+          }
+
+          wordGroups.forEach((grp) => {
+            const chips = grp.items
+              .map((ph) => {
+                const color = ph.heardAs
+                  ? "#f87171"
+                  : ph.score >= 80 ? "#4ade80" : ph.score >= 60 ? "#facc15" : "#f87171";
+                const border = ph.heardAs
+                  ? "rgba(239,68,68,0.55)"
+                  : ph.score >= 80 ? "rgba(34,197,94,0.4)" : ph.score >= 60 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
+                const subTag = ph.heardAs ? `→/${escapeHtml(ph.heardAs)}/` : "";
+                return `<span style="display:inline-block;padding:1px 6px;margin:1px 3px 1px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}${subTag}</span>`;
+              })
+              .join("");
+
+            const wordPrefix = grp.word
+              ? `<span style="display:inline-block;min-width:44px;font-weight:700;color:#e2e8f0;margin-right:4px;">${escapeHtml(grp.word)}:</span>`
+              : "";
+            wordRows.push(`<div style="margin:2px 0;line-height:1.55;">${wordPrefix}${chips}</div>`);
           });
         }
+
+        // Các nhãn tổng hợp (Trọng âm, Ngữ điệu, Tự nhiên)
+        const metaTags = [];
         if (result.stressInfo && result.stressInfo.checked) {
           const sOk = result.stressInfo.ok;
           const sColor = sOk ? "#38bdf8" : "#f87171";
@@ -2729,21 +2760,31 @@
           const sLabel = sOk
             ? `Trọng âm: Đúng (tiết ${result.stressInfo.expectedSyllable}) ✓`
             : `Trọng âm: Lệch sang tiết ${result.stressInfo.detectedSyllable} ✗`;
-          tags.push(
-            `<span style="display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${sBorder};color:${sColor};">${sLabel}</span>`
+          metaTags.push(
+            `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${sBorder};color:${sColor};">${sLabel}</span>`
           );
         }
         if (typeof result.prosodyScore === "number") {
           const pScore = result.prosodyScore;
           const pColor = pScore >= 80 ? "#4ade80" : pScore >= 65 ? "#facc15" : "#f87171";
           const pBorder = pScore >= 80 ? "rgba(34,197,94,0.4)" : pScore >= 65 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
-          tags.push(
-            `<span style="display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${pBorder};color:${pColor};">Ngữ điệu: ${pScore}</span>`
+          metaTags.push(
+            `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${pBorder};color:${pColor};">Ngữ điệu: ${pScore}</span>`
+          );
+        }
+        if (typeof result.naturalnessScore === "number") {
+          const nScore = result.naturalnessScore;
+          const nColor = nScore >= 80 ? "#38bdf8" : nScore >= 68 ? "#facc15" : "#f87171";
+          const nBorder = nScore >= 80 ? "rgba(56,189,248,0.45)" : nScore >= 68 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.45)";
+          metaTags.push(
+            `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${nBorder};color:${nColor};">Tự nhiên: ${nScore}</span>`
           );
         }
 
-        const phonemeHtml = tags.length ? `<div style="margin:5px 0 4px;">${tags.join("")}</div>` : "";
-        const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong>${phonemeHtml}<br/>${escapeHtml(result.tip)}`;
+        const phonemeHtml = wordRows.length ? `<div style="margin:6px 0 3px;">${wordRows.join("")}</div>` : "";
+        const metaHtml = metaTags.length ? `<div style="margin:2px 0 4px;">${metaTags.join("")}</div>` : "";
+        const sourceTag = escapeHtml(result.via || result.modelUsed || "Azure + Gemini");
+        const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong>${phonemeHtml}${metaHtml}<div style="margin-top:4px;">${escapeHtml(result.tip)}</div>`;
 
         if (result.ok) {
           const isGold = result.score >= 90;
@@ -2758,17 +2799,17 @@
           showResult(
             isGold ? "gold" : "pass",
             title,
-            `${result.via} • ${elapsed}s`,
+            `${sourceTag} • ${elapsed}s`,
             bodyHtml,
             false
           );
         } else {
           triggerWeedFailFx();
-          showResult("fail", `❌ Chưa đạt (${result.score}/100)`, `${result.via} • ${elapsed}s`, bodyHtml, false);
+          showResult("fail", `❌ Chưa đạt (${result.score}/100)`, `${sourceTag} • ${elapsed}s`, bodyHtml, false);
         }
       } catch (err) {
         triggerWeedFailFx();
-        showResult("error", "⚠️ Không chấm được bằng Azure Speech", "Lỗi kết nối", escapeHtml(err.message), false);
+        showResult("error", "⚠️ Không chấm được bằng AI", "Lỗi kết nối", escapeHtml(err.message), false);
       } finally {
         state.gradingInFlight = false;
       }
