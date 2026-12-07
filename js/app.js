@@ -1,639 +1,897 @@
-import { PHONEME_TTS_MAP } from "./config.js";
-import { state } from "./state.js";
+import {
+  PHONEMES_JSON_URL,
+  ASSET_FOLDERS,
+  STREAK_TIERS,
+  STORAGE,
+  getFallbackTip,
+} from "./config.js";
+import {
+  state,
+  getFarmDayKey,
+  diffFarmDays,
+  getStreakTier,
+  getCropForPhoneme,
+  buildRandomSessionSelections,
+  resolvedStreakImages,
+  calculateHarvestPayout,
+  saveEconomyAndStreak,
+} from "./state.js";
+import { initVoices, speakText, toggleRecording } from "./speech.js";
+import {
+  playCoinSound,
+  playBloomSound,
+  playSoftErrorSound,
+  spawnFxParticles,
+} from "./fx.js";
+import { initShop } from "./shop.js";
 
-const GRADE_API_URL = "/api/grade";
-const TARGET_SAMPLE_RATE = 16000;
+let toastTimer = null;
+let harvestTimers = [];
 
-let pcmBuffers = [];
-let inputSampleRate = 48000;
-let scriptProcessorNode = null;
-let muteGainNode = null;
-let lastWavBase64 = null;
-let lastTargetPayload = null;
-let lastGradeCallbacks = null;
-
-export function initVoices() {
-  if (!("speechSynthesis" in window)) return;
-  const pickVoice = () => {
-    const voices = window.speechSynthesis.getVoices() || [];
-    state.preferredVoice =
-      voices.find((v) => /en-US/i.test(v.lang) && /(Jenny|Aria|Guy|Samantha|Google US English)/i.test(v.name)) ||
-      voices.find((v) => /en-US/i.test(v.lang)) ||
-      voices.find((v) => /^en/i.test(v.lang)) ||
-      null;
-  };
-  pickVoice();
-  window.speechSynthesis.onvoiceschanged = pickVoice;
-}
-
-export function speakText(rawText, isIsolatedPhoneme = false) {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-
-  const text = isIsolatedPhoneme
-    ? (PHONEME_TTS_MAP[String(rawText || "").trim()] || String(rawText || "").replace(/\//g, ""))
-    : String(rawText || "").trim();
-
-  if (!text) return;
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "en-US";
-  if (state.preferredVoice) utter.voice = state.preferredVoice;
-  utter.rate = isIsolatedPhoneme ? 0.85 : 0.92;
-  window.speechSynthesis.speak(utter);
+export function showToast(msg, duration = 2300) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), duration);
 }
 
 // ============================================================================
-// WAV 16kHz PCM ENCODER (CHO AZURE SPEECH & ĐO TRỌNG ÂM F0/dB)
+// CHUẨN HÓA DỮ LIỆU PHONEMES.JSON
 // ============================================================================
-function mergeFloat32Chunks(chunks) {
-  let totalLen = 0;
-  for (const c of chunks) totalLen += c.length;
-  const out = new Float32Array(totalLen);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.length;
-  }
-  return out;
+function normalizeIpa(raw) {
+  const clean = String(raw || "").replace(/^\/+|\/+$/g, "").trim();
+  return clean ? `/${clean}/` : "";
 }
 
-function trimSilence(samples, sampleRate, threshold = 0.012, padSec = 0.16) {
-  if (!samples.length) return samples;
-  let start = 0;
-  let end = samples.length - 1;
-
-  while (start < end && Math.abs(samples[start]) < threshold) start++;
-  while (end > start && Math.abs(samples[end]) < threshold) end--;
-
-  if (end <= start) return samples;
-  const padSamples = Math.floor(sampleRate * padSec);
-  const s = Math.max(0, start - padSamples);
-  const e = Math.min(samples.length, end + padSamples);
-  return samples.slice(s, e);
+function normalizeCategory(rawCat, id) {
+  const c = String(rawCat || "").toLowerCase().trim();
+  if (c.includes("diph") || c.includes("đôi")) return "diphthong";
+  if (c.includes("mono") || c.includes("đơn") || c === "vowel") return "monophthong";
+  if (c.includes("cons") || c.includes("phụ")) return "consonant";
+  const idx = Number(id) || 0;
+  if (idx >= 1 && idx <= 12) return "monophthong";
+  if (idx >= 13 && idx <= 20) return "diphthong";
+  return "consonant";
 }
 
-function downsampleTo16k(samples, srcRate) {
-  if (srcRate === TARGET_SAMPLE_RATE) return samples;
-  const ratio = srcRate / TARGET_SAMPLE_RATE;
-  const newLen = Math.max(1, Math.round(samples.length / ratio));
-  const result = new Float32Array(newLen);
-  for (let i = 0; i < newLen; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const s0 = samples[idx] || 0;
-    const s1 = samples[idx + 1] !== undefined ? samples[idx + 1] : s0;
-    result[i] = s0 + (s1 - s0) * frac;
-  }
-  return result;
-}
+function normalizePhonemesPayload(payload) {
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.phonemes)
+      ? payload.phonemes
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : [];
 
-function encodeWav16BitMono(samples16k, sampleRate = TARGET_SAMPLE_RATE) {
-  const numSamples = samples16k.length;
-  const dataBytes = numSamples * 2;
-  const buffer = new ArrayBuffer(44 + dataBytes);
-  const view = new DataView(buffer);
+  return list.map((raw, idx) => {
+    const id = Number(raw.id) || idx + 1;
+    const ipa = normalizeIpa(raw.ipa || raw.symbol || raw.phoneme);
+    const category = normalizeCategory(raw.category || raw.cat || raw.type, id);
+    const tip = String(raw.tip || raw.guide || raw.description || "").trim() || getFallbackTip(ipa, id);
 
-  const writeStr = (offset, str) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-  };
+    let words = [];
+    if (Array.isArray(raw.words) && raw.words.length > 0) {
+      words = raw.words.map((wItem) => {
+        if (typeof wItem === "string") {
+          return { w: wItem, ipa: "", m: "", p: [] };
+        }
+        const rawPhrases = Array.isArray(wItem.p)
+          ? wItem.p
+          : Array.isArray(wItem.phrases)
+            ? wItem.phrases
+            : wItem.phrase
+              ? [{ t: wItem.phrase, ipa: wItem.phraseIpa || "", m: wItem.phraseMeaning || "" }]
+              : [];
 
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + dataBytes, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true);  // AudioFormat = 1 (PCM)
-  view.setUint16(22, 1, true);  // NumChannels = 1 (Mono)
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true); // ByteRate
-  view.setUint16(32, 2, true);  // BlockAlign
-  view.setUint16(34, 16, true); // BitsPerSample = 16
-  writeStr(36, "data");
-  view.setUint32(40, dataBytes, true);
+        const phrases = rawPhrases
+          .map((pItem) =>
+            typeof pItem === "string"
+              ? { t: pItem, ipa: "", m: "" }
+              : {
+                  t: String(pItem.t || pItem.text || pItem.phrase || "").trim(),
+                  ipa: String(pItem.ipa || pItem.transcription || "").trim(),
+                  m: String(pItem.m || pItem.meaning || "").trim(),
+                }
+          )
+          .filter((p) => p.t);
 
-  let offset = 44;
-  for (let i = 0; i < numSamples; i++) {
-    const clamped = Math.max(-1, Math.min(1, samples16k[i]));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-    offset += 2;
-  }
-
-  return new Uint8Array(buffer);
-}
-
-function uint8ToBase64(bytes) {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, slice);
-  }
-  return btoa(binary);
-}
-
-// ============================================================================
-// SO KHỚP NHANH TRÊN TRÌNH DUYỆT (CHO CHẾ ĐỘ HYBRID & NHANH)
-// ============================================================================
-function normalizeWords(str) {
-  return String(str || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9'\s]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
-function levenshtein(a, b) {
-  const m = a.length;
-  const n = b.length;
-  if (!m) return n;
-  if (!n) return m;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        return {
+          w: String(wItem.w || wItem.word || "").trim(),
+          ipa: String(wItem.ipa || wItem.transcription || "").trim(),
+          m: String(wItem.m || wItem.meaning || "").trim(),
+          p: phrases,
+        };
+      }).filter((w) => w.w);
+    } else if (raw.word) {
+      const phrases = raw.phrase
+        ? [{ t: String(raw.phrase).trim(), ipa: String(raw.phraseIpa || "").trim(), m: String(raw.phraseMeaning || "").trim() }]
+        : [];
+      words = [
+        {
+          w: String(raw.word).trim(),
+          ipa: String(raw.wordIpa || "").trim(),
+          m: String(raw.meaning || "").trim(),
+          p: phrases,
+        },
+      ];
     }
-  }
-  return dp[m][n];
-}
 
-function computeTextSimilarity(expected, spoken) {
-  const expWords = normalizeWords(expected);
-  const spkWords = normalizeWords(spoken);
-  if (!expWords.length || !spkWords.length) return 0;
-
-  if (expWords.length === 1) {
-    const target = expWords[0];
-    let best = 0;
-    for (const w of spkWords) {
-      const dist = levenshtein(target, w);
-      const sim = 1 - dist / Math.max(target.length, w.length, 1);
-      if (sim > best) best = sim;
-    }
-    return Math.round(best * 100);
-  }
-
-  let matched = 0;
-  for (const ew of expWords) {
-    let bestWordSim = 0;
-    for (const sw of spkWords) {
-      const dist = levenshtein(ew, sw);
-      const sim = 1 - dist / Math.max(ew.length, sw.length, 1);
-      if (sim > bestWordSim) bestWordSim = sim;
-    }
-    if (bestWordSim >= 0.72) matched += bestWordSim;
-  }
-  return Math.round((matched / expWords.length) * 100);
+    return { id, ipa, category, tip, words };
+  });
 }
 
 // ============================================================================
-// RECORDING FLOW
+// LƯU TIẾN ĐỘ & XỬ LÝ NGÀY MỚI / STREAK (RESET LÚC 7H SÁNG)
 // ============================================================================
-export async function toggleRecording(targetInfo, callbacks) {
-  if (state.isRecording) {
-    stopRecording();
+function saveProgressSets() {
+  localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
+  localStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
+  localStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
+}
+
+function preloadStreakBadgeImages() {
+  STREAK_TIERS.forEach((tier) => {
+    const url = `${ASSET_FOLDERS.streak}/${tier.key}.png`;
+    const img = new Image();
+    img.onload = () => {
+      resolvedStreakImages[tier.key] = url;
+      renderEconomyAndStreak();
+    };
+    img.onerror = () => {
+      resolvedStreakImages[tier.key] = null;
+    };
+    img.src = url;
+  });
+}
+
+function syncDailyRollover() {
+  const todayKey = getFarmDayKey();
+  if (state.farmDay === todayKey) return;
+
+  const gap = diffFarmDays(state.farmDay, todayKey);
+  if (gap >= 1) {
+    // Nếu hôm qua chưa đạt đủ 5 lượt thu hoạch mà đang có streak thì mất streak & mở cơ hội khôi phục
+    if (state.streak > 0 && state.streakLastQualifiedDay !== state.farmDay && gap >= 2) {
+      const lostStreak = state.streak;
+      state.missedStreakOffer = {
+        lostStreak,
+        cost: Math.max(10, lostStreak * 5),
+        offeredDay: todayKey,
+      };
+      state.streak = 0;
+    } else if (state.streak > 0 && gap > 1) {
+      const lostStreak = state.streak;
+      state.missedStreakOffer = {
+        lostStreak,
+        cost: Math.max(10, lostStreak * 5),
+        offeredDay: todayKey,
+      };
+      state.streak = 0;
+    }
+    state.farmDay = todayKey;
+    state.dailyHarvestCount = 0;
+    saveEconomyAndStreak();
+  }
+
+  // Hiển thị popup nhắc khôi phục streak 1 lần/ngày nếu vừa bỏ lỡ
+  if (
+    state.missedStreakOffer &&
+    state.missedStreakOffer.lostStreak > 0 &&
+    state.missedPromptShownDay !== todayKey
+  ) {
+    state.missedPromptShownDay = todayKey;
+    saveEconomyAndStreak();
+    openMissedStreakModal();
+  }
+}
+
+function restoreMissedStreak() {
+  const offer = state.missedStreakOffer;
+  if (!offer) return;
+  if (state.money < offer.cost) {
+    showToast(`Cần ${offer.cost}$ để khôi phục chuỗi ${offer.lostStreak} ngày (hiện có ${state.money}$)!`);
     return;
   }
-  await startRecording(targetInfo, callbacks);
+  state.money -= offer.cost;
+  state.streak = offer.lostStreak;
+  state.streakLastQualifiedDay = state.farmDay;
+  state.missedStreakOffer = null;
+  saveEconomyAndStreak();
+  playCoinSound();
+  renderEconomyAndStreak();
+  closeMissedStreakModal();
+  closeStreakModal();
+  showToast(`🔥 Đã khôi phục chuỗi ${state.streak} ngày! (-${offer.cost}$)`);
 }
 
-async function startRecording(targetInfo, callbacks) {
-  const recordBtn = document.getElementById("recordBtn");
-  const recordIcon = document.getElementById("recordIcon");
-  const recordLabel = document.getElementById("recordLabel");
-  const meterLabel = document.getElementById("meterLabel");
-  const autoStopCheck = document.getElementById("autoStopCheck");
+// ============================================================================
+// LẤY MỤC TIÊU HIỆN TẠI TRÊN THẺ STUDIO
+// ============================================================================
+function getCurrentPhoneme() {
+  return state.phonemes.find((p) => p.id === state.selectedId) || state.phonemes[0] || null;
+}
 
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
+function getCurrentTargetInfo() {
+  const p = getCurrentPhoneme();
+  if (!p) return null;
+
+  const wIdx = state.activeWordIdx[p.id] || 0;
+  const wordObj = p.words[wIdx] || p.words[0] || { w: "", ipa: "", m: "", p: [] };
+  const pIdx = state.activePhraseIdxByPhoneme[p.id] || 0;
+  const phraseObj = wordObj.p?.[pIdx] || wordObj.p?.[0] || { t: wordObj.w, ipa: wordObj.ipa, m: wordObj.m };
+
+  if (state.practiceLevel === "phoneme") {
+    return {
+      phonemeId: p.id,
+      level: "phoneme",
+      targetPhoneme: p.ipa,
+      targetWord: wordObj.w,
+      expectedText: wordObj.w,
+      ipa: wordObj.ipa || p.ipa,
+      meaning: wordObj.m,
+    };
+  }
+
+  if (state.practiceLevel === "phrase") {
+    return {
+      phonemeId: p.id,
+      level: "phrase",
+      targetPhoneme: p.ipa,
+      targetWord: wordObj.w,
+      expectedText: phraseObj.t || wordObj.w,
+      ipa: phraseObj.ipa || wordObj.ipa,
+      meaning: phraseObj.m || wordObj.m,
+    };
+  }
+
+  return {
+    phonemeId: p.id,
+    level: "word",
+    targetPhoneme: p.ipa,
+    targetWord: wordObj.w,
+    expectedText: wordObj.w,
+    ipa: wordObj.ipa || p.ipa,
+    meaning: wordObj.m,
+  };
+}
+
+// ============================================================================
+// RENDER GIAO DIỆN
+// ============================================================================
+function renderEconomyAndStreak() {
+  const moneyText = document.getElementById("moneyText");
+  const topStreakBadge = document.getElementById("topStreakBadge");
+  const topStreakText = document.getElementById("topStreakText");
+  const topStreakBonus = document.getElementById("topStreakBonus");
+
+  if (moneyText) moneyText.textContent = `${state.money}$`;
+
+  const tier = getStreakTier(state.streak);
+  if (topStreakBadge) {
+    const imgUrl = resolvedStreakImages[tier.key];
+    topStreakBadge.innerHTML = imgUrl
+      ? `<img src="${imgUrl}" alt="${tier.name}" />`
+      : tier.fallback;
+  }
+  if (topStreakText) topStreakText.textContent = `${state.streak} ngày`;
+  if (topStreakBonus) {
+    if (tier.bonusPct > 0) {
+      topStreakBonus.style.display = "inline-block";
+      topStreakBonus.textContent = `+${tier.bonusPct}%`;
+    } else {
+      topStreakBonus.style.display = "none";
+    }
+  }
+}
+
+function renderProgressAndRoad() {
+  const total = state.phonemes.length || 44;
+  const masteredCount = state.mastered.size;
+  const goldCount = state.goldStars.size;
+  const pct = total > 0 ? Math.min(100, (masteredCount / total) * 100) : 0;
+
+  const progressText = document.getElementById("progressText");
+  const goldCountBadge = document.getElementById("goldCountBadge");
+  const resetBtn = document.getElementById("resetProgressBtn");
+  const roadBloomLayer = document.getElementById("roadBloomLayer");
+  const truckMover = document.getElementById("truckMover");
+
+  if (progressText) progressText.textContent = `${masteredCount}/${total}`;
+
+  if (goldCountBadge) {
+    if (goldCount > 0) {
+      goldCountBadge.style.display = "inline-block";
+      goldCountBadge.textContent = `⭐${goldCount}`;
+    } else {
+      goldCountBadge.style.display = "none";
+    }
+  }
+
+  if (resetBtn) {
+    if (masteredCount > 0) {
+      const payout = calculateHarvestPayout(masteredCount, goldCount, total, state.streak);
+      resetBtn.textContent = `🚜 Thu hoạch (+${payout}$)`;
+      resetBtn.classList.remove("btn-ghost");
+      resetBtn.classList.add("btn-primary");
+    } else {
+      resetBtn.textContent = "Đặt lại";
+      resetBtn.classList.add("btn-ghost");
+      resetBtn.classList.remove("btn-primary");
+    }
+  }
+
+  if (!state.isHarvestReturning) {
+    if (roadBloomLayer) {
+      const rightClip = Math.max(0, 100 - pct);
+      roadBloomLayer.style.clipPath = `inset(0 ${rightClip}% 0 0)`;
+    }
+    if (truckMover) {
+      truckMover.style.left = `${pct}%`;
+    }
+  }
+}
+
+function renderFocusCard() {
+  const p = getCurrentPhoneme();
+  const stageBox = document.getElementById("stageBox");
+  if (!stageBox) return;
+
+  if (state.isLoadingData) {
+    stageBox.innerHTML = `<div style="color:var(--muted);padding:18px 0;">Đang tải dữ liệu 44 âm IPA...</div>`;
+    return;
+  }
+
+  if (state.loadError || !p) {
+    stageBox.innerHTML = `<div style="color:#fca5a5;padding:12px 0;">${state.loadError || "Không tìm thấy dữ liệu âm IPA."}</div>`;
+    return;
+  }
+
+  const isMastered = state.mastered.has(p.id);
+  const isGold = state.goldStars.has(p.id);
+  const crop = getCropForPhoneme(p.id);
+
+  const focusCard = document.getElementById("focusCard");
+  if (focusCard) {
+    focusCard.classList.toggle("is-mastered", isMastered);
+    focusCard.classList.toggle("is-gold", isGold);
+  }
+
+  const focusTopIpa = document.getElementById("focusTopIpa");
+  if (focusTopIpa) {
+    focusTopIpa.textContent = `${isMastered ? crop : "🌱"} ${p.ipa}${isGold ? " ⭐" : ""}`;
+  }
+
+  const toggleMasterBtn = document.getElementById("toggleMasterBtn");
+  if (toggleMasterBtn) {
+    toggleMasterBtn.classList.toggle("done", isMastered);
+    toggleMasterBtn.textContent = isMastered ? "✓ Đã đạt" : "○ Chưa đạt";
+  }
+
+  document.querySelectorAll("#levelTabs .level-tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.level === state.practiceLevel);
+  });
+
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === state.mode);
+  });
+
+  const wIdx = state.activeWordIdx[p.id] || 0;
+  const wordObj = p.words[wIdx] || p.words[0] || { w: "", ipa: "", m: "", p: [] };
+  const pIdx = state.activePhraseIdxByPhoneme[p.id] || 0;
+  const phraseObj = wordObj.p?.[pIdx] || wordObj.p?.[0] || null;
+
+  let html = "";
+
+  if (state.practiceLevel === "phoneme") {
+    html = `
+      <div class="stage-main-row">
+        <div class="stage-hero-text">${escapeHtml(p.ipa)}</div>
+        <button id="stageSpeakBtn" class="speak-btn" type="button" title="Nghe âm mẫu">🔊</button>
+      </div>
+      ${
+        wordObj.w
+          ? `<div class="stage-sub-ipa" style="margin-top:8px;">
+               Từ mẫu chấm điểm: <strong>${escapeHtml(wordObj.w)}</strong> ${escapeHtml(wordObj.ipa || "")}
+               <button id="stageSampleWordBtn" class="variant-pill" style="margin-left:6px;" type="button">🔊 Nghe từ</button>
+             </div>`
+          : ""
+      }
+      ${p.tip ? `<div class="stage-tip">💡 ${escapeHtml(p.tip)}</div>` : ""}
+    `;
+  } else if (state.practiceLevel === "word") {
+    const variantButtons =
+      p.words.length > 1
+        ? `<div class="variant-pills">
+            ${p.words
+              .map(
+                (w, idx) =>
+                  `<button class="variant-pill ${idx === wIdx ? "active" : ""}" data-word-idx="${idx}" type="button">${escapeHtml(w.w)}</button>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    html = `
+      <div class="stage-main-row">
+        <div class="stage-hero-text">${escapeHtml(wordObj.w)}</div>
+        <button id="stageSpeakBtn" class="speak-btn" type="button" title="Nghe phát âm">🔊</button>
+      </div>
+      ${wordObj.ipa ? `<div class="stage-sub-ipa">${escapeHtml(wordObj.ipa)}</div>` : ""}
+      ${wordObj.m ? `<div class="stage-meaning">${escapeHtml(wordObj.m)}</div>` : ""}
+      ${variantButtons}
+      ${p.tip ? `<div class="stage-tip">💡 ${escapeHtml(p.tip)}</div>` : ""}
+    `;
+  } else {
+    const phrases = wordObj.p || [];
+    const activePhrase = phraseObj || { t: wordObj.w, ipa: wordObj.ipa, m: wordObj.m };
+    const phraseButtons =
+      phrases.length > 1
+        ? `<div class="variant-pills">
+            ${phrases
+              .map(
+                (_, idx) =>
+                  `<button class="variant-pill ${idx === pIdx ? "active" : ""}" data-phrase-idx="${idx}" type="button">Câu ${idx + 1}</button>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    html = `
+      <div class="stage-main-row">
+        <div class="stage-hero-text is-phrase">${escapeHtml(activePhrase.t)}</div>
+        <button id="stageSpeakBtn" class="speak-btn" type="button" title="Nghe câu mẫu">🔊</button>
+      </div>
+      ${activePhrase.ipa ? `<div class="stage-sub-ipa">${escapeHtml(activePhrase.ipa)}</div>` : ""}
+      ${activePhrase.m ? `<div class="stage-meaning">${escapeHtml(activePhrase.m)}</div>` : ""}
+      ${phraseButtons}
+    `;
+  }
+
+  stageBox.innerHTML = html;
+
+  document.getElementById("stageSpeakBtn")?.addEventListener("click", () => {
+    if (state.practiceLevel === "phoneme") {
+      speakText(p.ipa, true);
+    } else if (state.practiceLevel === "word") {
+      speakText(wordObj.w, false);
+    } else {
+      speakText((phraseObj || wordObj).t || wordObj.w, false);
+    }
+  });
+
+  document.getElementById("stageSampleWordBtn")?.addEventListener("click", () => {
+    if (wordObj.w) speakText(wordObj.w, false);
+  });
+
+  stageBox.querySelectorAll("[data-word-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeWordIdx[p.id] = Number(btn.dataset.wordIdx) || 0;
+      state.activePhraseIdxByPhoneme[p.id] = 0;
+      hideResultCard();
+      renderFocusCard();
+      renderGrid();
+    });
+  });
+
+  stageBox.querySelectorAll("[data-phrase-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activePhraseIdxByPhoneme[p.id] = Number(btn.dataset.phraseIdx) || 0;
+      hideResultCard();
+      renderFocusCard();
+    });
+  });
+
+  const currentPos = state.phonemes.findIndex((item) => item.id === p.id);
+  const indexLabel = document.getElementById("indexLabel");
+  if (indexLabel) {
+    indexLabel.textContent = `${currentPos >= 0 ? currentPos + 1 : 1} / ${state.phonemes.length}`;
+  }
+}
+
+function renderGrid() {
+  const grid = document.getElementById("phonemeGrid");
+  if (!grid) return;
+
+  const q = state.search.trim().toLowerCase();
+  const filtered = state.phonemes.filter((p) => {
+    if (state.category === "unlearned" && state.mastered.has(p.id)) return false;
+    if (
+      state.category !== "all" &&
+      state.category !== "unlearned" &&
+      p.category !== state.category
+    ) {
+      return false;
+    }
+    if (!q) return true;
+    const inIpa = p.ipa.toLowerCase().includes(q);
+    const inWords = p.words.some(
+      (w) => w.w.toLowerCase().includes(q) || w.m.toLowerCase().includes(q)
+    );
+    return inIpa || inWords;
+  });
+
+  grid.innerHTML = filtered
+    .map((p) => {
+      const isMastered = state.mastered.has(p.id);
+      const isGold = state.goldStars.has(p.id);
+      const isActive = p.id === state.selectedId;
+      const isBloomed = p.id === state.justBloomedId;
+      const wIdx = state.activeWordIdx[p.id] || 0;
+      const sampleWord = p.words[wIdx]?.w || p.words[0]?.w || "";
+      const crop = isMastered ? getCropForPhoneme(p.id) : "🌱";
+
+      return `
+        <button
+          class="cell ${isActive ? "active" : ""} ${isMastered ? "mastered" : ""} ${isGold ? "gold" : ""} ${isBloomed ? "just-bloomed" : ""}"
+          data-id="${p.id}"
+          type="button"
+        >
+          ${isGold ? `<span class="cell-star">⭐</span>` : ""}
+          <div class="cell-crop">${crop}</div>
+          <div class="cell-ipa">${escapeHtml(p.ipa)}</div>
+          <div class="cell-word">${escapeHtml(sampleWord)}</div>
+        </button>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll(".cell").forEach((cell) => {
+    cell.addEventListener("click", () => {
+      selectPhoneme(Number(cell.dataset.id));
+      document.getElementById("focusScene")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  });
+}
+
+function hideResultCard() {
+  const card = document.getElementById("resultCard");
+  if (card) card.classList.remove("show", "pass", "fail");
+}
+
+function selectPhoneme(id) {
+  if (!state.phonemes.some((p) => p.id === id)) return;
+  state.selectedId = id;
+  hideResultCard();
+  renderFocusCard();
+  renderGrid();
+}
+
+function navigatePhoneme(delta) {
+  if (!state.phonemes.length) return;
+  const idx = state.phonemes.findIndex((p) => p.id === state.selectedId);
+  const nextIdx = (idx + delta + state.phonemes.length) % state.phonemes.length;
+  selectPhoneme(state.phonemes[nextIdx].id);
+}
+
+// ============================================================================
+// THU HOẠCH NÔNG SẢN & CHUYỂN ĐỘNG XE TẢI / CON ĐƯỜNG HOA
+// ============================================================================
+function handleHarvestOrReset() {
+  const masteredCount = state.mastered.size;
+  if (masteredCount === 0) {
+    showToast("Chưa có cây nào nở hoa để thu hoạch!");
+    return;
+  }
+
+  const total = state.phonemes.length || 44;
+  const goldCount = state.goldStars.size;
+  const payout = calculateHarvestPayout(masteredCount, goldCount, total, state.streak);
+
+  state.money += payout;
+  state.dailyHarvestCount += masteredCount;
+
+  const todayKey = getFarmDayKey();
+  let streakLeveledUp = false;
+  if (state.dailyHarvestCount >= 5 && state.streakLastQualifiedDay !== todayKey) {
+    state.streak += 1;
+    state.streakLastQualifiedDay = todayKey;
+    state.missedStreakOffer = null;
+    streakLeveledUp = true;
+  }
+
+  saveEconomyAndStreak();
+
+  // Xóa trạng thái cây đã thu hoạch
+  state.mastered.clear();
+  state.goldStars.clear();
+  state.masteredPhrases.clear();
+  saveProgressSets();
+
+  // Hiệu ứng tiền & hạt
+  playCoinSound();
+  spawnFxParticles(["💰", "🌾", "✨"], 14);
+  const moneyPill = document.getElementById("moneyPill");
+  if (moneyPill) {
+    moneyPill.classList.remove("pop");
+    void moneyPill.offsetWidth;
+    moneyPill.classList.add("pop");
+  }
+
+  // Hiệu ứng đường hoa mờ dần 2s & xe tải quay về 4s
+  harvestTimers.forEach((t) => clearTimeout(t));
+  harvestTimers = [];
+  state.isHarvestReturning = true;
+
+  const roadBloomLayer = document.getElementById("roadBloomLayer");
+  const truckMover = document.getElementById("truckMover");
+
+  if (roadBloomLayer) {
+    roadBloomLayer.classList.add("fading-out");
+  }
+  if (truckMover) {
+    truckMover.classList.add("returning");
+    truckMover.style.transition = "left 4s ease-in-out";
+    requestAnimationFrame(() => {
+      truckMover.style.left = "0%";
+    });
+  }
+
+  harvestTimers.push(
+    setTimeout(() => {
+      if (roadBloomLayer) {
+        roadBloomLayer.classList.remove("fading-out");
+        roadBloomLayer.style.clipPath = "inset(0 100% 0 0)";
+      }
+    }, 2050)
+  );
+
+  harvestTimers.push(
+    setTimeout(() => {
+      state.isHarvestReturning = false;
+      if (truckMover) {
+        truckMover.classList.remove("returning");
+        truckMover.style.transition = "left 0.55s cubic-bezier(0.22, 1, 0.36, 1)";
+      }
+      renderProgressAndRoad();
+    }, 4050)
+  );
+
+  renderEconomyAndStreak();
+  renderProgressAndRoad();
+  renderFocusCard();
+  renderGrid();
+
+  showToast(
+    streakLeveledUp
+      ? `🎉 Thu hoạch +${payout}$ & đạt chuỗi ${state.streak} ngày!`
+      : `🚜 Thu hoạch thành công +${payout}$! (${state.dailyHarvestCount}/5 nông sản hôm nay)`
+  );
+}
+
+// ============================================================================
+// MODALS STREAK
+// ============================================================================
+function openStreakModal() {
+  const modal = document.getElementById("streakModal");
+  if (!modal) return;
+
+  const currentEl = document.getElementById("streakModalCurrent");
+  const statusEl = document.getElementById("streakModalStatus");
+  const listEl = document.getElementById("streakTierList");
+  const restoreBox = document.getElementById("streakRestoreInlineBox");
+  const restoreText = document.getElementById("streakRestoreInlineText");
+
+  const activeTier = getStreakTier(state.streak);
+  const doneToday = Math.min(5, state.dailyHarvestCount);
+
+  if (currentEl) {
+    currentEl.textContent = `🔥 Chuỗi hiện tại: ${state.streak} ngày (${activeTier.name})`;
+  }
+  if (statusEl) {
+    statusEl.textContent =
+      state.dailyHarvestCount >= 5
+        ? `✅ Đã hoàn thành mục tiêu hôm nay (${state.dailyHarvestCount}/5 nông sản)!`
+        : `Thu hoạch 5 nông sản mỗi ngày để giữ streak: ${doneToday}/5`;
+  }
+
+  if (listEl) {
+    listEl.innerHTML = STREAK_TIERS.map((t) => {
+      const isCurrent = t.key === activeTier.key;
+      const imgUrl = resolvedStreakImages[t.key];
+      const iconHtml = imgUrl ? `<img src="${imgUrl}" alt="${t.name}" />` : t.fallback;
+      return `
+        <div class="streak-tier-row ${isCurrent ? "current" : ""}">
+          <div class="tier-left">
+            <span class="tier-icon">${iconHtml}</span>
+            <div>
+              <div style="font-weight:700;">${t.name}</div>
+              <div style="font-size:0.74rem;color:var(--muted);">${t.rangeText}</div>
+            </div>
+          </div>
+          <div style="font-weight:800;color:#86efac;">+${t.bonusPct}% tiền</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  if (restoreBox && restoreText) {
+    if (state.missedStreakOffer && state.missedStreakOffer.lostStreak > 0) {
+      restoreBox.style.display = "block";
+      restoreText.textContent = `Bạn vừa bỏ lỡ chuỗi ${state.missedStreakOffer.lostStreak} ngày. Khôi phục ngay với ${state.missedStreakOffer.cost}$?`;
+    } else {
+      restoreBox.style.display = "none";
+    }
+  }
+
+  modal.classList.add("show");
+}
+
+function closeStreakModal() {
+  document.getElementById("streakModal")?.classList.remove("show");
+}
+
+function openMissedStreakModal() {
+  const modal = document.getElementById("missedStreakModal");
+  const body = document.getElementById("missedStreakBody");
+  const offer = state.missedStreakOffer;
+  if (!modal || !body || !offer) return;
+
+  body.innerHTML = `Chuỗi <strong>${offer.lostStreak} ngày</strong> của bạn đã bị ngắt do hôm qua chưa thu hoạch đủ 5 nông sản.<br/>Bạn có muốn dùng <strong style="color:#fde047;">${offer.cost}$</strong> (hiện có ${state.money}$) để khôi phục lại không?`;
+  modal.classList.add("show");
+}
+
+function closeMissedStreakModal() {
+  document.getElementById("missedStreakModal")?.classList.remove("show");
+}
+
+// ============================================================================
+// GẮN SỰ KIỆN & KHỞI ĐỘNG
+// ============================================================================
+function bindEvents() {
+  // Tab cấp độ: Âm / Từ đơn / Câu
+  document.querySelectorAll("#levelTabs .level-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.practiceLevel = btn.dataset.level || "phoneme";
+      hideResultCard();
+      renderFocusCard();
+    });
+  });
+
+  // Chế độ chấm: Hybrid / Chấm AI / Nhanh
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode || "hybrid";
+      localStorage.setItem(STORAGE.mode, state.mode);
+      renderFocusCard();
+    });
+  });
+
+  // Nút đánh dấu Đạt / Chưa đạt thủ công
+  document.getElementById("toggleMasterBtn")?.addEventListener("click", () => {
+    const p = getCurrentPhoneme();
+    if (!p) return;
+    if (state.mastered.has(p.id)) {
+      state.mastered.delete(p.id);
+      state.goldStars.delete(p.id);
+    } else {
+      state.mastered.add(p.id);
+      state.justBloomedId = p.id;
+      playBloomSound();
+      spawnFxParticles([getCropForPhoneme(p.id), "✨", "🌸"], 8);
+    }
+    saveProgressSets();
+    renderProgressAndRoad();
+    renderFocusCard();
+    renderGrid();
+  });
+
+  // Nút Ghi âm
+  document.getElementById("recordBtn")?.addEventListener("click", () => {
+    const targetInfo = getCurrentTargetInfo();
+    if (!targetInfo) return;
+
+    toggleRecording(targetInfo, {
+      showToast,
+      onPass: (info) => {
+        const id = info.phonemeId;
+        state.mastered.add(id);
+        if (info.level === "phrase") {
+          state.goldStars.add(id);
+          state.masteredPhrases.add(`${id}:${info.expectedText}`);
+        }
+        state.justBloomedId = id;
+        saveProgressSets();
+        playBloomSound();
+        spawnFxParticles(
+          info.level === "phrase" ? ["⭐", "✨", getCropForPhoneme(id)] : [getCropForPhoneme(id), "🌸", "✨"],
+          10
+        );
+        renderProgressAndRoad();
+        renderFocusCard();
+        renderGrid();
+      },
+      onFail: () => {
+        playSoftErrorSound();
       },
     });
+  });
 
-    state.activeStream = stream;
-    state.isRecording = true;
-    state.recSessionId += 1;
-    const sessionId = state.recSessionId;
+  // Điều hướng Âm trước / Âm sau
+  document.getElementById("prevPhonemeBtn")?.addEventListener("click", () => navigatePhoneme(-1));
+  document.getElementById("nextPhonemeBtn")?.addEventListener("click", () => navigatePhoneme(1));
 
-    lastTargetPayload = targetInfo;
-    lastGradeCallbacks = callbacks;
-    lastWavBase64 = null;
-    pcmBuffers = [];
+  // Vuốt trái/phải trên Focus Card để đổi âm
+  const focusCard = document.getElementById("focusCard");
+  const swipeOverlay = document.getElementById("cardSwipeOverlay");
+  if (focusCard) {
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
 
-    state.speechResult = null;
-    state.speechInterimResult = null;
-    state.speechError = null;
-    state.speechEnded = false;
-    state.speechStats = {
-      measured: true,
-      heardVoice: false,
-      peakRms: 0,
-      voicedMs: 0,
-      noiseFloor: 0.012,
-      firstVoiceOffsetSec: null,
-    };
+    focusCard.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dragging = true;
+    }, { passive: true });
 
-    if (recordBtn) recordBtn.classList.add("recording");
-    if (recordIcon) recordIcon.textContent = "⏹️";
-    if (recordLabel) recordLabel.textContent = "Đang nghe... (bấm dừng)";
-    if (meterLabel) {
-      meterLabel.textContent =
-        targetInfo.level === "phoneme"
-          ? `Đọc to từ mẫu “${targetInfo.targetWord}”...`
-          : "Hãy đọc to rõ vào micro...";
-    }
-
-    // 1. Web Speech API (chạy song song cho mode hybrid & browser)
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec && (state.mode === "hybrid" || state.mode === "browser")) {
-      const rec = new SpeechRec();
-      rec.lang = "en-US";
-      rec.interimResults = true;
-      rec.maxAlternatives = 3;
-      state.speechRec = rec;
-
-      rec.onresult = (event) => {
-        let finalStr = "";
-        let interimStr = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) finalStr += " " + transcript;
-          else interimStr += " " + transcript;
+    focusCard.addEventListener("touchmove", (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
+        focusCard.style.transform = `translateX(${Math.max(-48, Math.min(48, dx * 0.35))}px)`;
+        if (swipeOverlay) {
+          swipeOverlay.style.opacity = String(Math.min(0.25, Math.abs(dx) / 360));
+          swipeOverlay.style.background = dx < 0 ? "rgba(56,189,248,0.25)" : "rgba(34,197,94,0.25)";
         }
-        if (finalStr.trim()) state.speechResult = finalStr.trim();
-        if (interimStr.trim()) state.speechInterimResult = interimStr.trim();
-      };
-
-      rec.onerror = (e) => {
-        state.speechError = e.error || "speech-error";
-      };
-
-      rec.onend = () => {
-        state.speechEnded = true;
-      };
-
-      try {
-        rec.start();
-      } catch {}
-    }
-
-    // 2. AudioContext: Thu PCM thô để xuất WAV 16kHz + đo RMS ngắt im lặng
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const audioCtx = new Ctx();
-    if (audioCtx.state === "suspended") await audioCtx.resume();
-    state.audioCtx = audioCtx;
-    inputSampleRate = audioCtx.sampleRate || 48000;
-
-    const source = audioCtx.createMediaStreamSource(stream);
-    const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 1024;
-    source.connect(analyser);
-    state.analyser = analyser;
-
-    const processor = audioCtx.createScriptProcessor(4096, 1, 1);
-    const muteGain = audioCtx.createGain();
-    muteGain.gain.value = 0;
-
-    processor.onaudioprocess = (e) => {
-      if (!state.isRecording || sessionId !== state.recSessionId) return;
-      const input = e.inputBuffer.getChannelData(0);
-      pcmBuffers.push(new Float32Array(input));
-    };
-
-    source.connect(processor);
-    processor.connect(muteGain);
-    muteGain.connect(audioCtx.destination);
-    scriptProcessorNode = processor;
-    muteGainNode = muteGain;
-
-    const data = new Uint8Array(analyser.fftSize);
-    const meterBar = document.getElementById("meterBar");
-    const startedAt = performance.now();
-    let lastVoiceAt = startedAt;
-    let lastFrameAt = startedAt;
-
-    const tick = () => {
-      if (!state.isRecording || sessionId !== state.recSessionId) return;
-      const now = performance.now();
-      const dt = now - lastFrameAt;
-      lastFrameAt = now;
-
-      analyser.getByteTimeDomainData(data);
-      let sumSq = 0;
-      for (let i = 0; i < data.length; i++) {
-        const v = (data[i] - 128) / 128;
-        sumSq += v * v;
       }
-      const rms = Math.sqrt(sumSq / data.length);
-      if (rms > state.speechStats.peakRms) state.speechStats.peakRms = rms;
+    }, { passive: true });
 
-      const pct = Math.min(100, Math.round(rms * 420));
-      if (meterBar) meterBar.style.width = `${pct}%`;
+    focusCard.addEventListener("touchend", (e) => {
+      if (!dragging) return;
+      dragging = false;
+      const endX = e.changedTouches[0]?.clientX ?? startX;
+      const endY = e.changedTouches[0]?.clientY ?? startY;
+      const dx = endX - startX;
+      const dy = endY - startY;
 
-      if (rms > 0.022) {
-        state.speechStats.heardVoice = true;
-        state.speechStats.voicedMs += dt;
-        lastVoiceAt = now;
+      focusCard.style.transform = "";
+      if (swipeOverlay) swipeOverlay.style.opacity = "0";
+
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        navigatePhoneme(dx < 0 ? 1 : -1);
       }
-
-      const elapsed = now - startedAt;
-      const silenceAfterVoice = now - lastVoiceAt;
-
-      if (autoStopCheck?.checked && state.speechStats.heardVoice && silenceAfterVoice > 1050) {
-        stopRecording();
-        return;
-      }
-      if (elapsed > 9500) {
-        stopRecording();
-        return;
-      }
-
-      state.vadRaf = requestAnimationFrame(tick);
-    };
-
-    state.vadRaf = requestAnimationFrame(tick);
-  } catch (err) {
-    state.isRecording = false;
-    callbacks?.showToast?.("⚠️ Không truy cập được micro. Hãy cấp quyền micro cho trình duyệt!");
-  }
-}
-
-export function stopRecording() {
-  if (!state.isRecording) return;
-  state.isRecording = false;
-
-  if (state.vadRaf) {
-    cancelAnimationFrame(state.vadRaf);
-    state.vadRaf = null;
-  }
-
-  const recordBtn = document.getElementById("recordBtn");
-  const recordIcon = document.getElementById("recordIcon");
-  const recordLabel = document.getElementById("recordLabel");
-  const meterBar = document.getElementById("meterBar");
-  const meterLabel = document.getElementById("meterLabel");
-
-  if (recordBtn) recordBtn.classList.remove("recording");
-  if (recordIcon) recordIcon.textContent = "🎤";
-  if (recordLabel) recordLabel.textContent = "Bấm để đọc";
-  if (meterBar) meterBar.style.width = "0%";
-  if (meterLabel) meterLabel.textContent = "Đang phân tích giọng đọc...";
-
-  try {
-    if (state.speechRec) state.speechRec.stop();
-  } catch {}
-
-  try {
-    if (scriptProcessorNode) {
-      scriptProcessorNode.disconnect();
-      scriptProcessorNode.onaudioprocess = null;
-      scriptProcessorNode = null;
-    }
-    if (muteGainNode) {
-      muteGainNode.disconnect();
-      muteGainNode = null;
-    }
-  } catch {}
-
-  if (state.activeStream) {
-    state.activeStream.getTracks().forEach((t) => t.stop());
-    state.activeStream = null;
-  }
-
-  if (state.audioCtx) {
-    state.audioCtx.close().catch(() => {});
-    state.audioCtx = null;
-  }
-
-  // Đóng gói WAV 16kHz & gắn vào trình phát lại
-  const rawMerged = mergeFloat32Chunks(pcmBuffers);
-  const trimmed = trimSilence(rawMerged, inputSampleRate);
-  const samples16k = downsampleTo16k(trimmed, inputSampleRate);
-  const wavBytes = encodeWav16BitMono(samples16k, TARGET_SAMPLE_RATE);
-
-  lastWavBase64 = uint8ToBase64(wavBytes);
-  const wavBlob = new Blob([wavBytes], { type: "audio/wav" });
-  state.lastBlob = wavBlob;
-  if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
-  state.lastBlobUrl = URL.createObjectURL(wavBlob);
-
-  const audioEl = document.getElementById("audioPlayback");
-  if (audioEl) {
-    audioEl.src = state.lastBlobUrl;
-    audioEl.style.display = "block";
-  }
-
-  setTimeout(() => {
-    processGrading(lastTargetPayload, lastGradeCallbacks);
-  }, 160);
-}
-
-// ============================================================================
-// GRADING ROUTER (AZURE SPEECH /api/grade + BROWSER FAST MODE)
-// ============================================================================
-async function processGrading(targetInfo, callbacks) {
-  const meterLabel = document.getElementById("meterLabel");
-  if (meterLabel) meterLabel.textContent = "Bấm micro để đọc";
-
-  const stats = state.speechStats;
-  if (!stats.heardVoice || stats.voicedMs < 110 || !lastWavBase64) {
-    renderResultCard({
-      passed: false,
-      score: 0,
-      title: "Chưa nghe rõ tiếng đọc",
-      detail: "Micro chưa thu được âm thanh đủ rõ. Hãy đưa micro gần hơn và đọc to dứt khoát nhé!",
-      showAskAi: false,
     });
-    callbacks?.onFail?.();
-    return;
   }
 
-  const spoken = (state.speechResult || state.speechInterimResult || "").trim();
-  const isPhonemeTab = targetInfo.level === "phoneme";
-
-  // 1. Chế độ "Chấm AI": Gửi thẳng lên Azure Speech (/api/grade)
-  if (state.mode === "ai") {
-    await gradeWithAzure(targetInfo, callbacks);
-    return;
-  }
-
-  // 2. Chế độ "Nhanh": Chỉ chấm bằng trình duyệt + hiện nút "Nhờ AI soi kỹ"
-  if (state.mode === "browser") {
-    gradeWithBrowserOnly(targetInfo, spoken, callbacks);
-    return;
-  }
-
-  // 3. Chế độ "Hybrid":
-  // - Tab Âm đơn lẻ luôn gửi Azure để đo đúng âm vị IPA trọng tâm trên từ mẫu
-  // - Tab Từ/Câu: Nếu trình duyệt nghe chuẩn >= 88% thì chốt nhanh, ngược lại nhờ Azure soi kỹ
-  if (isPhonemeTab) {
-    await gradeWithAzure(targetInfo, callbacks);
-    return;
-  }
-
-  const browserSim = spoken ? computeTextSimilarity(targetInfo.expectedText, spoken) : 0;
-  if (browserSim >= 88) {
-    renderResultCard({
-      passed: true,
-      score: browserSim,
-      title: targetInfo.level === "phrase" ? "Chuẩn xác! Nhận sao vàng ⭐" : "Chuẩn rồi! Cây đã nở hoa 🌸",
-      detail: `Nhận diện nhanh: “${spoken}” (khớp ${browserSim}%). Bấm “Nhờ AI soi kỹ” nếu muốn xem điểm từng âm vị.`,
-      showAskAi: true,
+  // Lọc danh mục & tìm kiếm
+  document.querySelectorAll("#categoryTabs .tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.category = tab.dataset.cat || "all";
+      document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      renderGrid();
     });
-    callbacks?.onPass?.(targetInfo, browserSim);
-  } else {
-    await gradeWithAzure(targetInfo, callbacks);
-  }
-}
-
-function gradeWithBrowserOnly(targetInfo, spoken, callbacks) {
-  if (targetInfo.level === "phoneme") {
-    const sim = spoken ? computeTextSimilarity(targetInfo.targetWord, spoken) : 0;
-    const passed = sim >= 75;
-    renderResultCard({
-      passed,
-      score: sim,
-      title: passed ? "Đạt (Chế độ Nhanh) 🌸" : "Chưa rõ âm mẫu",
-      detail: spoken
-        ? `Trình duyệt nghe: “${spoken}” (mẫu: “${targetInfo.targetWord}”). Bấm “Nhờ AI soi kỹ” để chấm chuẩn từng âm vị IPA!`
-        : `Trình duyệt không nhận diện được từ mẫu “${targetInfo.targetWord}”. Bấm “Nhờ AI soi kỹ” để chấm bằng Azure Speech.`,
-      showAskAi: true,
-    });
-    if (passed) callbacks?.onPass?.(targetInfo, sim);
-    else callbacks?.onFail?.();
-    return;
-  }
-
-  const score = spoken ? computeTextSimilarity(targetInfo.expectedText, spoken) : 0;
-  const passed = score >= 80;
-  renderResultCard({
-    passed,
-    score,
-    title: passed
-      ? (targetInfo.level === "phrase" ? "Chuẩn xác! Nhận sao vàng ⭐" : "Chuẩn rồi! Cây đã nở hoa 🌸")
-      : "Gần đạt rồi, thử lại nhé!",
-    detail: spoken
-      ? `Mẫu: “${targetInfo.expectedText}” • Bạn đọc: “${spoken}”`
-      : `Chưa nhận diện rõ từ “${targetInfo.expectedText}”. Thử bấm “Nhờ AI soi kỹ” bên dưới nhé!`,
-    showAskAi: true,
   });
 
-  if (passed) callbacks?.onPass?.(targetInfo, score);
-  else callbacks?.onFail?.();
-}
-
-export async function gradeWithAzure(targetInfo = lastTargetPayload, callbacks = lastGradeCallbacks) {
-  if (!targetInfo || !lastWavBase64 || state.gradingInFlight) return;
-  state.gradingInFlight = true;
-
-  const askAiBtn = document.getElementById("askAiBtn");
-  if (askAiBtn) askAiBtn.style.display = "none";
-
-  renderResultCard({
-    passed: true,
-    score: "...",
-    title: "⏳ Azure Speech đang phân tích âm vị...",
-    detail: "Đang đo từng âm IPA, trọng âm và ngữ điệu của bạn...",
-    showAskAi: false,
-    isPending: true,
+  document.getElementById("searchInput")?.addEventListener("input", (e) => {
+    state.search = e.target.value || "";
+    renderGrid();
   });
 
-  try {
-    const payload = {
-      text: targetInfo.expectedText,
-      word: targetInfo.expectedText,
-      targetWord: targetInfo.targetWord,
-      ipa: targetInfo.ipa,
-      targetPhoneme: targetInfo.targetPhoneme,
-      isIsolatedPhoneme: targetInfo.level === "phoneme",
-      isPhrase: targetInfo.level === "phrase",
-      audioBase64: lastWavBase64,
-    };
+  // Nút Thu hoạch / Đặt lại
+  document.getElementById("resetProgressBtn")?.addEventListener("click", handleHarvestOrReset);
 
-    const res = await fetch(GRADE_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+  // Modals Streak
+  document.getElementById("streakBtn")?.addEventListener("click", openStreakModal);
+  document.getElementById("closeStreakModalBtn")?.addEventListener("click", closeStreakModal);
+  document.getElementById("streakModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "streakModal") closeStreakModal();
+  });
+  document.getElementById("streakRestoreInlineBtn")?.addEventListener("click", restoreMissedStreak);
+  document.getElementById("confirmRestoreStreakBtn")?.addEventListener("click", restoreMissedStreak);
+  document.getElementById("dismissMissedStreakBtn")?.addEventListener("click", closeMissedStreakModal);
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.error) {
-      throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
-    }
-
-    const passed = Boolean(data.ok);
-    const score = Number(data.score) || 0;
-    const detailHtml = buildAzureDetailHtml(data);
-
-    renderResultCard({
-      passed,
-      score,
-      title: passed
-        ? (targetInfo.level === "phrase" ? "Xuất sắc! Nhận sao vàng ⭐" : "Chuẩn rồi! Cây đã nở hoa 🌸")
-        : "Cần chỉnh lại một chút khẩu hình",
-      detailHtml,
-      showAskAi: false,
-    });
-
-    if (passed) {
-      callbacks?.onPass?.(targetInfo, score);
-    } else {
-      callbacks?.onFail?.();
-    }
-  } catch (err) {
-    renderResultCard({
-      passed: false,
-      score: "!",
-      title: "Không kết nối được Azure Speech",
-      detail: err.message || "Kiểm tra lại AZURE_SPEECH_KEY trên Cloudflare Pages.",
-      showAskAi: true,
-    });
-    callbacks?.onFail?.();
-  } finally {
-    state.gradingInFlight = false;
+  // Đồng bộ hướng ảnh xe tải nếu load được truck1.png
+  const truckImg = document.getElementById("truckMoverImg");
+  if (truckImg) {
+    const markCustomTruck = () => truckImg.parentElement?.classList.add("has-custom-img");
+    if (truckImg.complete && truckImg.naturalWidth > 0) markCustomTruck();
+    truckImg.addEventListener("load", markCustomTruck);
   }
-}
-
-function buildAzureDetailHtml(data) {
-  const parts = [];
-
-  if (data.tip) {
-    parts.push(`<div style="margin-bottom:6px;line-height:1.45;">${escapeHtml(data.tip)}</div>`);
-  }
-
-  if (data.heard) {
-    parts.push(
-      `<div style="font-size:0.76rem;color:#94a3b8;margin-bottom:6px;">Azure nghe thấy: <strong style="color:#e2e8f0;">“${escapeHtml(data.heard)}”</strong></div>`
-    );
-  }
-
-  // Hiển thị từng âm vị IPA với màu xanh / vàng / đỏ
-  if (Array.isArray(data.phonemes) && data.phonemes.length > 0) {
-    const chips = data.phonemes
-      .map((p) => {
-        const s = Number(p.score) || 0;
-        const bg =
-          s >= 80
-            ? "rgba(34,197,94,0.22);border-color:rgba(74,222,128,0.45);color:#86efac"
-            : s >= 65
-              ? "rgba(245,158,11,0.2);border-color:rgba(251,191,36,0.45);color:#fde047"
-              : "rgba(239,68,68,0.22);border-color:rgba(248,113,113,0.5);color:#fca5a5";
-        const subNote = p.heardAs ? ` → /${escapeHtml(p.heardAs)}/` : "";
-        return `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:8px;border:1px solid;background:${bg};font-size:0.74rem;font-weight:700;">/${escapeHtml(p.phoneme)}/ ${s}${subNote}</span>`;
-      })
-      .join("");
-
-    parts.push(`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${chips}</div>`);
-  }
-
-  return parts.join("");
 }
 
 function escapeHtml(str) {
@@ -644,29 +902,46 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function renderResultCard({ passed, score, title, detail = "", detailHtml = "", showAskAi = false, isPending = false }) {
-  const card = document.getElementById("resultCard");
-  const titleEl = document.getElementById("resultTitle");
-  const badgeEl = document.getElementById("resultBadge");
-  const bodyEl = document.getElementById("resultBody");
-  const askAiBtn = document.getElementById("askAiBtn");
+async function initApp() {
+  initVoices();
+  preloadStreakBadgeImages();
+  syncDailyRollover();
+  bindEvents();
 
-  if (!card) return;
-  card.classList.add("show");
-  card.classList.toggle("pass", !isPending && passed);
-  card.classList.toggle("fail", !isPending && !passed);
+  initShop({
+    showToast,
+    onEconomyChange: renderEconomyAndStreak,
+    onAssetsChange: () => {
+      const truckImg = document.getElementById("truckMoverImg");
+      if (truckImg) truckImg.parentElement?.classList.remove("has-custom-img");
+    },
+  });
 
-  if (titleEl) titleEl.textContent = title;
-  if (badgeEl) {
-    badgeEl.textContent = typeof score === "number" ? `${score}/100` : String(score);
-  }
-  if (bodyEl) {
-    if (detailHtml) bodyEl.innerHTML = detailHtml;
-    else bodyEl.textContent = detail;
+  renderEconomyAndStreak();
+  renderProgressAndRoad();
+  renderFocusCard();
+
+  try {
+    const res = await fetch(PHONEMES_JSON_URL, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawJson = await res.json();
+    const list = normalizePhonemesPayload(rawJson);
+    if (!list.length) throw new Error("File phonemes.json đang trống.");
+
+    state.phonemes = list;
+    const { wordMap, phraseMap } = buildRandomSessionSelections(list);
+    state.activeWordIdx = wordMap;
+    state.activePhraseIdxByPhoneme = phraseMap;
+    state.selectedId = list[0].id;
+    state.isLoadingData = false;
+  } catch (err) {
+    state.isLoadingData = false;
+    state.loadError = `Không tải được phonemes.json (${err.message}). Kiểm tra file phonemes.json ở thư mục gốc nhé!`;
   }
 
-  if (askAiBtn) {
-    askAiBtn.style.display = showAskAi && lastWavBase64 ? "inline-block" : "none";
-    askAiBtn.onclick = () => gradeWithAzure();
-  }
+  renderProgressAndRoad();
+  renderFocusCard();
+  renderGrid();
 }
+
+initApp();
