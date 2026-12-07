@@ -62,6 +62,57 @@ function pulseElement(el, className = "node-tap", duration = 260) {
 }
 
 function openLocationModal(type) {
+    // Hiển thị ảnh lớn của vật phẩm đang trang bị.
+  const preview = $("locationAssetPreview");
+
+  const previewConfig = {
+    farm: {
+      imgId: "farmStartImg",
+      fallback: "🏡",
+      defaultSrc: "./asset/farm1.png",
+    },
+    truck: {
+      imgId: "truckMoverImg",
+      fallback: "🚚",
+      defaultSrc: "./asset/truck1.png",
+    },
+    city: {
+      imgId: "cityEndImg",
+      fallback: "🏙️",
+      defaultSrc: "./asset/city1.png",
+    },
+  };
+
+  const cfg = previewConfig[type];
+
+  if (preview && cfg) {
+    preview.replaceChildren();
+
+    const currentImg = $(cfg.imgId);
+    const img = document.createElement("img");
+
+    img.style.cssText = `
+      width:100%;
+      height:100%;
+      object-fit:contain;
+      filter:drop-shadow(0 5px 12px rgba(0,0,0,0.5));
+    `;
+
+    img.alt = type;
+
+    img.onerror = () => {
+      const fallback = document.createElement("span");
+      fallback.textContent = cfg.fallback;
+      fallback.style.fontSize = "4rem";
+      preview.replaceChildren(fallback);
+    };
+
+    preview.appendChild(img);
+
+    img.src =
+      currentImg?.getAttribute("src") ||
+      cfg.defaultSrc;
+  }
   const titleEl = $("locationModalTitle");
   const statusEl = $("locationModalStatus");
   if (!titleEl || !statusEl) return;
