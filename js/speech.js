@@ -1,5 +1,5 @@
-import { state, $, escapeHtml, getCropForPhoneme } from "./state.js";
-import { triggerFarmHarvestFx } from "./fx.js";
+import { state, $, escapeHtml } from "./state.js";
+import { triggerWeedFailFx } from "./fx.js";
 
 const GRADE_API_URL = "/api/grade";
 
@@ -141,26 +141,36 @@ function blobToBase64(blob) {
 
 export async function gradeWithAI(audioBlob, target) {
   const audioBase64 = await blobToBase64(audioBlob);
-  const res = await fetch(GRADE_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      audioBase64,
-      mimeType: audioBlob.type || "audio/wav",
-      targetText: target.text,
-      targetIpa: target.ipa,
-      targetWord: target.targetWord,
-      phoneme: target.phoneme?.ipa || "",
-      level: target.level,
-      isIsolatedPhoneme: Boolean(target.isIsolatedPhoneme),
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(GRADE_API_URL, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        audioBase64,
+        mimeType: audioBlob.type || "audio/wav",
+        text: target.text,
+        ipa: target.ipa,
+        targetWord: target.targetWord,
+        targetPhoneme: target.phoneme?.ipa || "",
+        level: target.level,
+        isPhrase: Boolean(target.isPhrase),
+        isIsolatedPhoneme: Boolean(target.isIsolatedPhoneme),
+      }),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(errText || `HTTP ${res.status}`);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      let message = errText;
+      try { message = JSON.parse(errText).error || errText; } catch {}
+      throw new Error(message || `HTTP ${res.status}`);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
   }
-  return res.json();
 }
 
 function downsampleTo16k(float32Samples, inputSampleRate) {
@@ -242,20 +252,75 @@ export function updateRecordButton(recording) {
   const target = hooks.getCurrentTarget ? hooks.getCurrentTarget() : null;
   btn.classList.toggle("recording", Boolean(recording));
   btn.classList.toggle("phrase-mode", Boolean(!recording && target && target.isPhrase));
-  label.textContent = recording ? "Dừng & chấm" : "Ấn để đọc";
+  const busy = state.recordingPending || state.processingRecording || state.gradingInFlight;
+  btn.disabled = !target || (!recording && Boolean(busy || state.isHarvestReturning || state.isSwiping));
+  label.textContent = recording ? "Dừng & chấm"
+    : state.recordingPending ? "Đang mở micro..."
+    : busy ? "Đang chấm điểm..." : "Ấn để đọc";
+  const askBtn = $("askAiBtn");
+  if (askBtn) askBtn.disabled = Boolean(busy || recording || state.isHarvestReturning);
 }
 
 let activeSession = null;
 
+function speechBusy() {
+  return state.isRecording || state.recordingPending || state.processingRecording ||
+    state.gradingInFlight || state.isHarvestReturning || state.isSwiping;
+}
+
+// Clear a recording when the user changes target or starts a new attempt.
+export function clearRecordedAudio() {
+  const playback = $("audioPlayback");
+  if (playback) {
+    try { playback.pause(); playback.removeAttribute("src"); playback.load(); } catch {}
+    playback.style.display = "none";
+  }
+  if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+  state.lastBlobUrl = null;
+  state.lastBlob = null;
+  state.lastRecordedTarget = null;
+}
+
+async function releaseRecording({ stream, ctx, source, processor, recognition }, abort = false) {
+  if (processor) processor.onaudioprocess = null;
+  try { processor?.disconnect(); } catch {}
+  try { source?.disconnect(); } catch {}
+  let recognitionDone = Promise.resolve();
+  if (recognition) {
+    if (abort || recognition.ipaGardenEnded) {
+      try { recognition.abort(); } catch {}
+    } else {
+      recognitionDone = new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          try { recognition.abort(); } catch {}
+          resolve();
+        }, 350);
+        recognition.onend = () => { clearTimeout(timer); resolve(); };
+        try { recognition.stop(); } catch { clearTimeout(timer); resolve(); }
+      });
+    }
+  }
+  try { stream?.getTracks().forEach((t) => t.stop()); } catch {}
+  try { if (ctx && ctx.state !== "closed") await ctx.close(); } catch {}
+  await recognitionDone;
+  if (recognition) {
+    recognition.onresult = recognition.onerror = recognition.onend = null;
+  }
+}
+
+
 export async function startRecording() {
-  if (state.isRecording) return;
+  if (speechBusy()) return;
   const target = hooks.getCurrentTarget();
   if (!target) return;
 
-  hooks.clearResult();
-
-  let stream = null;
+  state.recordingPending = true;
+  updateRecordButton(false);
+  let stream = null, ctx = null, source = null, processor = null, recognition = null;
+  const mode = state.mode;
   try {
+    hooks.clearResult();
+    if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -263,103 +328,102 @@ export async function startRecording() {
         autoGainControl: true,
       },
     });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error("Trình duyệt không hỗ trợ AudioContext.");
+    ctx = new AudioCtx();
+    if (ctx.state === "suspended") await ctx.resume();
+    source = ctx.createMediaStreamSource(stream);
+    processor = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    let speechDetected = false;
+    let lastLoudTime = performance.now();
+    const startTime = performance.now();
+    const silenceLimitMs = target.silenceMs || 1000;
+    const maxDurationMs = target.isPhrase ? 12000 : 6500;
+
+    let browserTranscript = "";
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec && (mode === "browser" || mode === "hybrid")) {
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = "en-US";
+        recognition.interimResults = true;
+        recognition.continuous = true;
+        recognition.onresult = (event) => {
+          let full = "";
+          for (let i = 0; i < event.results.length; i++) {
+            full += event.results[i][0].transcript + " ";
+          }
+          browserTranscript = full.trim();
+        };
+        recognition.onerror = () => {};
+        recognition.onend = (event) => { if (event?.target) event.target.ipaGardenEnded = true; };
+        recognition.start();
+      } catch {
+        try { recognition?.abort(); } catch {}
+        recognition = null;
+      }
+    }
+
+    processor.onaudioprocess = (e) => {
+      if (!state.isRecording) return;
+      const input = e.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(input));
+
+      let sumSq = 0;
+      for (let i = 0; i < input.length; i++) {
+        sumSq += input[i] * input[i];
+      }
+      const rms = Math.sqrt(sumSq / input.length);
+      const meterPct = Math.min(100, Math.round(rms * 520));
+      const bar = $("meterBar");
+      if (bar) bar.style.width = `${meterPct}%`;
+
+      const now = performance.now();
+      if (rms >= 0.016) {
+        speechDetected = true;
+        lastLoudTime = now;
+      }
+
+      const autoStopEnabled = $("autoStopCheck")?.checked !== false;
+      if (autoStopEnabled && speechDetected && now - lastLoudTime >= silenceLimitMs) {
+        stopRecording(false);
+      } else if (now - startTime >= maxDurationMs) {
+        stopRecording(false);
+      }
+    };
+
+    source.connect(processor);
+    processor.connect(ctx.destination);
+
+    activeSession = {
+      stream,
+      ctx,
+      source,
+      processor,
+      chunks,
+      recognition,
+      target,
+      mode,
+      getTranscript: () => browserTranscript,
+    };
+
+    state.isRecording = true;
   } catch (err) {
-    hooks.showResult(
-      "error",
-      "Không truy cập được micro",
-      "Micro",
-      escapeHtml(err?.message || "Vui lòng cấp quyền micro cho trình duyệt."),
-      false
-    );
-    return;
+    activeSession = null;
+    state.isRecording = false;
+    await releaseRecording({ stream, ctx, source, processor, recognition }, true);
+    hooks.showResult("error", "Không mở được micro", "Micro",
+      escapeHtml(err?.message || "Vui lòng cấp quyền micro cho trình duyệt."), false);
+  } finally {
+    state.recordingPending = false;
+    updateRecordButton(state.isRecording);
   }
-
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  const ctx = new AudioCtx();
-  if (ctx.state === "suspended") {
-    await ctx.resume().catch(() => {});
-  }
-
-  const source = ctx.createMediaStreamSource(stream);
-  const processor = ctx.createScriptProcessor(4096, 1, 1);
-  const chunks = [];
-  let speechDetected = false;
-  let lastLoudTime = performance.now();
-  const startTime = performance.now();
-  const silenceLimitMs = target.silenceMs || 1000;
-  const maxDurationMs = target.isPhrase ? 12000 : 6500;
-
-  let browserTranscript = "";
-  let recognition = null;
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SpeechRec && (state.mode === "browser" || state.mode === "hybrid")) {
-    try {
-      recognition = new SpeechRec();
-      recognition.lang = "en-US";
-      recognition.interimResults = true;
-      recognition.continuous = true;
-      recognition.onresult = (event) => {
-        let full = "";
-        for (let i = 0; i < event.results.length; i++) {
-          full += event.results[i][0].transcript + " ";
-        }
-        browserTranscript = full.trim();
-      };
-      recognition.onerror = () => {};
-      recognition.start();
-    } catch {
-      recognition = null;
-    }
-  }
-
-  processor.onaudioprocess = (e) => {
-    if (!state.isRecording) return;
-    const input = e.inputBuffer.getChannelData(0);
-    chunks.push(new Float32Array(input));
-
-    let sumSq = 0;
-    for (let i = 0; i < input.length; i++) {
-      sumSq += input[i] * input[i];
-    }
-    const rms = Math.sqrt(sumSq / input.length);
-    const meterPct = Math.min(100, Math.round(rms * 520));
-    const bar = $("meterBar");
-    if (bar) bar.style.width = `${meterPct}%`;
-
-    const now = performance.now();
-    if (rms >= 0.016) {
-      speechDetected = true;
-      lastLoudTime = now;
-    }
-
-    const autoStopEnabled = $("autoStopCheck")?.checked !== false;
-    if (autoStopEnabled && speechDetected && now - lastLoudTime >= silenceLimitMs) {
-      stopRecording(false);
-    } else if (now - startTime >= maxDurationMs) {
-      stopRecording(false);
-    }
-  };
-
-  source.connect(processor);
-  processor.connect(ctx.destination);
-
-  activeSession = {
-    stream,
-    ctx,
-    source,
-    processor,
-    chunks,
-    recognition,
-    target,
-    getTranscript: () => browserTranscript,
-  };
-
-  state.isRecording = true;
-  updateRecordButton(true);
 }
 
 export async function stopRecording() {
   if (!state.isRecording || !activeSession) return;
+  state.processingRecording = true;
   state.isRecording = false;
   updateRecordButton(false);
 
@@ -369,131 +433,164 @@ export async function stopRecording() {
   const bar = $("meterBar");
   if (bar) bar.style.width = "0%";
 
-  try { session.processor.disconnect(); } catch {}
-  try { session.source.disconnect(); } catch {}
-  try { session.stream.getTracks().forEach((t) => t.stop()); } catch {}
-  if (session.recognition) {
-    try { session.recognition.stop(); } catch {}
-  }
+  try {
+    const inputRate = session.ctx.sampleRate || 48000;
+    await releaseRecording(session);
 
-  const inputRate = session.ctx.sampleRate || 48000;
-  try { await session.ctx.close(); } catch {}
-
-  const totalLen = session.chunks.reduce((acc, c) => acc + c.length, 0);
-  const merged = new Float32Array(totalLen);
-  let offset = 0;
-  for (const c of session.chunks) {
-    merged.set(c, offset);
-    offset += c.length;
-  }
-
-  const downsampled = downsampleTo16k(merged, inputRate);
-  const trimmed = trimSilenceVad(downsampled, 16000);
-  const wavBlob = encodeWav16BitMono(trimmed, 16000);
-  state.lastBlob = wavBlob;
-
-  const playback = $("audioPlayback");
-  if (playback) {
-    playback.src = URL.createObjectURL(wavBlob);
-    playback.style.display = "block";
-  }
-
-  const target = session.target;
-  const transcript = session.getTranscript();
-
-  // Isolated phoneme level always uses AI grading if available
-  const effectiveMode = target.isIsolatedPhoneme && state.mode === "browser" ? "hybrid" : state.mode;
-
-  if (effectiveMode === "browser") {
-    const evalRes = evaluateBrowserTranscript(transcript, target);
-    const isGold = evalRes.passed && evalRes.score >= 90;
-    if (evalRes.passed) {
-      if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true });
-    } else {
-      triggerFarmHarvestFx(getCropForPhoneme(target.phoneme.id), false, { failed: true });
+    const totalLen = session.chunks.reduce((acc, c) => acc + c.length, 0);
+    if (!totalLen) throw new Error("Chưa thu được âm thanh. Hãy thử đọc lại.");
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const c of session.chunks) {
+      merged.set(c, offset);
+      offset += c.length;
     }
 
-    hooks.showResult(
-      isGold ? "gold" : evalRes.passed ? "pass" : "fail",
-      isGold
-        ? `⭐ Đạt chuẩn (${evalRes.score}/100)`
-        : evalRes.passed
-          ? `✓ Đạt (${evalRes.score}/100)`
-          : `Chưa đạt (${evalRes.score}/100)`,
-      "Chấm nhanh",
-      transcript
-        ? `Máy nghe được: <strong>"${escapeHtml(transcript)}"</strong>`
-        : "Chưa nhận diện rõ giọng đọc. Hãy thử đọc to rõ hơn hoặc bấm <strong>Nhờ AI soi kỹ</strong>.",
-      true
-    );
-    return;
-  }
+    session.chunks.length = 0;
+    const downsampled = downsampleTo16k(merged, inputRate);
+    const trimmed = trimSilenceVad(downsampled, 16000);
+    const wavBlob = encodeWav16BitMono(trimmed, 16000);
+    state.lastBlob = wavBlob;
+    state.lastRecordedTarget = session.target;
 
-  if (effectiveMode === "hybrid" && !target.isIsolatedPhoneme) {
-    const quick = evaluateBrowserTranscript(transcript, target);
-    if (quick.passed && quick.score >= 82) {
-      const isGold = quick.score >= 90;
-      if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true });
+    const playback = $("audioPlayback");
+    if (playback) {
+      if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+      state.lastBlobUrl = URL.createObjectURL(wavBlob);
+      playback.src = state.lastBlobUrl;
+      playback.style.display = "block";
+    }
+
+    const target = session.target;
+    const transcript = session.getTranscript();
+
+    // Isolated phoneme level always uses AI grading if available
+    const effectiveMode = target.isIsolatedPhoneme && session.mode === "browser" ? "hybrid" : session.mode;
+
+    if (effectiveMode === "browser") {
+      const evalRes = evaluateBrowserTranscript(transcript, target);
+      const isGold = evalRes.passed && evalRes.score >= 90;
+      if (evalRes.passed) {
+        if (target.isPhrase) hooks.markPhrasePassed(target.text);
+        hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true });
+      } else {
+        triggerWeedFailFx();
+      }
+
       hooks.showResult(
-        isGold ? "gold" : "pass",
-        isGold ? `⭐ Đạt chuẩn (${quick.score}/100)` : `✓ Đạt (${quick.score}/100)`,
-        "Hybrid • Nhanh",
-        `Nhận diện khớp: <strong>"${escapeHtml(transcript)}"</strong>`,
+        isGold ? "gold" : evalRes.passed ? "pass" : "fail",
+        isGold
+          ? `⭐ Đạt chuẩn (${evalRes.score}/100)`
+          : evalRes.passed
+            ? `✓ Đạt (${evalRes.score}/100)`
+            : `Chưa đạt (${evalRes.score}/100)`,
+        "Chấm nhanh",
+        transcript
+          ? `Máy nghe được: <strong>"${escapeHtml(transcript)}"</strong>`
+          : "Chưa nhận diện rõ giọng đọc. Hãy thử đọc to rõ hơn hoặc bấm <strong>Nhờ AI soi kỹ</strong>.",
         true
       );
       return;
     }
+
+    if (effectiveMode === "hybrid" && !target.isIsolatedPhoneme) {
+      const quick = evaluateBrowserTranscript(transcript, target);
+      if (quick.passed && quick.score >= 82) {
+        const isGold = quick.score >= 90;
+        if (target.isPhrase) hooks.markPhrasePassed(target.text);
+        hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true });
+        hooks.showResult(
+          isGold ? "gold" : "pass",
+          isGold ? `⭐ Đạt chuẩn (${quick.score}/100)` : `✓ Đạt (${quick.score}/100)`,
+          "Hybrid • Nhanh",
+          `Nhận diện khớp: <strong>"${escapeHtml(transcript)}"</strong>`,
+          true
+        );
+        return;
+      }
+    }
+
+    try {
+      await gradeAndShow(wavBlob, target);
+    } catch (err) {
+      const fallback = evaluateBrowserTranscript(transcript, target);
+      if (fallback.passed) {
+        const isGold = fallback.score >= 90;
+        if (target.isPhrase) hooks.markPhrasePassed(target.text);
+        hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true });
+        hooks.showResult(
+          isGold ? "gold" : "pass",
+          `✓ Đạt (${fallback.score}/100)`,
+          "Dự phòng",
+          `AI tạm bận, chấm nhanh ghi nhận: <strong>"${escapeHtml(transcript)}"</strong>`,
+          true
+        );
+      } else {
+        hooks.showResult(
+          "error",
+          "Không kết nối được AI",
+          "Lỗi",
+          escapeHtml(err?.message || "Vui lòng kiểm tra mạng hoặc thử lại."),
+          true
+        );
+      }
+    }
+  } catch (err) {
+    hooks.showResult("error", "Không xử lý được bản ghi âm", "Micro",
+      escapeHtml(err?.message || "Hãy thử ghi âm lại."), false);
+  } finally {
+    session.chunks.length = 0;
+    state.processingRecording = false;
+    updateRecordButton(false);
   }
+}
 
-  hooks.showResult("neutral", "⏳ AI đang phân tích phát âm...", "Gemini AI", "Đang chấm khẩu hình âm thanh của bạn...", false);
-
+// Both direct grading and the retry button use exactly the same Azure result.
+async function gradeAndShow(blob, target, retry = false) {
+  state.gradingInFlight = true;
+  updateRecordButton(false);
   try {
-    const aiRes = await gradeWithAI(wavBlob, target);
-    const score = Number(aiRes.score) || 0;
-    const passed = typeof aiRes.passed === "boolean" ? aiRes.passed : score >= 72;
+    hooks.showResult("neutral", "⏳ AI đang phân tích phát âm...", "Azure Speech",
+      "Đang chấm phát âm của bạn...", false);
+    const aiRes = await gradeWithAI(blob, target);
+    if (typeof aiRes.ok !== "boolean" || !Number.isFinite(aiRes.score)) {
+      throw new Error("Máy chủ trả về kết quả chấm điểm không hợp lệ.");
+    }
+    const score = aiRes.score;
+    const passed = aiRes.ok;
     const isGold = passed && score >= 90;
-
     if (passed) {
       if (target.isPhrase) hooks.markPhrasePassed(target.text);
       hooks.markMastered(target.phoneme.id, true, { score, withFx: true });
     } else {
-      triggerFarmHarvestFx(getCropForPhoneme(target.phoneme.id), false, { failed: true });
+      triggerWeedFailFx();
     }
-
+    const prefix = retry ? "AI soi kỹ" : "AI chấm";
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
-      isGold
-        ? `⭐ AI chấm: Đạt chuẩn (${score}/100)`
-        : passed
-          ? `✓ AI chấm: Đạt (${score}/100)`
-          : `Chưa đạt (${score}/100)`,
-      "Gemini AI",
-      `${escapeHtml(aiRes.feedback || "")}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
+      isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
+        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
+      "Azure Speech",
+      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
       false
     );
+  } finally {
+    state.gradingInFlight = false;
+    updateRecordButton(false);
+  }
+}
+
+export async function retryLastRecording() {
+  if (speechBusy() || !state.lastBlob || !state.lastRecordedTarget) return;
+  const target = state.lastRecordedTarget;
+  const current = hooks.getCurrentTarget();
+  if (!current || current.phoneme.id !== target.phoneme.id ||
+      current.level !== target.level || current.text !== target.text ||
+      current.targetWord !== target.targetWord) return;
+  try {
+    await gradeAndShow(state.lastBlob, target, true);
   } catch (err) {
-    const fallback = evaluateBrowserTranscript(transcript, target);
-    if (fallback.passed) {
-      const isGold = fallback.score >= 90;
-      if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true });
-      hooks.showResult(
-        isGold ? "gold" : "pass",
-        `✓ Đạt (${fallback.score}/100)`,
-        "Dự phòng",
-        `AI tạm bận, chấm nhanh ghi nhận: <strong>"${escapeHtml(transcript)}"</strong>`,
-        true
-      );
-    } else {
-      hooks.showResult(
-        "error",
-        "Không kết nối được AI",
-        "Lỗi",
-        escapeHtml(err?.message || "Vui lòng kiểm tra mạng hoặc thử lại."),
-        true
-      );
-    }
+    hooks.showResult("error", "Không gọi được AI", "Lỗi",
+      escapeHtml(err?.message || "Lỗi kết nối máy chủ."), true);
   }
 }

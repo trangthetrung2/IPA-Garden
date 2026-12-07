@@ -28,7 +28,8 @@ import {
   initVoices,
   speakText,
   normalizeForMatch,
-  gradeWithAI,
+  retryLastRecording,
+  clearRecordedAudio,
   startRecording,
   stopRecording,
   updateRecordButton,
@@ -165,6 +166,8 @@ function addMoney(amount) {
 function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null) {
   if (state.isHarvestReturning) return;
   state.isHarvestReturning = true;
+  state.lastRecordedTarget = null;
+  $("askAiBtn").style.display = "none";
   updateRecordButton(false);
 
   localStorage.removeItem(STORAGE.mastered);
@@ -214,6 +217,7 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
 }
 
 function checkNewFarmDayRollover() {
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   const currentDayKey = getFarmDayKey(new Date());
   const prevDayKey = state.farmDay;
   if (!prevDayKey) {
@@ -1047,14 +1051,19 @@ function markMastered(id, value = true, options = {}) {
 
   const total = state.phonemes.length;
   if (value && total > 0 && state.mastered.size >= total) {
-    setTimeout(() => {
+    const settleHarvest = () => {
       if (state.mastered.size < total || state.isHarvestReturning) return;
+      if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight) {
+        setTimeout(settleHarvest, 100);
+        return;
+      }
       const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
       runHarvestPayoutAndTruckReturn(
         earned,
         `Nông sản bội thu, mùa vụ này bán được ${earned}$`
       );
-    }, 480);
+    };
+    setTimeout(settleHarvest, 480);
   }
 }
 
@@ -1076,6 +1085,7 @@ function showResult(type, title, badge, bodyHtml, showAskAi = false) {
 }
 
 function clearResult() {
+  clearRecordedAudio();
   $("resultCard").className = "result-card";
   $("audioPlayback").style.display = "none";
   $("askAiBtn").style.display = "none";
@@ -1155,7 +1165,8 @@ registerSpeechHooks({
     }
 
     const dx = currentX - startX;
-    if (e.type !== "pointercancel" && horizontalLocked && Math.abs(dx) >= 58) {
+    if (e.type !== "pointercancel" && horizontalLocked && Math.abs(dx) >= 58 &&
+        !state.isRecording && !state.recordingPending && !state.processingRecording && !state.gradingInFlight && !state.isHarvestReturning) {
       tossAndSwitchPhoneme(dx < 0 ? 1 : -1);
       return;
     }
@@ -1238,14 +1249,7 @@ $("recordBtn").addEventListener("click", () => {
 });
 
 $("askAiBtn").addEventListener("click", async () => {
-  if (!state.lastBlob || !state.lastRecordedTarget || state.gradingInFlight || state.isRecording || state.processingRecording || state.recordingPending) return;
-  const target = state.lastRecordedTarget;
-  const current = getCurrentTarget();
-  if (!current || current.phoneme.id !== target.phoneme.id || current.level !== target.level || current.text !== target.text || current.targetWord !== target.targetWord) return;
-  $("askAiBtn").disabled = true;
-  $("askAiBtn").textContent = "Đang hỏi AI...";
-  try { await gradeWithAI(state.lastBlob, target); }
-  finally { $("askAiBtn").disabled = false; $("askAiBtn").textContent = "Nhờ AI soi kỹ"; }
+  await retryLastRecording();
 });
 
 $("categoryTabs").addEventListener("click", (e) => {
