@@ -34,7 +34,12 @@ import {
   updateRecordButton,
   registerSpeechHooks,
 } from "./speech.js";
-import { initCustomVisualAssets, initShop } from "./shop.js";
+import {
+  initCustomVisualAssets,
+  initShop,
+  getUnownedItems,
+  buyUnownedItem,
+} from "./shop.js";
 
 const gridEl = $("phonemeGrid");
 
@@ -83,6 +88,61 @@ function openLocationModal(type) {
       <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ</div>
       <div style="font-size:0.78rem;color:#cbd5e1;">Chở đủ ${total}/${total} nông sản tới thành phố để nhận thưởng tối đa cùng hệ số hạng Streak.</div>
     `;
+  }
+
+  const modalBox = document.querySelector("#locationModal .modal-box");
+  let unownedBox = $("locationUnownedBox");
+  if (!unownedBox && modalBox) {
+    const noticeEl = $("locationModalNotice");
+    unownedBox = document.createElement("div");
+    unownedBox.id = "locationUnownedBox";
+    if (noticeEl) {
+      noticeEl.replaceWith(unownedBox);
+    } else {
+      modalBox.appendChild(unownedBox);
+    }
+  }
+
+  if (unownedBox) {
+    const unowned = getUnownedItems(type);
+    if (!unowned.length) {
+      unownedBox.innerHTML = `<div style="font-size:0.82rem;color:#cbd5e1;">Đã sở hữu hết.</div>`;
+    } else {
+      unownedBox.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;">
+          ${unowned
+            .map(
+              (it) => `
+            <div style="width:82px;background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:5px;">
+              <img src="${escapeHtml(it.src)}" alt="" style="width:52px;height:52px;object-fit:contain;display:block;" />
+              <button
+                type="button"
+                class="btn btn-primary unowned-buy-btn"
+                style="width:100%;padding:4px 6px;font-size:0.72rem;"
+                data-buy-id="${escapeHtml(it.id)}"
+                ${state.money < it.price ? "disabled" : ""}
+              >${it.price}$</button>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+
+      unownedBox.querySelectorAll(".unowned-buy-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const res = buyUnownedItem(type, btn.dataset.buyId, () => {
+            renderTopBar();
+            openLocationModal(type);
+          });
+          if (!res.ok && res.reason === "not-enough-money") {
+            showToast(`Không đủ tiền (${res.item.price}$).`);
+          } else if (res.ok && !res.alreadyOwned) {
+            showToast(`-${res.item.price}$`);
+          }
+        });
+      });
+    }
   }
 
   $("locationModal")?.classList.add("show");
@@ -636,7 +696,6 @@ function switchPhoneme(direction, popEnter = true) {
   selectPhoneme(state.phonemes[nextIdx].id, popEnter);
 }
 
-// direction = +1 (swipe left -> next card) | direction = -1 (swipe right -> prev card)
 function tossAndSwitchPhoneme(direction) {
   if (state.isSwiping || state.isRecording || !state.phonemes.length) return;
   state.isSwiping = true;
@@ -1020,8 +1079,6 @@ registerSpeechHooks({
   clearResult,
 });
 
-// Tinder / Page-turn Card Swipe Gesture:
-// Swipe Left (dx < 0) -> Next phoneme (+1) | Swipe Right (dx > 0) -> Prev phoneme (-1)
 (function setupCardSwipe() {
   const card = $("focusCard");
   const overlay = $("cardSwipeOverlay");
@@ -1252,7 +1309,7 @@ $("missedStreakModal").addEventListener("click", (e) => {
   if (e.target === $("missedStreakModal")) $("missedStreakModal").classList.remove("show");
 });
 
-// Farm, Truck & City Clickable Nodes -> Open Location Modal ("Tính năng đang phát triển")
+// Farm, Truck & City Clickable Nodes -> Open Location Modal
 function bindLocationNode(el, type, tapClass = "node-tap") {
   if (!el) return;
   const trigger = () => {
@@ -1292,7 +1349,14 @@ setInterval(() => {
 }, 60000);
 
 // Initialize
-initCustomVisualAssets(renderTopBar);
-initShop({ onRestoreStreak: restoreMissedStreak });
+initCustomVisualAssets(renderTopBar, () => {
+  const modal = $("locationModal");
+  if (!modal || !modal.classList.contains("show")) return;
+  const title = $("locationModalTitle")?.textContent || "";
+  if (title.includes("Nông trại")) openLocationModal("farm");
+  else if (title.includes("Xe chở")) openLocationModal("truck");
+  else if (title.includes("Thành phố")) openLocationModal("city");
+});
+initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
 initVoices();
 loadPhonemesFromJson();

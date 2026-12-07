@@ -15,7 +15,6 @@ export const scannedAssets = {
   city: [],
 };
 
-// Giá tiền theo số thứ tự n (ứng với phần sau dấu _ trong tên file như truck2_2000.png)
 export const DEFAULT_PRICE_BY_INDEX = {
   farm: {},
   truck: {
@@ -83,7 +82,6 @@ export function probeOptionalImage(candidates, onFound, onNotFound = () => {}) {
   tryNext();
 }
 
-// Quét 1, 2, 3... tới số nào không có thì dừng ngay
 export async function scanSequenceForType(type, priceHintMap = DEFAULT_PRICE_BY_INDEX[type] || {}) {
   const found = [];
   let n = 1;
@@ -288,7 +286,6 @@ function renderBagCategoryGrid(type) {
   return `<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;">${cards}</div>`;
 }
 
-// Bấm vào Tiền -> chỉ hiện đồ đã có, không ghi tên, ảnh vừa phải, có dropdown category Farm / Truck / City
 export function openShopModal(onAfterChange = () => {}) {
   const balEl = $("shopModalBalance");
   if (balEl) balEl.textContent = `${state.money}$`;
@@ -306,7 +303,19 @@ export function openShopModal(onAfterChange = () => {}) {
     }
   }
 
-  const ownedBox = $("shopOwnedBox");
+  let ownedBox = $("shopOwnedBox");
+  const modalBox = document.querySelector("#shopModal .modal-box");
+  if (!ownedBox && modalBox) {
+    const comingEl = modalBox.querySelector(".shop-coming-box");
+    ownedBox = document.createElement("div");
+    ownedBox.id = "shopOwnedBox";
+    if (comingEl) {
+      comingEl.replaceWith(ownedBox);
+    } else {
+      modalBox.appendChild(ownedBox);
+    }
+  }
+
   if (ownedBox) {
     const activeCat = ["farm", "truck", "city"].includes(currentBagCategory)
       ? currentBagCategory
