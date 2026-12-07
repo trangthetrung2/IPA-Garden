@@ -10,45 +10,33 @@
   <div id="bgLayer" class="bg-layer"></div>
 
   <div class="app">
-    <!-- TOP BAR: MONEY + STREAK + SHOP -->
-    <header class="economy-bar">
-      <div id="moneyPill" class="money-pill" title="Tổng tiền nông sản">
-        <span>💰</span>
-        <span id="moneyText">0$</span>
-      </div>
-
-      <button id="streakBtn" class="streak-pill" type="button" title="Xem chi tiết hạng Streak">
-        <span id="topStreakBadge" class="streak-badge-wrap">🥉</span>
-        <span id="topStreakText">0 ngày</span>
-        <span id="topStreakBonus" class="streak-bonus-tag" style="display:none;">+0%</span>
-      </button>
-
-      <button id="shopBtn" class="shop-btn" type="button">
-        <span>🛒</span>
-        <span>Shop</span>
-      </button>
-    </header>
-
-    <!-- Farm-to-City Progress Strip with 2-Layer Road & Centered Title -->
+    <!-- Farm-to-City Progress Strip with Merged Money Pill & 2-Layer Road -->
     <section class="progress-strip">
       <div class="progress-top-row">
         <div class="progress-meta">
-          <span>Thu hoạch: <span id="progressText">0/44</span></span>
+          <span id="progressText">0/44</span>
           <span id="goldCountBadge" class="gold-counter" style="display:none;">⭐0</span>
         </div>
+
         <div class="brand-title-center">IPA Garden</div>
-        <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn">Đặt lại</button>
+
+        <div class="progress-right-group">
+          <button id="moneyPill" class="money-pill" type="button" title="Ấn vào tiền để mở Shop">
+            <span>💰</span>
+            <span id="moneyText">0$</span>
+          </button>
+          <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn" type="button">Đặt lại</button>
+        </div>
       </div>
 
       <div class="journey-track-wrap">
-        <div class="journey-node" title="Làng quê vườn tược">
+        <div id="farmStartNode" class="journey-node" role="button" tabindex="0" title="Nông trại IPA">
           <img id="farmStartImg" alt="Farm" style="display:none;" />
           <span id="farmStartFallback" class="node-fallback">🏡</span>
         </div>
 
         <div class="road-lane">
           <div class="road-stack">
-            <!-- Layer 1: Con đường bình thường khi chưa chạy đến -->
             <div class="road-layer road-layer-base" id="roadBaseLayer">
               <img id="roadBaseImg" alt="Road Base" style="display:none;" />
               <svg id="roadBaseSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
@@ -57,13 +45,11 @@
               </svg>
             </div>
 
-            <!-- Layer 2: Con đường sau khi chạy qua — có cây xanh và hoa nở đè lên -->
             <div class="road-layer road-layer-bloom" id="roadBloomLayer">
               <img id="roadBloomImg" alt="Road Bloom" style="display:none;" />
               <svg id="roadBloomSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
                 <rect x="0" y="16" width="600" height="18" rx="9" fill="#1e3a2f" stroke="rgba(74,222,128,0.45)" stroke-width="1.2" />
                 <line x1="12" y1="25" x2="588" y2="25" stroke="#fde047" stroke-width="2" stroke-dasharray="10 10" opacity="0.85" />
-                <!-- Cây xanh dọc hai bên đường -->
                 <circle cx="32" cy="11" r="7.5" fill="#22c55e" />
                 <circle cx="78" cy="38" r="6.5" fill="#16a34a" />
                 <circle cx="132" cy="10" r="8" fill="#4ade80" />
@@ -74,7 +60,6 @@
                 <circle cx="418" cy="38" r="6.5" fill="#16a34a" />
                 <circle cx="476" cy="11" r="7.5" fill="#4ade80" />
                 <circle cx="534" cy="38" r="7" fill="#22c55e" />
-                <!-- Hoa nở dọc ven đường -->
                 <circle cx="54" cy="12" r="3.4" fill="#f472b6" />
                 <circle cx="106" cy="38" r="3.4" fill="#facc15" />
                 <circle cx="158" cy="12" r="3.4" fill="#fb7185" />
@@ -89,7 +74,7 @@
             </div>
           </div>
 
-          <div id="truckMover" class="truck-mover" title="Xe chở nông sản">
+          <div id="truckMover" class="truck-mover" role="button" tabindex="0" title="Xe chở nông sản">
             <div class="truck-visual">
               <img id="truckMoverImg" alt="Truck" style="display:none;" />
               <span id="truckMoverFallback" class="truck-fallback">🚚</span>
@@ -97,7 +82,7 @@
           </div>
         </div>
 
-        <div class="journey-node" title="Thành phố">
+        <div id="cityEndNode" class="journey-node" role="button" tabindex="0" title="Chợ Thành phố">
           <img id="cityEndImg" alt="City" style="display:none;" />
           <span id="cityEndFallback" class="node-fallback">🏙️</span>
         </div>
@@ -110,16 +95,17 @@
       <section id="focusCard" class="focus-card">
         <div id="cardSwipeOverlay" class="fc-overlay"></div>
 
-        <!-- Top Row: Left hint | Center current IPA + crop | Right master pill -->
+        <!-- Compact Top Row: Index | Master status -->
         <div class="focus-top">
-          <span class="swipe-hint">Vuốt trái/phải đổi âm</span>
-          <div id="focusTopIpa" class="focus-top-ipa">🌱 /iː/</div>
-          <button id="toggleMasterBtn" class="master-pill">○ Chưa đạt</button>
+          <span id="indexLabel" class="focus-index-pill">1 / 44</span>
+          <button id="toggleMasterBtn" class="master-pill" type="button">○ Chưa đạt</button>
         </div>
 
-        <!-- Fixed 3-Button Level Selector -->
+        <!-- 3-Button Level Selector: Tab 1 shows live IPA + crop -->
         <div class="level-tabs" id="levelTabs">
-          <button class="level-tab-btn active" data-level="phoneme" type="button">Âm</button>
+          <button class="level-tab-btn active" data-level="phoneme" type="button">
+            <span id="phonemeTabLabel">🌱 /iː/</span>
+          </button>
           <button class="level-tab-btn" data-level="word" type="button">Từ đơn</button>
           <button class="level-tab-btn" data-level="phrase" type="button">Câu</button>
         </div>
@@ -127,18 +113,30 @@
         <!-- Current Selected Target Display -->
         <div class="stage-box" id="stageBox"></div>
 
-        <!-- Unified Record & Grading Zone -->
+        <!-- Unified Box: Compact Mode + Record on Left | Big Streak Medal on Right -->
         <div class="record-zone">
-          <div class="mode-switch" id="modeSwitch">
-            <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
-            <button class="mode-btn" data-mode="ai" type="button">Chấm AI</button>
-            <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
-          </div>
+          <div class="record-unified-box">
+            <div class="record-controls-col">
+              <div class="mode-switch" id="modeSwitch">
+                <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
+                <button class="mode-btn" data-mode="ai" type="button">Chấm AI</button>
+                <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
+              </div>
 
-          <button id="recordBtn" class="record-btn" type="button">
-            <span id="recordIcon">🎤</span>
-            <span id="recordLabel">Bấm để đọc</span>
-          </button>
+              <button id="recordBtn" class="record-btn" type="button">
+                <span id="recordIcon">🎤</span>
+                <span id="recordLabel">Bấm để đọc</span>
+              </button>
+            </div>
+
+            <button id="streakBtn" class="streak-card-btn" type="button" title="Xem chi tiết hạng Streak">
+              <span id="topStreakBadge" class="streak-badge-wrap">🥉</span>
+              <div class="streak-meta-line">
+                <span id="topStreakText" class="streak-days-text">0 ngày</span>
+                <span id="topStreakBonus" class="streak-bonus-tag" style="display:none;">+0%</span>
+              </div>
+            </button>
+          </div>
 
           <div class="meter-row">
             <span id="meterLabel">Bấm micro để đọc</span>
@@ -166,17 +164,16 @@
           </div>
         </div>
 
-        <!-- Card Footer Navigation -->
+        <!-- Card Footer Navigation with Integrated Swipe Labels -->
         <div class="card-nav">
-          <button id="prevPhonemeBtn" class="nav-btn" type="button">← Âm trước</button>
-          <span id="indexLabel" class="nav-center">1 / 44</span>
-          <button id="nextPhonemeBtn" class="nav-btn" type="button">Âm sau →</button>
+          <button id="prevPhonemeBtn" class="nav-btn" type="button">← Âm trước (Vuốt phải)</button>
+          <button id="nextPhonemeBtn" class="nav-btn" type="button">Âm sau (Vuốt trái) →</button>
         </div>
       </section>
     </div>
 
     <!-- Compact 44 IPA Farm Grid Below -->
-    <section class="directory-panel">
+    <section id="directoryPanel" class="directory-panel">
       <div class="dir-header">
         <div class="tabs" id="categoryTabs">
           <button class="tab active" data-cat="all" type="button">Tất cả (44)</button>
@@ -189,6 +186,49 @@
       </div>
       <div id="phonemeGrid" class="grid"></div>
     </section>
+  </div>
+
+  <!-- MODAL: SHOP (OPENED BY CLICKING MONEY) -->
+  <div id="shopModal" class="modal-backdrop">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="shopModalTitle">
+      <div class="modal-header">
+        <div id="shopModalTitle" class="modal-title">🛒 Shop Nông Trại</div>
+        <button id="closeShopModalBtn" class="modal-close" type="button" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="shop-balance-box">
+        <div>Số dư hiện tại: <strong id="shopModalBalance" style="color:#fde047;font-size:1rem;">0$</strong></div>
+        <div style="font-size:0.78rem;color:#cbd5e1;">
+          • Mỗi âm đạt: <strong>+1$</strong> • Sao vàng (≥90đ): <strong>+2$</strong><br/>
+          • Đủ 44/44 âm thưởng thêm <strong>+50%</strong> + thưởng hạng Streak.
+        </div>
+      </div>
+
+      <div id="shopStreakRestoreBox" style="display:none;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);border-radius:12px;padding:10px 12px;font-size:0.82rem;">
+        <div id="shopStreakRestoreText" style="margin-bottom:8px;"></div>
+        <button id="shopStreakRestoreBtn" class="btn btn-primary" style="width:100%;" type="button">Khôi phục Streak</button>
+      </div>
+
+      <div class="shop-coming-box">
+        🚧 Tính năng đang phát triển
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FARM / TRUCK / CITY -->
+  <div id="locationModal" class="modal-backdrop">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="locationModalTitle">
+      <div class="modal-header">
+        <div id="locationModalTitle" class="modal-title">🏡 Nông trại IPA</div>
+        <button id="closeLocationModalBtn" class="modal-close" type="button" aria-label="Đóng">✕</button>
+      </div>
+
+      <div id="locationModalStatus" class="shop-balance-box"></div>
+
+      <div id="locationModalNotice" class="shop-coming-box">
+        🚧 Tính năng đang phát triển
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: STREAK TIERS & DAILY RULE -->

@@ -1,9 +1,6 @@
 import { STREAK_TIERS } from "./config.js";
-import { $, resolvedStreakImages } from "./state.js";
+import { $, state, resolvedStreakImages } from "./state.js";
 
-// ---------------------------------------------------------
-// Auto-detect Local Custom Images (bg.*, Road Layers, Journey & Streak Badges)
-// ---------------------------------------------------------
 export function probeOptionalImage(candidates, onFound) {
   let idx = 0;
   function tryNext() {
@@ -18,7 +15,6 @@ export function probeOptionalImage(candidates, onFound) {
 }
 
 export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
-  // 1. Background image: bg.jpg / bg.png / bg.webp / bg.jpeg
   probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
     const bgEl = $("bgLayer");
     if (!bgEl) return;
@@ -26,7 +22,6 @@ export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
     bgEl.classList.add("active");
   });
 
-  // 2. Road layers
   probeOptionalImage(["road-base.png", "road-base.webp", "road-base.jpg", "asset/road/road-base.png"], (src) => {
     const img = $("roadBaseImg");
     const svg = $("roadBaseSvg");
@@ -47,7 +42,6 @@ export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
     }
   });
 
-  // 3. Progress journey icons
   probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg", "asset/farm/farm1.png"], (src) => {
     const img = $("farmStartImg");
     const fb = $("farmStartFallback");
@@ -82,7 +76,6 @@ export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
     }
   });
 
-  // 4. Streak badge icons inside streak/ folder
   STREAK_TIERS.forEach((tier) => {
     probeOptionalImage(
       [`streak/${tier.key}.png`, `streak/${tier.key}.webp`, `streak/${tier.key}.jpg`, `streak/${tier.key}.svg`],
@@ -94,8 +87,36 @@ export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
   });
 }
 
-export function initShop(showToast) {
-  $("shopBtn")?.addEventListener("click", () => {
-    showToast("🛒 Chức năng Shop đang được thực hiện!", 2600);
+export function openShopModal() {
+  const balEl = $("shopModalBalance");
+  if (balEl) balEl.textContent = `${state.money}$`;
+
+  const restoreBox = $("shopStreakRestoreBox");
+  if (restoreBox) {
+    if (state.missedStreakOffer && state.missedStreakOffer.offeredOnDay === state.farmDay) {
+      const off = state.missedStreakOffer;
+      restoreBox.style.display = "block";
+      $("shopStreakRestoreText").innerHTML = `Bạn đã bỏ lỡ streak <strong>${off.lostStreak} ngày</strong> (${off.missedDays} ngày). Tiêu hao <strong>${off.cost}$</strong> để khôi phục?`;
+      $("shopStreakRestoreBtn").textContent = `Khôi phục Streak (-${off.cost}$) • Hiện có ${state.money}$`;
+      $("shopStreakRestoreBtn").disabled = state.money < off.cost;
+    } else {
+      restoreBox.style.display = "none";
+    }
+  }
+
+  $("shopModal")?.classList.add("show");
+}
+
+export function initShop({ onRestoreStreak = () => {} } = {}) {
+  $("moneyPill")?.addEventListener("click", openShopModal);
+  $("closeShopModalBtn")?.addEventListener("click", () => {
+    $("shopModal")?.classList.remove("show");
+  });
+  $("shopModal")?.addEventListener("click", (e) => {
+    if (e.target === $("shopModal")) $("shopModal").classList.remove("show");
+  });
+  $("shopStreakRestoreBtn")?.addEventListener("click", () => {
+    $("shopModal")?.classList.remove("show");
+    onRestoreStreak();
   });
 }

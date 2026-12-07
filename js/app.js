@@ -47,6 +47,47 @@ function showToast(msg, duration = 3400) {
   toastTimer = setTimeout(() => el.classList.remove("show"), duration);
 }
 
+function pulseElement(el, className = "node-tap", duration = 260) {
+  if (!el) return;
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
+  setTimeout(() => el.classList.remove(className), duration);
+}
+
+function openLocationModal(type) {
+  const titleEl = $("locationModalTitle");
+  const statusEl = $("locationModalStatus");
+  if (!titleEl || !statusEl) return;
+
+  const total = state.phonemes.length || 44;
+  const count = state.mastered.size;
+  const goldCount = state.goldStars.size;
+  const estPayout = calculateHarvestPayout(count, goldCount, total, state.streak);
+
+  if (type === "farm") {
+    titleEl.textContent = "🏡 Nông trại IPA";
+    statusEl.innerHTML = `
+      <div>Vườn ươm hiện tại: <strong>${count}/${total}</strong> nông sản (⭐ ${goldCount})</div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Mỗi âm đạt sẽ nở thành một loại nông sản trên luống đất và dọc con đường tới thành phố.</div>
+    `;
+  } else if (type === "truck") {
+    titleEl.textContent = "🚚 Xe chở nông sản";
+    statusEl.innerHTML = `
+      <div>Hàng trên xe: <strong>${count}/${total}</strong> nông sản • Tạm tính: <strong style="color:#fde047;">${estPayout}$</strong></div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Đạt đủ ${total}/${total} âm (hoặc qua 07:00 sáng hôm sau), xe sẽ chạy về quê nhận tiền.</div>
+    `;
+  } else {
+    titleEl.textContent = "🏙️ Chợ Thành phố";
+    statusEl.innerHTML = `
+      <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ</div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Chở đủ ${total}/${total} nông sản tới thành phố để nhận thưởng tối đa cùng hệ số hạng Streak.</div>
+    `;
+  }
+
+  $("locationModal")?.classList.add("show");
+}
+
 function addMoney(amount) {
   if (amount <= 0) return;
   state.money += amount;
@@ -61,7 +102,6 @@ function addMoney(amount) {
   }
 }
 
-// Chạy xe ngược về quê trên con đường nở hoa, lụm tiền rồi mới reset thành đường thường
 function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null) {
   if (state.isHarvestReturning) return;
   state.isHarvestReturning = true;
@@ -77,14 +117,12 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
 
   const truck = $("truckMover");
   if (truck && state.mastered.size > 0) {
-    // Giữ nguyên con đường nở hoa hiện tại, xoay ngược xe và chạy về quê
     truck.classList.add("returning");
     requestAnimationFrame(() => {
       truck.style.left = "15px";
     });
 
     setTimeout(() => {
-      // Về tới quê: reset dữ liệu mùa vụ, trả về con đường thường và quay đầu xe hướng thành phố
       state.mastered.clear();
       state.goldStars.clear();
       state.masteredPhrases.clear();
@@ -110,7 +148,6 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
   }
 }
 
-// Kiểm tra chuyển sang ngày mới sau 07:00 sáng
 function checkNewFarmDayRollover() {
   const currentDayKey = getFarmDayKey(new Date());
   const prevDayKey = state.farmDay;
@@ -123,7 +160,6 @@ function checkNewFarmDayRollover() {
   const dayDiff = diffFarmDays(prevDayKey, currentDayKey);
   if (dayDiff <= 0) return;
 
-  // 1. Tính tiền mùa vụ trước (dùng hạng streak trước khi reset)
   const prevMasteredCount = state.mastered.size;
   const prevGoldCount = state.goldStars.size;
   const totalCount = state.phonemes.length || 44;
@@ -132,7 +168,6 @@ function checkNewFarmDayRollover() {
   const timeLabel = dayDiff === 1 ? "hôm qua" : `${dayDiff} ngày trước`;
   const dayMsg = `Chào ngày mới! Mùa vụ ${timeLabel} bán được ${earned}$`;
 
-  // 2. Kiểm tra Streak: cần >= 5 nông sản mỗi ngày
   let missedOfferToPrompt = null;
   if (state.streak > 0 && state.streakLastQualifiedDay) {
     const gapFromQualified = diffFarmDays(state.streakLastQualifiedDay, currentDayKey);
@@ -151,7 +186,6 @@ function checkNewFarmDayRollover() {
     }
   }
 
-  // Cập nhật sang ngày mới
   state.farmDay = currentDayKey;
   state.dailyHarvestCount = 0;
   saveEconomyAndStreak();
@@ -196,13 +230,13 @@ function restoreMissedStreak() {
   }
   state.money -= offer.cost;
   state.streak = offer.lostStreak;
-  // Đặt mốc đạt gần nhất là hôm qua để hôm nay thu hoạch đủ 5 sẽ lên tiếp streak + 1
   state.streakLastQualifiedDay = shiftDayKey(state.farmDay, -1);
   state.missedStreakOffer = null;
   saveEconomyAndStreak();
 
   $("missedStreakModal").classList.remove("show");
   $("streakModal").classList.remove("show");
+  $("shopModal")?.classList.remove("show");
   playCoinSound();
   renderTopBar();
   showToast(`🔥 Đã khôi phục streak ${state.streak} ngày! (-${offer.cost}$)`);
@@ -335,12 +369,8 @@ function extractPhrasesFromWordItem(wItem) {
     wItem.en ?? wItem.EN ?? wItem.En ?? wItem.phrase ?? wItem.sentence ?? ""
   ).trim();
   if (directEn) {
-    const directIpa = String(
-      wItem.pIpa ?? wItem.p_ipa ?? wItem.phraseIpa ?? ""
-    ).trim();
-    const directVi = String(
-      wItem.vi ?? wItem.VI ?? wItem.Vi ?? ""
-    ).trim();
+    const directIpa = String(wItem.pIpa ?? wItem.p_ipa ?? wItem.phraseIpa ?? "").trim();
+    const directVi = String(wItem.vi ?? wItem.VI ?? wItem.Vi ?? "").trim();
     return [[directEn, directIpa, directVi]];
   }
 
@@ -480,7 +510,6 @@ async function loadPhonemesFromJson() {
     state.loadError = null;
     renderAll();
 
-    // Kiểm tra qua 7h sáng ngày tiếp theo ngay sau khi tải danh sách 44 âm
     checkNewFarmDayRollover();
   } catch (err) {
     state.phonemes = [];
@@ -491,9 +520,6 @@ async function loadPhonemesFromJson() {
   }
 }
 
-// ---------------------------------------------------------
-// 1. Target Helper (Âm / Từ đơn / Câu)
-// ---------------------------------------------------------
 function getSelectedPhoneme() {
   if (!state.phonemes.length) return null;
   return state.phonemes.find((p) => p.id === state.selectedId) || state.phonemes[0];
@@ -602,9 +628,6 @@ function selectPhoneme(id, popEnter = false) {
   }
 }
 
-// ---------------------------------------------------------
-// 2. Sequential Phoneme Navigation (1..44 Wrap-Around)
-// ---------------------------------------------------------
 function switchPhoneme(direction, popEnter = true) {
   const total = state.phonemes.length;
   if (!total) return;
@@ -613,6 +636,7 @@ function switchPhoneme(direction, popEnter = true) {
   selectPhoneme(state.phonemes[nextIdx].id, popEnter);
 }
 
+// direction = +1 (swipe left -> next card) | direction = -1 (swipe right -> prev card)
 function tossAndSwitchPhoneme(direction) {
   if (state.isSwiping || state.isRecording || !state.phonemes.length) return;
   state.isSwiping = true;
@@ -624,8 +648,8 @@ function tossAndSwitchPhoneme(direction) {
     ? "rgba(56, 189, 248, 0.26)"
     : "rgba(167, 139, 250, 0.26)";
 
-  card.style.transition = "transform 0.34s ease-in, opacity 0.26s ease-in";
-  card.style.transform = `translate(${direction > 0 ? 720 : -720}px, 16px) rotate(${direction > 0 ? 26 : -26}deg)`;
+  card.style.transition = "transform 0.32s ease-in, opacity 0.24s ease-in";
+  card.style.transform = `translate(${direction > 0 ? -720 : 720}px, 16px) rotate(${direction > 0 ? -24 : 24}deg)`;
   card.style.opacity = "0";
 
   setTimeout(() => {
@@ -636,12 +660,9 @@ function tossAndSwitchPhoneme(direction) {
     overlay.style.backgroundColor = "transparent";
     state.isSwiping = false;
     switchPhoneme(direction, true);
-  }, 260);
+  }, 245);
 }
 
-// ---------------------------------------------------------
-// 4. Rendering Big Focus Card & 44-Plot Farm Directory
-// ---------------------------------------------------------
 function renderProgress() {
   const total = state.phonemes.length;
   const count = state.mastered.size;
@@ -650,7 +671,6 @@ function renderProgress() {
 
   $("progressText").textContent = `${count}/${total}`;
 
-  // Layer 2 (cây xanh & hoa nở) mở lộ dần từ trái sang phải theo % tiến độ
   const bloomLayer = $("roadBloomLayer");
   if (bloomLayer) {
     const rightInset = Math.max(0, Math.min(100, 100 - pct));
@@ -662,7 +682,6 @@ function renderProgress() {
   const allTab = document.querySelector('#categoryTabs .tab[data-cat="all"]');
   if (allTab) allTab.textContent = `Tất cả (${total})`;
 
-  // Chỉ cập nhật vị trí xe nếu xe không đang chạy ngược về quê
   const truck = $("truckMover");
   if (truck && !state.isHarvestReturning) {
     truck.style.left = `clamp(15px, ${pct}%, calc(100% - 15px))`;
@@ -694,14 +713,14 @@ function renderBigCard() {
   $("toggleMasterBtn").disabled = !hasData;
 
   if (state.isLoadingData) {
-    $("focusTopIpa").textContent = "⏳ Đang tải...";
+    $("phonemeTabLabel").textContent = "⏳ ...";
     $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ ./phonemes.json...</div>`;
-    $("indexLabel").textContent = "Đang tải...";
+    $("indexLabel").textContent = "0 / 0";
     return;
   }
 
   if (state.loadError || !p) {
-    $("focusTopIpa").textContent = "⚠️ Lỗi dữ liệu";
+    $("phonemeTabLabel").textContent = "⚠️ Lỗi";
     $("stageBox").innerHTML = `
       <div style="padding:18px 10px;color:#fca5a5;font-size:0.86rem;">
         Không tải được dữ liệu âm: ${escapeHtml(state.loadError || "Danh sách trống")}
@@ -726,7 +745,7 @@ function renderBigCard() {
   focusCard.classList.toggle("mastered", mastered);
   focusCard.classList.toggle("gold-star", isGold);
 
-  $("focusTopIpa").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
+  $("phonemeTabLabel").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
 
   const mBtn = $("toggleMasterBtn");
   if (isGold) {
@@ -931,7 +950,6 @@ function markMastered(id, value = true, options = {}) {
       state.justBloomedId = id;
     }
 
-    // Cập nhật tiến độ thu hoạch trong ngày để giữ/tăng Streak (5 nông sản / ngày)
     if (!wasMastered) {
       state.dailyHarvestCount += 1;
       if (state.dailyHarvestCount >= 5 && state.streakLastQualifiedDay !== state.farmDay) {
@@ -964,7 +982,6 @@ function markMastered(id, value = true, options = {}) {
   renderBigCard();
   renderGrid();
 
-  // Kiểm tra nếu đã hoàn thành đủ 44/44 âm -> Bonus +50% + Streak bonus, xe quay đầu chạy về quê nhận tiền!
   const total = state.phonemes.length;
   if (value && total > 0 && state.mastered.size >= total) {
     const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
@@ -1008,9 +1025,8 @@ registerSpeechHooks({
   clearResult,
 });
 
-// ---------------------------------------------------------
-// 10. Card Swipe-Toss Gesture (Sequential Phoneme Switch)
-// ---------------------------------------------------------
+// Tinder / Page-turn Card Swipe Gesture:
+// Swipe Left (dx < 0) -> Next phoneme (+1) | Swipe Right (dx > 0) -> Prev phoneme (-1)
 (function setupCardSwipe() {
   const card = $("focusCard");
   const overlay = $("cardSwipeOverlay");
@@ -1059,126 +1075,87 @@ registerSpeechHooks({
 
     e.preventDefault();
     const rotate = dx * 0.05;
-    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotate}deg)`;
+    card.style.transform = `translate(${dx}px, ${dy * 0.25}px) rotate(${rotate}deg)`;
 
     const opacity = Math.min(Math.hypot(dx, dy) / 100, 0.35);
-    if (dx > 0) {
+    if (dx < 0) {
       overlay.style.backgroundColor = `rgba(56, 189, 248, ${opacity})`;
     } else {
       overlay.style.backgroundColor = `rgba(167, 139, 250, ${opacity})`;
     }
   });
 
-  function finishDrag(e) {
+  function finishSwipe(e) {
     if (!isDragging) return;
     isDragging = false;
-    if (e && card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) {
+    if (horizontalLocked) {
       try { card.releasePointerCapture(e.pointerId); } catch {}
     }
-    if (!horizontalLocked) return;
-    horizontalLocked = false;
 
     const dx = currentX - startX;
-    const dy = currentY - startY;
-
-    if (dx > 60) {
-      state.isSwiping = true;
-      card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
-      card.style.transform = `translate(800px, ${dy + dy * 2}px) rotate(30deg)`;
-      card.style.opacity = "0";
-      setTimeout(() => {
-        card.style.transition = "none";
-        card.style.transform = "translate(0px, 0px) rotate(0deg)";
-        card.style.opacity = "1";
-        overlay.style.transition = "none";
-        overlay.style.backgroundColor = "transparent";
-        state.isSwiping = false;
-        switchPhoneme(1, true);
-      }, 280);
-    } else if (dx < -60) {
-      state.isSwiping = true;
-      card.style.transition = "transform 0.36s ease-in, opacity 0.28s ease-in";
-      card.style.transform = `translate(-800px, ${dy + dy * 2}px) rotate(-30deg)`;
-      card.style.opacity = "0";
-      setTimeout(() => {
-        card.style.transition = "none";
-        card.style.transform = "translate(0px, 0px) rotate(0deg)";
-        card.style.opacity = "1";
-        overlay.style.transition = "none";
-        overlay.style.backgroundColor = "transparent";
-        state.isSwiping = false;
-        switchPhoneme(-1, true);
-      }, 280);
-    } else {
-      card.style.transition = "transform 0.22s ease-out";
-      card.style.transform = "translate(0px, 0px) rotate(0deg)";
-      overlay.style.transition = "background-color 0.2s ease-out";
-      overlay.style.backgroundColor = "transparent";
+    if (horizontalLocked && Math.abs(dx) >= 58) {
+      // Swipe left (dx < 0) => next (+1); Swipe right (dx > 0) => prev (-1)
+      tossAndSwitchPhoneme(dx < 0 ? 1 : -1);
+      return;
     }
+
+    card.style.transition = "transform 0.35s cubic-bezier(0.22, 1.35, 0.36, 1)";
+    card.style.transform = "translate(0px, 0px) rotate(0deg)";
+    overlay.style.transition = "background-color 0.25s ease-out";
+    overlay.style.backgroundColor = "transparent";
   }
 
-  card.addEventListener("pointerup", finishDrag);
-  card.addEventListener("pointercancel", finishDrag);
+  card.addEventListener("pointerup", finishSwipe);
+  card.addEventListener("pointercancel", finishSwipe);
 })();
 
-// Khóa vuốt mép trái/phải & khóa kéo xuống đầu trang trên mobile
 (function lockBrowserSwipeMistakes() {
-  let touchStartY = 0;
-
   document.addEventListener("touchstart", (e) => {
-    if (!e.touches || e.touches.length !== 1) return;
-    touchStartY = e.touches[0].clientY;
-    if (e.target && e.target.closest("button, input, select, audio, a, label")) return;
-    const x = e.touches[0].pageX;
-    if (x < 18 || x > window.innerWidth - 18) {
+    if (e.touches.length !== 1) return;
+    const x = e.touches[0].clientX;
+    const edgeZone = 26;
+    if (x <= edgeZone || x >= window.innerWidth - edgeZone) {
       e.preventDefault();
     }
   }, { passive: false });
+
+  let lastTouchY = 0;
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 1) {
+      lastTouchY = e.touches[0].clientY;
+    }
+  }, { passive: true });
 
   document.addEventListener("touchmove", (e) => {
-    if (!e.touches || e.touches.length !== 1) return;
-    const dy = e.touches[0].clientY - touchStartY;
-    const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
-    if (scrollTop <= 0 && dy > 0) {
+    if (e.touches.length !== 1) return;
+    const curY = e.touches[0].clientY;
+    const dy = curY - lastTouchY;
+    lastTouchY = curY;
+
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    if (scrollTop <= 0 && dy > 0 && !e.target.closest(".modal-box")) {
       e.preventDefault();
     }
   }, { passive: false });
 })();
 
 // ---------------------------------------------------------
-// 11. UI Events, Modals & Keyboard Shortcuts
+// Event Wiring
 // ---------------------------------------------------------
-$("streakBtn").addEventListener("click", openStreakModal);
-$("closeStreakModalBtn").addEventListener("click", () => {
-  $("streakModal").classList.remove("show");
-});
-$("streakModal").addEventListener("click", (e) => {
-  if (e.target === $("streakModal")) $("streakModal").classList.remove("show");
-});
+$("prevPhonemeBtn").addEventListener("click", () => switchPhoneme(-1, true));
+$("nextPhonemeBtn").addEventListener("click", () => switchPhoneme(1, true));
 
-$("dismissMissedStreakBtn").addEventListener("click", () => {
-  $("missedStreakModal").classList.remove("show");
+$("toggleMasterBtn").addEventListener("click", () => {
+  const p = getSelectedPhoneme();
+  if (!p) return;
+  const nextVal = !state.mastered.has(p.id);
+  markMastered(p.id, nextVal, { withFx: nextVal });
 });
-$("confirmRestoreStreakBtn").addEventListener("click", restoreMissedStreak);
-$("streakRestoreInlineBtn").addEventListener("click", restoreMissedStreak);
 
 $("levelTabs").addEventListener("click", (e) => {
   const btn = e.target.closest(".level-tab-btn");
   if (!btn || btn.disabled) return;
-  setPracticeLevel(btn.dataset.level, null);
-});
-
-$("categoryTabs").addEventListener("click", (e) => {
-  const btn = e.target.closest(".tab");
-  if (!btn) return;
-  state.category = btn.dataset.cat;
-  document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.toggle("active", t === btn));
-  renderGrid();
-});
-
-$("searchInput").addEventListener("input", (e) => {
-  state.search = e.target.value;
-  renderGrid();
+  setPracticeLevel(btn.dataset.level);
 });
 
 $("modeSwitch").addEventListener("click", (e) => {
@@ -1189,73 +1166,139 @@ $("modeSwitch").addEventListener("click", (e) => {
   renderBigCard();
 });
 
-$("recordBtn").addEventListener("click", () => (state.isRecording ? stopRecording() : startRecording()));
-
-$("askAiBtn").addEventListener("click", () => {
-  if (!state.lastBlob) return;
-  const target = state.lastRecordedTarget || getCurrentTarget();
-  gradeWithAI(state.lastBlob, target);
+$("recordBtn").addEventListener("click", () => {
+  if (state.isRecording) {
+    stopRecording(true);
+  } else {
+    startRecording();
+  }
 });
 
-$("toggleMasterBtn").addEventListener("click", () => {
-  if (state.selectedId == null || state.isHarvestReturning) return;
-  const nextVal = !state.mastered.has(state.selectedId);
-  markMastered(state.selectedId, nextVal, { withFx: nextVal });
+$("askAiBtn").addEventListener("click", async () => {
+  if (!state.lastBlob) return;
+  const target = getCurrentTarget();
+  if (!target) return;
+  $("askAiBtn").disabled = true;
+  $("askAiBtn").textContent = "Đang hỏi AI...";
+  try {
+    const aiRes = await gradeWithAI(state.lastBlob, target);
+    const score = Number(aiRes.score) || 0;
+    const passed = typeof aiRes.passed === "boolean" ? aiRes.passed : score >= 72;
+    const isGold = passed && score >= 90;
+
+    if (passed) {
+      if (target.isPhrase) markPhrasePassed(target.text);
+      markMastered(target.phoneme.id, true, { score, withFx: true });
+    } else {
+      triggerFarmHarvestFx(getCropForPhoneme(target.phoneme.id), false, { failed: true });
+    }
+
+    const rType = isGold ? "gold" : passed ? "pass" : "fail";
+    const rTitle = isGold
+      ? `⭐ AI soi kỹ: Đạt chuẩn (${score}/100)`
+      : passed
+        ? `✓ AI soi kỹ: Đạt (${score}/100)`
+        : `Chưa đạt (${score}/100)`;
+
+    showResult(
+      rType,
+      rTitle,
+      "Gemini AI",
+      `${escapeHtml(aiRes.feedback || "")}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
+      false
+    );
+  } catch (err) {
+    showResult("error", "Không gọi được AI", "Lỗi", escapeHtml(err?.message || "Lỗi kết nối máy chủ."), false);
+  } finally {
+    $("askAiBtn").disabled = false;
+    $("askAiBtn").textContent = "Nhờ AI soi kỹ";
+  }
+});
+
+$("categoryTabs").addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  state.category = tab.dataset.cat;
+  document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.toggle("active", t === tab));
+  renderGrid();
+});
+
+$("searchInput").addEventListener("input", (e) => {
+  state.search = e.target.value;
+  renderGrid();
 });
 
 $("resetProgressBtn").addEventListener("click", () => {
-  if (state.isHarvestReturning) return;
-  if (!confirm("Đặt lại mùa vụ hiện tại? (Dùng đặt lại sẽ không nhận được tiền)")) return;
+  if (!confirm("Đặt lại toàn bộ tiến độ 44 âm trong mùa vụ hiện tại?")) return;
   state.mastered.clear();
   state.goldStars.clear();
   state.masteredPhrases.clear();
   localStorage.removeItem(STORAGE.mastered);
   localStorage.removeItem(STORAGE.goldStars);
   localStorage.removeItem(STORAGE.masteredPhrases);
+  clearResult();
   renderAll();
-  showToast("Đặt lại: Không nhận được tiền.", 3200);
+  showToast("Đã đặt lại tiến độ mùa vụ.");
 });
 
-$("prevPhonemeBtn").addEventListener("click", () => tossAndSwitchPhoneme(-1));
-$("nextPhonemeBtn").addEventListener("click", () => tossAndSwitchPhoneme(1));
+// Streak Modal Listeners
+$("streakBtn").addEventListener("click", openStreakModal);
+$("closeStreakModalBtn").addEventListener("click", () => $("streakModal").classList.remove("show"));
+$("streakModal").addEventListener("click", (e) => {
+  if (e.target === $("streakModal")) $("streakModal").classList.remove("show");
+});
+$("streakRestoreInlineBtn").addEventListener("click", restoreMissedStreak);
 
-document.addEventListener("keydown", (e) => {
-  const tag = (e.target.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return;
-  const key = e.key.toLowerCase();
-  if (key === "escape") {
-    $("streakModal").classList.remove("show");
-    $("missedStreakModal").classList.remove("show");
-    return;
-  }
-  if (key === "r") { e.preventDefault(); state.isRecording ? stopRecording() : startRecording(); }
-  else if (key === "l") {
-    const t = getCurrentTarget();
-    if (t) speakText(t.speakText, t.isIsolatedPhoneme ? 0.9 : t.isPhrase ? 0.94 : 1.0);
-  }
-  else if (key === "s") {
-    const t = getCurrentTarget();
-    if (t) speakText(t.speakText, 0.4);
-  }
-  else if (key === "arrowleft") { e.preventDefault(); tossAndSwitchPhoneme(-1); }
-  else if (key === "arrowright") { e.preventDefault(); tossAndSwitchPhoneme(1); }
+// Missed Streak Daily Prompt Listeners
+$("confirmRestoreStreakBtn").addEventListener("click", restoreMissedStreak);
+$("dismissMissedStreakBtn").addEventListener("click", () => {
+  $("missedStreakModal").classList.remove("show");
+});
+$("missedStreakModal").addEventListener("click", (e) => {
+  if (e.target === $("missedStreakModal")) $("missedStreakModal").classList.remove("show");
 });
 
-// Tự kiểm tra qua 7:00 sáng ngày mới nếu người dùng mở sẵn tab qua đêm
+// Farm, Truck & City Clickable Nodes -> Open Location Modal ("Tính năng đang phát triển")
+function bindLocationNode(el, type, tapClass = "node-tap") {
+  if (!el) return;
+  const trigger = () => {
+    pulseElement(el, tapClass);
+    openLocationModal(type);
+  };
+  el.addEventListener("click", trigger);
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      trigger();
+    }
+  });
+}
+
+bindLocationNode($("farmStartNode"), "farm", "node-tap");
+bindLocationNode($("truckMover"), "truck", "truck-tap");
+bindLocationNode($("cityEndNode"), "city", "node-tap");
+
+$("closeLocationModalBtn").addEventListener("click", () => {
+  $("locationModal").classList.remove("show");
+});
+$("locationModal").addEventListener("click", (e) => {
+  if (e.target === $("locationModal")) $("locationModal").classList.remove("show");
+});
+
+// Periodic 07:00 AM rollover check
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && !state.isLoadingData) {
+  if (!document.hidden && state.phonemes.length) {
     checkNewFarmDayRollover();
   }
 });
 setInterval(() => {
-  if (!state.isLoadingData && !state.isRecording && !state.isHarvestReturning) {
+  if (state.phonemes.length) {
     checkNewFarmDayRollover();
   }
-}, 30000);
+}, 60000);
 
-// Boot
-renderTopBar();
-initVoices();
+// Initialize
 initCustomVisualAssets(renderTopBar);
-initShop(showToast);
+initShop({ onRestoreStreak: restoreMissedStreak });
+initVoices();
 loadPhonemesFromJson();
