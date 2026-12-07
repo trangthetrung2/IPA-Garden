@@ -80,6 +80,12 @@ export const state = {
   streakLastQualifiedDay: localStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
   missedStreakOffer: loadSavedJson(STORAGE.missedStreakOffer, null),
   missedPromptShownDay: localStorage.getItem(STORAGE.missedPromptShownDay) || null,
+  ownedFarms: new Set(loadSavedJson(STORAGE.ownedFarms, [])),
+  ownedTrucks: new Set(loadSavedJson(STORAGE.ownedTrucks, [])),
+  ownedCities: new Set(loadSavedJson(STORAGE.ownedCities, [])),
+  selectedFarm: localStorage.getItem(STORAGE.selectedFarm) || null,
+  selectedTruck: localStorage.getItem(STORAGE.selectedTruck) || null,
+  selectedCity: localStorage.getItem(STORAGE.selectedCity) || null,
   isHarvestReturning: false,
   justBloomedId: null,
   cfHealth: { checked: false, available: false, configured: false, model: "" },
@@ -143,6 +149,21 @@ export function saveEconomyAndStreak() {
   if (state.missedPromptShownDay) {
     localStorage.setItem(STORAGE.missedPromptShownDay, state.missedPromptShownDay);
   }
+}
+
+export function saveOwnedAndSelected() {
+  localStorage.setItem(STORAGE.ownedFarms, JSON.stringify([...state.ownedFarms]));
+  localStorage.setItem(STORAGE.ownedTrucks, JSON.stringify([...state.ownedTrucks]));
+  localStorage.setItem(STORAGE.ownedCities, JSON.stringify([...state.ownedCities]));
+
+  if (state.selectedFarm) localStorage.setItem(STORAGE.selectedFarm, state.selectedFarm);
+  else localStorage.removeItem(STORAGE.selectedFarm);
+
+  if (state.selectedTruck) localStorage.setItem(STORAGE.selectedTruck, state.selectedTruck);
+  else localStorage.removeItem(STORAGE.selectedTruck);
+
+  if (state.selectedCity) localStorage.setItem(STORAGE.selectedCity, state.selectedCity);
+  else localStorage.removeItem(STORAGE.selectedCity);
 }
 
 // Công thức tính tiền mùa vụ:
