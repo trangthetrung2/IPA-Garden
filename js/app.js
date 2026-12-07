@@ -34,12 +34,7 @@ import {
   updateRecordButton,
   registerSpeechHooks,
 } from "./speech.js";
-import {
-  initCustomVisualAssets,
-  initShop,
-  getUnownedItems,
-  buyUnownedItem,
-} from "./shop.js";
+import { initCustomVisualAssets, initShop } from "./shop.js";
 
 const gridEl = $("phonemeGrid");
 
@@ -63,8 +58,7 @@ function pulseElement(el, className = "node-tap", duration = 260) {
 function openLocationModal(type) {
   const titleEl = $("locationModalTitle");
   const statusEl = $("locationModalStatus");
-  const noticeEl = $("locationModalNotice");
-  if (!titleEl || !statusEl || !noticeEl) return;
+  if (!titleEl || !statusEl) return;
 
   const total = state.phonemes.length || 44;
   const count = state.mastered.size;
@@ -89,48 +83,6 @@ function openLocationModal(type) {
       <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ</div>
       <div style="font-size:0.78rem;color:#cbd5e1;">Chở đủ ${total}/${total} nông sản tới thành phố để nhận thưởng tối đa cùng hệ số hạng Streak.</div>
     `;
-  }
-
-  const unowned = getUnownedItems(type);
-  if (!unowned.length) {
-    noticeEl.innerHTML = `Không có ${type} mới chưa sở hữu.`;
-  } else {
-    noticeEl.innerHTML = `
-      <div class="unowned-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;text-align:center;">
-        ${unowned
-          .map(
-            (it) => `
-          <div class="unowned-card" style="background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:5px;">
-            <img src="${escapeHtml(it.src)}" alt="${escapeHtml(it.label)}" style="width:54px;height:54px;object-fit:contain;display:block;" />
-            <div style="font-size:0.78rem;font-weight:750;color:#f8fafc;">${escapeHtml(it.label)}</div>
-            <div style="font-size:0.76rem;font-weight:800;color:#fde047;">${it.price}$</div>
-            <button
-              type="button"
-              class="btn btn-primary unowned-buy-btn"
-              style="width:100%;padding:5px 7px;font-size:0.72rem;"
-              data-buy-id="${escapeHtml(it.id)}"
-              ${state.money < it.price ? "disabled" : ""}
-            >Mua (${it.price}$)</button>
-          </div>
-        `
-          )
-          .join("")}
-      </div>
-    `;
-
-    noticeEl.querySelectorAll(".unowned-buy-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const res = buyUnownedItem(type, btn.dataset.buyId, () => {
-          renderTopBar();
-          openLocationModal(type);
-        });
-        if (!res.ok && res.reason === "not-enough-money") {
-          showToast(`Không đủ tiền (cần ${res.item.price}$, hiện có ${state.money}$).`);
-        } else if (res.ok && !res.alreadyOwned) {
-          showToast(`Đã mua ${res.item.label} (-${res.item.price}$).`);
-        }
-      });
-    });
   }
 
   $("locationModal")?.classList.add("show");
@@ -1300,7 +1252,7 @@ $("missedStreakModal").addEventListener("click", (e) => {
   if (e.target === $("missedStreakModal")) $("missedStreakModal").classList.remove("show");
 });
 
-// Farm, Truck & City Clickable Nodes -> Open Location Modal
+// Farm, Truck & City Clickable Nodes -> Open Location Modal ("Tính năng đang phát triển")
 function bindLocationNode(el, type, tapClass = "node-tap") {
   if (!el) return;
   const trigger = () => {
@@ -1340,14 +1292,7 @@ setInterval(() => {
 }, 60000);
 
 // Initialize
-initCustomVisualAssets(renderTopBar, () => {
-  const modal = $("locationModal");
-  if (!modal || !modal.classList.contains("show")) return;
-  const title = $("locationModalTitle")?.textContent || "";
-  if (title.includes("Nông trại")) openLocationModal("farm");
-  else if (title.includes("Xe chở")) openLocationModal("truck");
-  else if (title.includes("Thành phố")) openLocationModal("city");
-});
-initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
+initCustomVisualAssets(renderTopBar);
+initShop({ onRestoreStreak: restoreMissedStreak });
 initVoices();
 loadPhonemesFromJson();
