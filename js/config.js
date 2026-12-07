@@ -119,3 +119,20 @@ export const STORAGE = {
   missedPromptShownDay: "ipa44_missed_prompt_shown_day_v1",
   shopInventory: "ipa44_shop_inventory_v1",
 };
+
+export const ASSET_FOLDERS = {
+  farm: "./asset/farm",
+  truck: "./asset/truck",
+  city: "./asset/city",
+  road: "./asset/road",
+  streak: "./streak",
+};
+
+export const DEFAULT_EQUIPPED_ASSETS = {
+  farm: "farm1",
+  truck: "truck1",
+  city: "city1",
+  roadBase: "road-base",
+  roadBloom: "road-bloom",
+  pass: null,
+};
