@@ -138,6 +138,20 @@ export function getUnownedItems(type) {
   );
 }
 
+
+function applySelectedAsset(type) {
+  const meta = ASSET_META[type];
+  const item = getOwnedItems(type).find(it => it.id === state[meta.selectedKey] || it.fileKey === state[meta.selectedKey]);
+  if (!item) return;
+  const ids = { farm: ["farmStartImg", "farmStartFallback", "farmStartNode"], truck: ["truckMoverImg", "truckMoverFallback", "truckMover"], city: ["cityEndImg", "cityEndFallback", "cityEndNode"] }[type];
+  const [img, fallback, node] = ids.map($);
+  if (!img || !fallback || !node) return;
+  img.src = item.src;
+  img.style.display = "block";
+  fallback.style.display = "none";
+  node.classList.add("has-img");
+}
+
 export function selectOwnedItem(type, itemId, onAfterChange = () => {}) {
   const meta = ASSET_META[type];
   if (!meta) return;
@@ -145,6 +159,7 @@ export function selectOwnedItem(type, itemId, onAfterChange = () => {}) {
   if (!item) return;
   state[meta.selectedKey] = item.id;
   saveOwnedAndSelected();
+  applySelectedAsset(type);
   playCoinSound();
   onAfterChange(type, item);
 }
@@ -159,6 +174,7 @@ export function buyUnownedItem(type, itemId, onAfterChange = () => {}) {
   if (ownedSet.has(item.id) || ownedSet.has(item.fileKey)) {
     state[meta.selectedKey] = item.id;
     saveOwnedAndSelected();
+    applySelectedAsset(type);
     onAfterChange(type, item);
     return { ok: true, alreadyOwned: true, item };
   }
@@ -172,6 +188,7 @@ export function buyUnownedItem(type, itemId, onAfterChange = () => {}) {
   state[meta.selectedKey] = item.id;
   saveEconomyAndStreak();
   saveOwnedAndSelected();
+  applySelectedAsset(type);
   playCoinSound();
   onAfterChange(type, item);
   return { ok: true, item };
@@ -210,6 +227,7 @@ export function initCustomVisualAssets(
   });
 
   probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg", "farm/farm1.png"], (src) => {
+    if (getOwnedItems("farm").some(it => it.id === state[ASSET_META["farm"].selectedKey])) { applySelectedAsset("farm"); return; }
     const img = $("farmStartImg");
     const fb = $("farmStartFallback");
     if (img && fb) {
@@ -221,6 +239,7 @@ export function initCustomVisualAssets(
   });
 
   probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg", "truck/truck1.png"], (src) => {
+    if (getOwnedItems("truck").some(it => it.id === state[ASSET_META["truck"].selectedKey])) { applySelectedAsset("truck"); return; }
     const img = $("truckMoverImg");
     const fb = $("truckMoverFallback");
     if (img && fb) {
@@ -233,6 +252,7 @@ export function initCustomVisualAssets(
   });
 
   probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg", "city/city1.png"], (src) => {
+    if (getOwnedItems("city").some(it => it.id === state[ASSET_META["city"].selectedKey])) { applySelectedAsset("city"); return; }
     const img = $("cityEndImg");
     const fb = $("cityEndFallback");
     if (img && fb) {
@@ -257,7 +277,10 @@ export function initCustomVisualAssets(
     scanSequenceForType("farm", priceHintsByType.farm || DEFAULT_PRICE_BY_INDEX.farm),
     scanSequenceForType("truck", priceHintsByType.truck || DEFAULT_PRICE_BY_INDEX.truck),
     scanSequenceForType("city", priceHintsByType.city || DEFAULT_PRICE_BY_INDEX.city),
-  ]).then(() => onAssetsScanned(scannedAssets));
+  ]).then(() => {
+    ["farm", "truck", "city"].forEach(applySelectedAsset);
+    onAssetsScanned(scannedAssets);
+  });
 }
 
 function renderBagCategoryGrid(type) {

@@ -165,6 +165,11 @@ function addMoney(amount) {
 function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null) {
   if (state.isHarvestReturning) return;
   state.isHarvestReturning = true;
+  updateRecordButton(false);
+
+  localStorage.removeItem(STORAGE.mastered);
+  localStorage.removeItem(STORAGE.goldStars);
+  localStorage.removeItem(STORAGE.masteredPhrases);
 
   if (earned > 0) {
     playCoinSound();
@@ -656,6 +661,7 @@ function getCurrentTarget() {
 }
 
 function setPracticeLevel(level, phraseIdx = null) {
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   state.practiceLevel = level;
   if (level === "phrase" && phraseIdx !== null) {
     state.activePhraseIdxByPhoneme[state.selectedId] = phraseIdx;
@@ -665,6 +671,7 @@ function setPracticeLevel(level, phraseIdx = null) {
 }
 
 function selectWordForPhoneme(wordIdx) {
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   const p = getSelectedPhoneme();
   if (!p || !p.words[wordIdx]) return;
   state.activeWordIdx[p.id] = wordIdx;
@@ -676,6 +683,7 @@ function selectWordForPhoneme(wordIdx) {
 }
 
 function selectPhoneme(id, popEnter = false) {
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   state.selectedId = id;
   clearResult();
   renderAll();
@@ -697,6 +705,7 @@ function switchPhoneme(direction, popEnter = true) {
 }
 
 function tossAndSwitchPhoneme(direction) {
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   if (state.isSwiping || state.isRecording || !state.phonemes.length) return;
   state.isSwiping = true;
   const card = $("focusCard");
@@ -1038,8 +1047,9 @@ function markMastered(id, value = true, options = {}) {
 
   const total = state.phonemes.length;
   if (value && total > 0 && state.mastered.size >= total) {
-    const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
     setTimeout(() => {
+      if (state.mastered.size < total || state.isHarvestReturning) return;
+      const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
       runHarvestPayoutAndTruckReturn(
         earned,
         `Nông sản bội thu, mùa vụ này bán được ${earned}$`
@@ -1090,7 +1100,7 @@ registerSpeechHooks({
   let horizontalLocked = false;
 
   card.addEventListener("pointerdown", (e) => {
-    if (state.isRecording || state.isSwiping || !state.phonemes.length) return;
+    if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isSwiping || state.isHarvestReturning || !state.phonemes.length) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const interactive = e.target.closest("button, input, select, audio, a, label");
     if (interactive) return;
@@ -1145,7 +1155,7 @@ registerSpeechHooks({
     }
 
     const dx = currentX - startX;
-    if (horizontalLocked && Math.abs(dx) >= 58) {
+    if (e.type !== "pointercancel" && horizontalLocked && Math.abs(dx) >= 58) {
       tossAndSwitchPhoneme(dx < 0 ? 1 : -1);
       return;
     }
@@ -1199,6 +1209,7 @@ $("nextPhonemeBtn").addEventListener("click", () => switchPhoneme(1, true));
 $("toggleMasterBtn").addEventListener("click", () => {
   const p = getSelectedPhoneme();
   if (!p) return;
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   const nextVal = !state.mastered.has(p.id);
   markMastered(p.id, nextVal, { withFx: nextVal });
 });
@@ -1212,6 +1223,7 @@ $("levelTabs").addEventListener("click", (e) => {
 $("modeSwitch").addEventListener("click", (e) => {
   const btn = e.target.closest(".mode-btn");
   if (!btn) return;
+  if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight) return;
   state.mode = btn.dataset.mode;
   localStorage.setItem(STORAGE.mode, state.mode);
   renderBigCard();
@@ -1226,44 +1238,14 @@ $("recordBtn").addEventListener("click", () => {
 });
 
 $("askAiBtn").addEventListener("click", async () => {
-  if (!state.lastBlob) return;
-  const target = getCurrentTarget();
-  if (!target) return;
+  if (!state.lastBlob || !state.lastRecordedTarget || state.gradingInFlight || state.isRecording || state.processingRecording || state.recordingPending) return;
+  const target = state.lastRecordedTarget;
+  const current = getCurrentTarget();
+  if (!current || current.phoneme.id !== target.phoneme.id || current.level !== target.level || current.text !== target.text || current.targetWord !== target.targetWord) return;
   $("askAiBtn").disabled = true;
   $("askAiBtn").textContent = "Đang hỏi AI...";
-  try {
-    const aiRes = await gradeWithAI(state.lastBlob, target);
-    const score = Number(aiRes.score) || 0;
-    const passed = typeof aiRes.passed === "boolean" ? aiRes.passed : score >= 72;
-    const isGold = passed && score >= 90;
-
-    if (passed) {
-      if (target.isPhrase) markPhrasePassed(target.text);
-      markMastered(target.phoneme.id, true, { score, withFx: true });
-    } else {
-      triggerFarmHarvestFx(getCropForPhoneme(target.phoneme.id), false, { failed: true });
-    }
-
-    const rType = isGold ? "gold" : passed ? "pass" : "fail";
-    const rTitle = isGold
-      ? `⭐ AI soi kỹ: Đạt chuẩn (${score}/100)`
-      : passed
-        ? `✓ AI soi kỹ: Đạt (${score}/100)`
-        : `Chưa đạt (${score}/100)`;
-
-    showResult(
-      rType,
-      rTitle,
-      "Gemini AI",
-      `${escapeHtml(aiRes.feedback || "")}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
-      false
-    );
-  } catch (err) {
-    showResult("error", "Không gọi được AI", "Lỗi", escapeHtml(err?.message || "Lỗi kết nối máy chủ."), false);
-  } finally {
-    $("askAiBtn").disabled = false;
-    $("askAiBtn").textContent = "Nhờ AI soi kỹ";
-  }
+  try { await gradeWithAI(state.lastBlob, target); }
+  finally { $("askAiBtn").disabled = false; $("askAiBtn").textContent = "Nhờ AI soi kỹ"; }
 });
 
 $("categoryTabs").addEventListener("click", (e) => {
@@ -1280,6 +1262,7 @@ $("searchInput").addEventListener("input", (e) => {
 });
 
 $("resetProgressBtn").addEventListener("click", () => {
+  if (state.isHarvestReturning || state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight) return;
   if (!confirm("Huỷ đơn hàng hiện tại và đặt lại toàn bộ tiến độ 44 âm?")) return;
   state.mastered.clear();
   state.goldStars.clear();
