@@ -25,7 +25,7 @@
             <span>💰</span>
             <span id="moneyText">0$</span>
           </button>
-          <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn" type="button">Đặt lại</button>
+          <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn" type="button">Huỷ đơn</button>
         </div>
       </div>
 
@@ -95,9 +95,12 @@
       <section id="focusCard" class="focus-card">
         <div id="cardSwipeOverlay" class="fc-overlay"></div>
 
-        <!-- Compact Top Row: Index | Master status -->
+        <!-- Compact Top Row: Auto-stop checkbox | Master status -->
         <div class="focus-top">
-          <span id="indexLabel" class="focus-index-pill">1 / 44</span>
+          <label class="auto-stop-top">
+            <input type="checkbox" id="autoStopCheck" checked />
+            <span id="autoStopLabel">Tự ngắt sau 1s im lặng cuối</span>
+          </label>
           <button id="toggleMasterBtn" class="master-pill" type="button">○ Chưa đạt</button>
         </div>
 
@@ -113,7 +116,7 @@
         <!-- Current Selected Target Display -->
         <div class="stage-box" id="stageBox"></div>
 
-        <!-- Unified Box: Compact Mode + Record on Left | Big Streak Medal on Right -->
+        <!-- Unified Box: Mode + Record + Volume Bar on Left | Extra-Large Streak Medal on Right -->
         <div class="record-zone">
           <div class="record-unified-box">
             <div class="record-controls-col">
@@ -124,9 +127,12 @@
               </div>
 
               <button id="recordBtn" class="record-btn" type="button">
-                <span id="recordIcon">🎤</span>
-                <span id="recordLabel">Bấm để đọc</span>
+                <span id="recordLabel">Ấn để đọc</span>
               </button>
+
+              <div class="meter-track">
+                <div id="meterBar" class="meter-bar"></div>
+              </div>
             </div>
 
             <button id="streakBtn" class="streak-card-btn" type="button" title="Xem chi tiết hạng Streak">
@@ -136,18 +142,6 @@
                 <span id="topStreakBonus" class="streak-bonus-tag" style="display:none;">+0%</span>
               </div>
             </button>
-          </div>
-
-          <div class="meter-row">
-            <span id="meterLabel">Bấm micro để đọc</span>
-            <div class="meter-track"><div id="meterBar" class="meter-bar"></div></div>
-          </div>
-
-          <div class="micro-options">
-            <label>
-              <input type="checkbox" id="autoStopCheck" checked />
-              <span id="autoStopLabel">Tự ngắt sau 1s im lặng cuối</span>
-            </label>
           </div>
         </div>
 
@@ -199,8 +193,9 @@
       <div class="shop-balance-box">
         <div>Số dư hiện tại: <strong id="shopModalBalance" style="color:#fde047;font-size:1rem;">0$</strong></div>
         <div style="font-size:0.78rem;color:#cbd5e1;">
+          <strong>Khi giao hàng:</strong><br/>
           • Mỗi âm đạt: <strong>+1$</strong> • Sao vàng (≥90đ): <strong>+2$</strong><br/>
-          • Đủ 44/44 âm thưởng thêm <strong>+50%</strong> + thưởng hạng Streak.
+          • Đủ 44/44 âm thưởng thêm <strong>+50%</strong>.
         </div>
       </div>
 

@@ -517,38 +517,46 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
 }
 
+/* 2x Larger Harvest Icon & 50% Longer Display Duration (1.45s) */
 .crop-float-badge {
   position: absolute;
   left: 50%;
   top: 34%;
-  font-size: 2rem;
+  font-size: 4rem;
   line-height: 1;
   transform: translate(-50%, -50%) scale(0.4);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
-  animation: cropPopFloat 0.95s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.6));
+  animation: cropPopFloat 1.45s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
 }
 @keyframes cropPopFloat {
   0% { opacity: 0; transform: translate(-50%, -20%) scale(0.35); }
-  35% { opacity: 1; transform: translate(-50%, -65%) scale(1.25); }
-  75% { opacity: 1; transform: translate(-50%, -82%) scale(1.05); }
-  100% { opacity: 0; transform: translate(-50%, -105%) scale(0.95); }
+  25% { opacity: 1; transform: translate(-50%, -62%) scale(1.22); }
+  78% { opacity: 1; transform: translate(-50%, -78%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -100%) scale(0.95); }
 }
 
-/* Compact Focus Top Row */
+/* Compact Focus Top Row: Auto-stop left | Master status right */
 .focus-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.focus-index-pill {
-  font-size: 0.76rem;
-  font-weight: 800;
+.auto-stop-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: var(--muted);
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(9, 14, 26, 0.72);
-  border: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+.auto-stop-top input[type="checkbox"] {
+  accent-color: var(--primary);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
 }
 .master-pill {
   padding: 4px 10px;
@@ -734,7 +742,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 /* =========================================================
-   UNIFIED RECORDING + GRADING + BIG STREAK MEDAL BOX
+   UNIFIED RECORDING + GRADING + EXTRA-LARGE STREAK MEDAL BOX
    ========================================================= */
 .record-zone {
   display: flex;
@@ -744,9 +752,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .record-unified-box {
   display: grid;
-  grid-template-columns: 1fr 106px;
+  grid-template-columns: 1fr 120px;
   gap: 9px;
-  align-items: center;
+  align-items: stretch;
   padding: 8px;
   border-radius: 15px;
   background: rgba(9, 14, 26, 0.76);
@@ -756,6 +764,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .record-controls-col {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 6px;
   min-width: 0;
 }
@@ -786,14 +795,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .record-btn {
   width: 100%;
-  padding: 8px 9px;
+  padding: 9px 10px;
   border-radius: 10px;
-  font-size: 0.83rem;
+  font-size: 0.85rem;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   background: linear-gradient(135deg, #2563eb, #0284c7);
   box-shadow: 0 4px 14px rgba(2, 132, 209, 0.32);
   min-width: 0;
@@ -817,6 +825,21 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   50% { transform: scale(1.015); }
 }
 
+.meter-track {
+  width: 100%;
+  height: 6px;
+  background: #090e1a;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.meter-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #22c55e, #f59e0b);
+  transition: width 0.06s linear;
+}
+
 .streak-card-btn {
   display: flex;
   flex-direction: column;
@@ -824,7 +847,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   justify-content: center;
   gap: 3px;
   height: 100%;
-  padding: 5px 4px;
+  padding: 6px 4px;
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(56, 189, 248, 0.16), rgba(30, 41, 59, 0.72));
   border: 1px solid rgba(56, 189, 248, 0.42);
@@ -836,12 +859,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   border-color: rgba(56, 189, 248, 0.72);
 }
 .streak-badge-wrap {
-  width: 52px;
-  height: 52px;
+  width: 68px;
+  height: 68px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 2.55rem;
+  font-size: 3.2rem;
   line-height: 1;
   flex-shrink: 0;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
@@ -860,7 +883,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   flex-wrap: wrap;
 }
 .streak-days-text {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 850;
   line-height: 1.1;
   white-space: nowrap;
@@ -873,43 +896,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   padding: 1px 5px;
   border-radius: 999px;
   line-height: 1.1;
-}
-
-.meter-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-.meter-track {
-  flex: 1;
-  height: 6px;
-  background: #090e1a;
-  border-radius: 999px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-.meter-bar {
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, #38bdf8, #22c55e, #f59e0b);
-  transition: width 0.06s linear;
-}
-
-.micro-options {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-.micro-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
 }
 
 /* Result Box Inside Big Card */

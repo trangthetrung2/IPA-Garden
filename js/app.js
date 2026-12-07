@@ -715,7 +715,6 @@ function renderBigCard() {
   if (state.isLoadingData) {
     $("phonemeTabLabel").textContent = "⏳ ...";
     $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ ./phonemes.json...</div>`;
-    $("indexLabel").textContent = "0 / 0";
     return;
   }
 
@@ -730,7 +729,6 @@ function renderBigCard() {
       </div>
     `;
     $("retryLoadBtn").addEventListener("click", loadPhonemesFromJson);
-    $("indexLabel").textContent = "0 / 0";
     return;
   }
 
@@ -863,9 +861,6 @@ function renderBigCard() {
   document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === state.mode);
   });
-
-  const curIdx = Math.max(0, state.phonemes.findIndex((item) => item.id === p.id));
-  $("indexLabel").textContent = `${curIdx + 1} / ${state.phonemes.length}`;
 }
 
 function renderGrid() {
@@ -1094,7 +1089,6 @@ registerSpeechHooks({
 
     const dx = currentX - startX;
     if (horizontalLocked && Math.abs(dx) >= 58) {
-      // Swipe left (dx < 0) => next (+1); Swipe right (dx > 0) => prev (-1)
       tossAndSwitchPhoneme(dx < 0 ? 1 : -1);
       return;
     }
@@ -1229,7 +1223,7 @@ $("searchInput").addEventListener("input", (e) => {
 });
 
 $("resetProgressBtn").addEventListener("click", () => {
-  if (!confirm("Đặt lại toàn bộ tiến độ 44 âm trong mùa vụ hiện tại?")) return;
+  if (!confirm("Huỷ đơn hàng hiện tại và đặt lại toàn bộ tiến độ 44 âm?")) return;
   state.mastered.clear();
   state.goldStars.clear();
   state.masteredPhrases.clear();
@@ -1238,7 +1232,7 @@ $("resetProgressBtn").addEventListener("click", () => {
   localStorage.removeItem(STORAGE.masteredPhrases);
   clearResult();
   renderAll();
-  showToast("Đã đặt lại tiến độ mùa vụ.");
+  showToast("Đã huỷ đơn và đặt lại tiến độ mùa vụ.");
 });
 
 // Streak Modal Listeners
