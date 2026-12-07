@@ -1,5 +1,12 @@
 import { STREAK_TIERS } from "./config.js";
-import { $, state, resolvedStreakImages, saveEconomyAndStreak, saveOwnedAndSelected, escapeHtml } from "./state.js";
+import {
+  $,
+  state,
+  resolvedStreakImages,
+  saveEconomyAndStreak,
+  saveOwnedAndSelected,
+  escapeHtml,
+} from "./state.js";
 import { playCoinSound } from "./fx.js";
 
 export const scannedAssets = {
@@ -8,41 +15,57 @@ export const scannedAssets = {
   city: [],
 };
 
-const TYPE_CONFIG = {
+const ASSET_META = {
   farm: {
     label: "Farm",
-    ownedSetKey: "ownedFarms",
+    ownedKey: "ownedFarms",
     selectedKey: "selectedFarm",
-    candidates: (n) => [
-      `farm${n}.png`, `farm${n}.webp`, `farm${n}.jpg`,
-      `asset/farm/farm${n}.png`, `asset/farm/farm${n}.webp`, `asset/farm/farm${n}.jpg`,
-    ],
   },
   truck: {
     label: "Truck",
-    ownedSetKey: "ownedTrucks",
+    ownedKey: "ownedTrucks",
     selectedKey: "selectedTruck",
-    candidates: (n) => [
-      `truck${n}.png`, `truck${n}.webp`, `truck${n}.jpg`,
-      `asset/truck/truck${n}.png`, `asset/truck/truck${n}.webp`, `asset/truck/truck${n}.jpg`,
-    ],
   },
   city: {
     label: "City",
-    ownedSetKey: "ownedCities",
+    ownedKey: "ownedCities",
     selectedKey: "selectedCity",
-    candidates: (n) => [
-      `city${n}.png`, `city${n}.webp`, `city${n}.jpg`,
-      `asset/city/city${n}.png`, `asset/city/city${n}.webp`, `city${n}.jpg`,
-    ],
   },
 };
 
-export function parsePriceFromName(nameOrPath) {
-  const base = String(nameOrPath || "").split("/").pop() || "";
-  const clean = base.replace(/\.(png|webp|jpg|jpeg)$/i, "");
-  const m = clean.match(/^(?:farm|truck|city)\d+_(\d+)$/i);
-  return m ? Number(m[1]) : 0;
+const EXTS = ["png", "webp", "jpg", "jpeg"];
+
+export function parseAssetFileMeta(pathOrName) {
+  const file = String(pathOrName || "").split("/").pop() || "";
+  const clean = file.replace(/\.(png|webp|jpg|jpeg)$/i, "");
+  const m = clean.match(/^(farm|truck|city)(\d+)(?:_(\d+))?$/i);
+  if (!m) return null;
+  const type = m[1].toLowerCase();
+  const index = Number(m[2]);
+  const price = m[3] ? Number(m[3]) : 0;
+  return {
+    type,
+    index,
+    price,
+    id: `${type}${index}`,
+    fileKey: clean,
+    label: `${ASSET_META[type]?.label || type} ${index}`,
+    src: pathOrName,
+  };
+}
+
+function buildCandidatesForNumber(type, n, priceHintMap = {}) {
+  const list = [];
+  const roots = ["", `asset/${type}/`];
+  const hintPrice = Object.prototype.hasOwnProperty.call(priceHintMap, n) ? priceHintMap[n] : null;
+
+  roots.forEach((root) => {
+    if (hintPrice !== null && hintPrice !== undefined) {
+      EXTS.forEach((ext) => list.push(`${root}${type}${n}_${hintPrice}.${ext}`));
+    }
+    EXTS.forEach((ext) => list.push(`${root}${type}${n}.${ext}`));
+  });
+  return list;
 }
 
 export function probeOptionalImage(candidates, onFound, onNotFound = () => {}) {
@@ -61,32 +84,29 @@ export function probeOptionalImage(candidates, onFound, onNotFound = () => {}) {
   tryNext();
 }
 
-// Quét lần lượt 1, 2, 3...; tới số nào không có ảnh thì dừng ngay
-export async function scanNumberedAssets(type, extraCandidatesByIndex = {}) {
-  const cfg = TYPE_CONFIG[type];
-  if (!cfg) return [];
-
+// Quét 1, 2, 3... tới số nào không có thì dừng ngay
+export async function scanSequenceForType(type, priceHintMap = {}) {
   const found = [];
   let n = 1;
 
   while (n <= 99) {
-    const extra = Array.isArray(extraCandidatesByIndex[n]) ? extraCandidatesByIndex[n] : [];
-    const list = [...extra, ...cfg.candidates(n)];
-
+    const candidates = buildCandidatesForNumber(type, n, priceHintMap);
     const item = await new Promise((resolve) => {
       probeOptionalImage(
-        list,
+        candidates,
         (src) => {
-          const base = src.split("/").pop().replace(/\.(png|webp|jpg|jpeg)$/i, "");
-          resolve({
-            type,
-            index: n,
-            id: `${type}${n}`,
-            fileKey: base,
-            label: `${cfg.label} ${n}`,
-            price: parsePriceFromName(src),
-            src,
-          });
+          const parsed = parseAssetFileMeta(src);
+          resolve(
+            parsed || {
+              type,
+              index: n,
+              price: Number(priceHintMap[n]) || 0,
+              id: `${type}${n}`,
+              fileKey: `${type}${n}`,
+              label: `${ASSET_META[type]?.label || type} ${n}`,
+              src,
+            }
+          );
         },
         () => resolve(null)
       );
@@ -102,67 +122,69 @@ export async function scanNumberedAssets(type, extraCandidatesByIndex = {}) {
 }
 
 export function getOwnedItems(type) {
-  const cfg = TYPE_CONFIG[type];
-  if (!cfg) return [];
-  const ownedSet = state[cfg.ownedSetKey];
+  const meta = ASSET_META[type];
+  if (!meta) return [];
+  const ownedSet = state[meta.ownedKey];
+  if (!(ownedSet instanceof Set)) return [];
   return (scannedAssets[type] || []).filter(
     (it) => ownedSet.has(it.id) || ownedSet.has(it.fileKey)
   );
 }
 
-// Chỉ lấy những cái quét ra được mà KHÔNG CÓ trong danh sách đã sở hữu
+// Những cái quét ra được mà KHÔNG CÓ trong đồ mình đang có
 export function getUnownedItems(type) {
-  const cfg = TYPE_CONFIG[type];
-  if (!cfg) return [];
-  const ownedSet = state[cfg.ownedSetKey];
+  const meta = ASSET_META[type];
+  if (!meta) return [];
+  const ownedSet = state[meta.ownedKey];
+  if (!(ownedSet instanceof Set)) return [...(scannedAssets[type] || [])];
   return (scannedAssets[type] || []).filter(
     (it) => !ownedSet.has(it.id) && !ownedSet.has(it.fileKey)
   );
 }
 
-export function buyScannedItem(type, itemId, onUpdated = () => {}) {
-  const cfg = TYPE_CONFIG[type];
-  if (!cfg) return { ok: false };
+export function selectOwnedItem(type, itemId, onAfterChange = () => {}) {
+  const meta = ASSET_META[type];
+  if (!meta) return;
+  const item = getOwnedItems(type).find((it) => it.id === itemId || it.fileKey === itemId);
+  if (!item) return;
+  state[meta.selectedKey] = item.id;
+  saveOwnedAndSelected();
+  playCoinSound();
+  onAfterChange(type, item);
+}
+
+export function buyUnownedItem(type, itemId, onAfterChange = () => {}) {
+  const meta = ASSET_META[type];
+  if (!meta) return { ok: false, reason: "invalid-type" };
   const item = (scannedAssets[type] || []).find((it) => it.id === itemId || it.fileKey === itemId);
   if (!item) return { ok: false, reason: "not-found" };
 
-  const ownedSet = state[cfg.ownedSetKey];
+  const ownedSet = state[meta.ownedKey];
   if (ownedSet.has(item.id) || ownedSet.has(item.fileKey)) {
-    state[cfg.selectedKey] = item.id;
+    state[meta.selectedKey] = item.id;
     saveOwnedAndSelected();
-    onUpdated(type, item);
+    onAfterChange(type, item);
     return { ok: true, alreadyOwned: true, item };
   }
 
   if (state.money < item.price) {
-    return { ok: false, reason: "insufficient-funds", item };
+    return { ok: false, reason: "not-enough-money", item };
   }
 
   state.money -= item.price;
   ownedSet.add(item.id);
-  state[cfg.selectedKey] = item.id;
+  state[meta.selectedKey] = item.id;
   saveEconomyAndStreak();
   saveOwnedAndSelected();
   playCoinSound();
-  onUpdated(type, item);
+  onAfterChange(type, item);
   return { ok: true, item };
-}
-
-export function selectOwnedItem(type, itemId, onUpdated = () => {}) {
-  const cfg = TYPE_CONFIG[type];
-  if (!cfg) return;
-  const item = getOwnedItems(type).find((it) => it.id === itemId || it.fileKey === itemId);
-  if (!item) return;
-  state[cfg.selectedKey] = item.id;
-  saveOwnedAndSelected();
-  playCoinSound();
-  onUpdated(type, item);
 }
 
 export function initCustomVisualAssets(
   onStreakBadgeLoaded = () => {},
   onAssetsScanned = () => {},
-  extraCandidatesByType = {}
+  priceHintsByType = {}
 ) {
   probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
     const bgEl = $("bgLayer");
@@ -236,23 +258,23 @@ export function initCustomVisualAssets(
   });
 
   Promise.all([
-    scanNumberedAssets("farm", extraCandidatesByType.farm || {}),
-    scanNumberedAssets("truck", extraCandidatesByType.truck || {}),
-    scanNumberedAssets("city", extraCandidatesByType.city || {}),
+    scanSequenceForType("farm", priceHintsByType.farm || {}),
+    scanSequenceForType("truck", priceHintsByType.truck || {}),
+    scanSequenceForType("city", priceHintsByType.city || {}),
   ]).then(() => onAssetsScanned(scannedAssets));
 }
 
-function renderOwnedGroupHtml(type, title) {
-  const cfg = TYPE_CONFIG[type];
+function renderOwnedCategoryHtml(type, title) {
+  const meta = ASSET_META[type];
   const items = getOwnedItems(type);
   if (!items.length) return "";
-  const activeId = state[cfg.selectedKey];
+  const selectedId = state[meta.selectedKey];
 
-  const cards = items
+  const cardsHtml = items
     .map((it) => {
-      const active = it.id === activeId || it.fileKey === activeId ? " active" : "";
+      const isSelected = it.id === selectedId || it.fileKey === selectedId;
       return `
-        <button type="button" class="owned-pick-btn${active}" data-type="${type}" data-id="${escapeHtml(it.id)}">
+        <button type="button" class="owned-card-btn${isSelected ? " active" : ""}" data-type="${type}" data-id="${escapeHtml(it.id)}">
           <img src="${escapeHtml(it.src)}" alt="${escapeHtml(it.label)}" />
           <span>${escapeHtml(it.label)}</span>
         </button>
@@ -261,15 +283,15 @@ function renderOwnedGroupHtml(type, title) {
     .join("");
 
   return `
-    <div class="owned-group">
-      <div class="owned-group-title">${escapeHtml(title)}</div>
-      <div class="owned-group-grid">${cards}</div>
+    <div class="owned-category-block">
+      <div class="owned-category-title">${escapeHtml(title)}</div>
+      <div class="owned-category-grid">${cardsHtml}</div>
     </div>
   `;
 }
 
-// Bấm vào Tiền -> chỉ hiển thị những món đã sở hữu để chọn Farm / Truck / City
-export function openShopModal(onSelectOwned = () => {}) {
+// Bấm vào Tiền -> chỉ hiện những gì mình ĐÃ CÓ để chọn Farm / Truck / City
+export function openShopModal(onAfterChange = () => {}) {
   const balEl = $("shopModalBalance");
   if (balEl) balEl.textContent = `${state.money}$`;
 
@@ -288,21 +310,21 @@ export function openShopModal(onSelectOwned = () => {}) {
 
   const ownedBox = $("shopOwnedBox");
   if (ownedBox) {
-    const html = [
-      renderOwnedGroupHtml("farm", "Farm"),
-      renderOwnedGroupHtml("truck", "Truck"),
-      renderOwnedGroupHtml("city", "City"),
-    ]
-      .filter(Boolean)
-      .join("");
+    const sections = [
+      renderOwnedCategoryHtml("farm", "Farm"),
+      renderOwnedCategoryHtml("truck", "Truck"),
+      renderOwnedCategoryHtml("city", "City"),
+    ].filter(Boolean);
 
-    ownedBox.innerHTML = html || `<div class="shop-coming-box">Chưa có món nào đã sở hữu.</div>`;
+    ownedBox.innerHTML = sections.length
+      ? sections.join("")
+      : `<div class="shop-coming-box">Chưa có Farm, Truck hoặc City nào đã sở hữu.</div>`;
 
-    ownedBox.querySelectorAll(".owned-pick-btn").forEach((btn) => {
+    ownedBox.querySelectorAll(".owned-card-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectOwnedItem(btn.dataset.type, btn.dataset.id, (t, it) => {
-          openShopModal(onSelectOwned);
-          onSelectOwned(t, it);
+          openShopModal(onAfterChange);
+          onAfterChange(t, it);
         });
       });
     });
@@ -311,8 +333,8 @@ export function openShopModal(onSelectOwned = () => {}) {
   $("shopModal")?.classList.add("show");
 }
 
-export function initShop({ onRestoreStreak = () => {}, onSelectOwned = () => {} } = {}) {
-  $("moneyPill")?.addEventListener("click", () => openShopModal(onSelectOwned));
+export function initShop({ onRestoreStreak = () => {}, onAfterChange = () => {} } = {}) {
+  $("moneyPill")?.addEventListener("click", () => openShopModal(onAfterChange));
   $("closeShopModalBtn")?.addEventListener("click", () => {
     $("shopModal")?.classList.remove("show");
   });
