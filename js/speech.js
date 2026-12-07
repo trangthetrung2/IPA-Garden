@@ -1,3 +1,4 @@
+
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
 
@@ -545,6 +546,41 @@ export async function stopRecording() {
   }
 }
 
+// Display Azure's original phoneme-level results without changing scoring.
+function renderAzureDetails(result) {
+  const validScore = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
+  const tone = (n) => n >= 90 ? "#4ade80" : n >= 80 ? "#86efac" : n >= 70 ? "#facc15" : "#f87171";
+  const phonemes = Array.isArray(result.phonemes) ? result.phonemes : [];
+  const groups = [];
+  let group = null;
+  for (const p of phonemes) {
+    if (!p || typeof p.phoneme !== "string" || !p.phoneme) continue;
+    const word = String(p.word || "");
+    if (!group || group.word !== word) {
+      group = { word, sounds: [] };
+      groups.push(group);
+    }
+    group.sounds.push(p);
+    if (p.isWordFinal) group = null;
+  }
+  const rows = groups.map(({ word, sounds }) => {
+    const chips = sounds.map(p => {
+      const hasScore = validScore(p.score);
+      const color = hasScore ? tone(p.score) : "#94a3b8";
+      const heardAs = p.heardAs ? `<span style="font-size:.72rem;color:#fca5a5;">Có thể nhầm: /${escapeHtml(p.heardAs)}/</span>` : "";
+      return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;padding:5px 9px;border:1px solid ${color};border-radius:8px;background:rgba(15,23,42,.65);min-width:46px;"><strong style="color:${color};font-size:1.03rem;">/${escapeHtml(p.phoneme)}/</strong><span style="color:${color};font-weight:700;">${hasScore ? Math.round(p.score) : "—"}</span>${heardAs}</span>`;
+    }).join("");
+    return `<div style="margin-top:7px;"><strong style="color:#e2e8f0;">${escapeHtml(word)}</strong><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${chips}</div></div>`;
+  }).join("");
+  const metrics = [["Độ chính xác", result.accuracyScore], ["Độ trôi chảy", result.fluencyScore], ["Độ đầy đủ", result.completenessScore], ["Ngữ điệu", result.prosodyScore]]
+    .filter(([, value]) => validScore(value))
+    .map(([label, value]) => `<span style="display:inline-flex;gap:5px;padding:3px 7px;border:1px solid rgba(148,163,184,.24);border-radius:7px;">${label}: <strong style="color:${tone(value)};">${Math.round(value)}</strong></span>`).join("");
+  const st = result.stressInfo;
+  const stress = st?.checked && typeof st.ok === "boolean"
+    ? `<div style="margin-top:8px;color:${st.ok ? "#4ade80" : "#f87171"};"><strong>Trọng âm: ${st.ok ? "Đúng" : "Chưa đúng"}</strong>${Number.isInteger(st.expectedSyllable) && Number.isInteger(st.detectedSyllable) ? ` • Cần nhấn âm tiết ${st.expectedSyllable}, nhận diện âm tiết ${st.detectedSyllable}` : ""}</div>` : "";
+  return `<div style="margin-top:9px;padding-top:8px;border-top:1px solid rgba(148,163,184,.2);"><strong>Điểm từng âm IPA</strong>${rows || '<div style="color:#94a3b8;">Azure chưa trả dữ liệu điểm từng âm cho bản ghi này.</div>'}${metrics ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:9px;font-size:.75rem;">${metrics}</div>` : ""}${stress}</div>`;
+}
+
 // Both direct grading and the retry button use exactly the same Azure result.
 async function gradeAndShow(blob, target, retry = false) {
   state.gradingInFlight = true;
@@ -571,7 +607,7 @@ async function gradeAndShow(blob, target, retry = false) {
       isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
         : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
       "Azure Speech",
-      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
+      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}`,
       false
     );
   } finally {
