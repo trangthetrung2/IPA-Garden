@@ -14,6 +14,66 @@ function getAudioCtx() {
   return audioCtx;
 }
 
+export function playTapSound() {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  } catch {}
+}
+
+export function playHarvestSound(isGold = false) {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = isGold ? [587.33, 880, 1174.66] : [523.25, 659.25, 783.99];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, now + idx * 0.07);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.07 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.07 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.07);
+      osc.stop(now + idx * 0.07 + 0.26);
+    });
+  } catch {}
+}
+
+export function playWeedSound() {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.linearRampToValueAtTime(135, now + 0.18);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  } catch {}
+}
+
 export function playCoinSound() {
   try {
     const ctx = getAudioCtx();
@@ -38,9 +98,7 @@ export function playCoinSound() {
       osc.start(now + idx * 0.085);
       osc.stop(now + idx * 0.085 + 0.36);
     });
-  } catch {
-    // Ignore audio restriction errors
-  }
+  } catch {}
 }
 
 export function showTruckCoinPopup(amount) {
@@ -59,6 +117,7 @@ export function showTruckCoinPopup(amount) {
 
 export function triggerFarmHarvestFx(cropEmoji = "🌾", isGold = false, options = {}) {
   if (options.failed) {
+    playWeedSound();
     const card = $("focusCard");
     if (!card) return;
     card.classList.remove("weed-shake");
@@ -68,18 +127,18 @@ export function triggerFarmHarvestFx(cropEmoji = "🌾", isGold = false, options
     return;
   }
 
+  playHarvestSound(isGold);
+
   const layer = $("fxLayer");
   if (!layer) return;
 
   const spawned = [];
 
-  // 1. Sunlight burst
   const burst = document.createElement("div");
   burst.className = `sun-glow-burst${isGold ? " gold" : ""}`;
   layer.appendChild(burst);
   spawned.push(burst);
 
-  // 2. Sun rays
   const rayCount = 8;
   for (let i = 0; i < rayCount; i++) {
     const ray = document.createElement("div");
@@ -89,7 +148,6 @@ export function triggerFarmHarvestFx(cropEmoji = "🌾", isGold = false, options
     spawned.push(ray);
   }
 
-  // 3. Water droplets
   for (let i = 0; i < 10; i++) {
     const drop = document.createElement("div");
     drop.className = "water-droplet";
@@ -106,13 +164,11 @@ export function triggerFarmHarvestFx(cropEmoji = "🌾", isGold = false, options
     spawned.push(drop);
   }
 
-  // 4. Water ripple
   const ripple = document.createElement("div");
   ripple.className = "water-ripple";
   layer.appendChild(ripple);
   spawned.push(ripple);
 
-  // 5. 2x Larger Harvest Crop / Gold Star Badge (1.45s duration = 50% longer)
   const badge = document.createElement("div");
   badge.className = "crop-float-badge";
   badge.textContent = isGold ? `${cropEmoji} ⭐` : cropEmoji;
