@@ -15,54 +15,53 @@ export const scannedAssets = {
   city: [],
 };
 
+// Giá tiền theo số thứ tự n (ứng với phần sau dấu _ trong tên file như truck2_2000.png)
+export const DEFAULT_PRICE_BY_INDEX = {
+  farm: {},
+  truck: {
+    2: 2000,
+    3: 2000,
+    4: 5000,
+    5: 10000,
+  },
+  city: {},
+};
+
 const ASSET_META = {
   farm: {
-    label: "Farm",
     ownedKey: "ownedFarms",
     selectedKey: "selectedFarm",
   },
   truck: {
-    label: "Truck",
     ownedKey: "ownedTrucks",
     selectedKey: "selectedTruck",
   },
   city: {
-    label: "City",
     ownedKey: "ownedCities",
     selectedKey: "selectedCity",
   },
 };
 
 const EXTS = ["png", "webp", "jpg", "jpeg"];
+let currentBagCategory = "farm";
 
-export function parseAssetFileMeta(pathOrName) {
+export function parsePriceFromName(pathOrName) {
   const file = String(pathOrName || "").split("/").pop() || "";
   const clean = file.replace(/\.(png|webp|jpg|jpeg)$/i, "");
-  const m = clean.match(/^(farm|truck|city)(\d+)(?:_(\d+))?$/i);
-  if (!m) return null;
-  const type = m[1].toLowerCase();
-  const index = Number(m[2]);
-  const price = m[3] ? Number(m[3]) : 0;
-  return {
-    type,
-    index,
-    price,
-    id: `${type}${index}`,
-    fileKey: clean,
-    label: `${ASSET_META[type]?.label || type} ${index}`,
-    src: pathOrName,
-  };
+  const m = clean.match(/^(?:farm|truck|city)\d+_(\d+)$/i);
+  return m ? Number(m[1]) : 0;
 }
 
-function buildCandidatesForNumber(type, n, priceHintMap = {}) {
+function buildCandidatesForNumber(type, n, priceHint = null) {
   const list = [];
-  const roots = ["", `asset/${type}/`];
-  const hintPrice = Object.prototype.hasOwnProperty.call(priceHintMap, n) ? priceHintMap[n] : null;
+  const roots = [`${type}/`, ""];
 
+  if (priceHint !== null && priceHint !== undefined) {
+    roots.forEach((root) => {
+      EXTS.forEach((ext) => list.push(`${root}${type}${n}_${priceHint}.${ext}`));
+    });
+  }
   roots.forEach((root) => {
-    if (hintPrice !== null && hintPrice !== undefined) {
-      EXTS.forEach((ext) => list.push(`${root}${type}${n}_${hintPrice}.${ext}`));
-    }
     EXTS.forEach((ext) => list.push(`${root}${type}${n}.${ext}`));
   });
   return list;
@@ -85,28 +84,28 @@ export function probeOptionalImage(candidates, onFound, onNotFound = () => {}) {
 }
 
 // Quét 1, 2, 3... tới số nào không có thì dừng ngay
-export async function scanSequenceForType(type, priceHintMap = {}) {
+export async function scanSequenceForType(type, priceHintMap = DEFAULT_PRICE_BY_INDEX[type] || {}) {
   const found = [];
   let n = 1;
 
   while (n <= 99) {
-    const candidates = buildCandidatesForNumber(type, n, priceHintMap);
+    const hint = Object.prototype.hasOwnProperty.call(priceHintMap, n) ? priceHintMap[n] : null;
+    const candidates = buildCandidatesForNumber(type, n, hint);
+
     const item = await new Promise((resolve) => {
       probeOptionalImage(
         candidates,
         (src) => {
-          const parsed = parseAssetFileMeta(src);
-          resolve(
-            parsed || {
-              type,
-              index: n,
-              price: Number(priceHintMap[n]) || 0,
-              id: `${type}${n}`,
-              fileKey: `${type}${n}`,
-              label: `${ASSET_META[type]?.label || type} ${n}`,
-              src,
-            }
-          );
+          const file = src.split("/").pop().replace(/\.(png|webp|jpg|jpeg)$/i, "");
+          const parsedPrice = parsePriceFromName(src);
+          resolve({
+            type,
+            index: n,
+            id: `${type}${n}`,
+            fileKey: file,
+            price: parsedPrice || Number(hint) || 0,
+            src,
+          });
         },
         () => resolve(null)
       );
@@ -131,7 +130,6 @@ export function getOwnedItems(type) {
   );
 }
 
-// Những cái quét ra được mà KHÔNG CÓ trong đồ mình đang có
 export function getUnownedItems(type) {
   const meta = ASSET_META[type];
   if (!meta) return [];
@@ -184,7 +182,7 @@ export function buyUnownedItem(type, itemId, onAfterChange = () => {}) {
 export function initCustomVisualAssets(
   onStreakBadgeLoaded = () => {},
   onAssetsScanned = () => {},
-  priceHintsByType = {}
+  priceHintsByType = DEFAULT_PRICE_BY_INDEX
 ) {
   probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
     const bgEl = $("bgLayer");
@@ -213,7 +211,7 @@ export function initCustomVisualAssets(
     }
   });
 
-  probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg", "asset/farm/farm1.png"], (src) => {
+  probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg", "farm/farm1.png"], (src) => {
     const img = $("farmStartImg");
     const fb = $("farmStartFallback");
     if (img && fb) {
@@ -224,7 +222,7 @@ export function initCustomVisualAssets(
     }
   });
 
-  probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg", "asset/truck/truck1.png"], (src) => {
+  probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg", "truck/truck1.png"], (src) => {
     const img = $("truckMoverImg");
     const fb = $("truckMoverFallback");
     if (img && fb) {
@@ -236,7 +234,7 @@ export function initCustomVisualAssets(
     }
   });
 
-  probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg", "asset/city/city1.png"], (src) => {
+  probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg", "city/city1.png"], (src) => {
     const img = $("cityEndImg");
     const fb = $("cityEndFallback");
     if (img && fb) {
@@ -258,39 +256,39 @@ export function initCustomVisualAssets(
   });
 
   Promise.all([
-    scanSequenceForType("farm", priceHintsByType.farm || {}),
-    scanSequenceForType("truck", priceHintsByType.truck || {}),
-    scanSequenceForType("city", priceHintsByType.city || {}),
+    scanSequenceForType("farm", priceHintsByType.farm || DEFAULT_PRICE_BY_INDEX.farm),
+    scanSequenceForType("truck", priceHintsByType.truck || DEFAULT_PRICE_BY_INDEX.truck),
+    scanSequenceForType("city", priceHintsByType.city || DEFAULT_PRICE_BY_INDEX.city),
   ]).then(() => onAssetsScanned(scannedAssets));
 }
 
-function renderOwnedCategoryHtml(type, title) {
+function renderBagCategoryGrid(type) {
   const meta = ASSET_META[type];
   const items = getOwnedItems(type);
-  if (!items.length) return "";
+  if (!items.length) return `<div class="shop-coming-box">Trống</div>`;
   const selectedId = state[meta.selectedKey];
 
-  const cardsHtml = items
+  const cards = items
     .map((it) => {
       const isSelected = it.id === selectedId || it.fileKey === selectedId;
       return `
-        <button type="button" class="owned-card-btn${isSelected ? " active" : ""}" data-type="${type}" data-id="${escapeHtml(it.id)}">
-          <img src="${escapeHtml(it.src)}" alt="${escapeHtml(it.label)}" />
-          <span>${escapeHtml(it.label)}</span>
+        <button
+          type="button"
+          class="bag-img-btn${isSelected ? " active" : ""}"
+          data-type="${type}"
+          data-id="${escapeHtml(it.id)}"
+          style="width:68px;height:68px;padding:4px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.85);border:2px solid ${isSelected ? "#fde047" : "rgba(148,163,184,0.28)"};cursor:pointer;"
+        >
+          <img src="${escapeHtml(it.src)}" alt="" style="width:54px;height:54px;object-fit:contain;display:block;" />
         </button>
       `;
     })
     .join("");
 
-  return `
-    <div class="owned-category-block">
-      <div class="owned-category-title">${escapeHtml(title)}</div>
-      <div class="owned-category-grid">${cardsHtml}</div>
-    </div>
-  `;
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;">${cards}</div>`;
 }
 
-// Bấm vào Tiền -> chỉ hiện những gì mình ĐÃ CÓ để chọn Farm / Truck / City
+// Bấm vào Tiền -> chỉ hiện đồ đã có, không ghi tên, ảnh vừa phải, có dropdown category Farm / Truck / City
 export function openShopModal(onAfterChange = () => {}) {
   const balEl = $("shopModalBalance");
   if (balEl) balEl.textContent = `${state.money}$`;
@@ -310,17 +308,31 @@ export function openShopModal(onAfterChange = () => {}) {
 
   const ownedBox = $("shopOwnedBox");
   if (ownedBox) {
-    const sections = [
-      renderOwnedCategoryHtml("farm", "Farm"),
-      renderOwnedCategoryHtml("truck", "Truck"),
-      renderOwnedCategoryHtml("city", "City"),
-    ].filter(Boolean);
+    const activeCat = ["farm", "truck", "city"].includes(currentBagCategory)
+      ? currentBagCategory
+      : "farm";
 
-    ownedBox.innerHTML = sections.length
-      ? sections.join("")
-      : `<div class="shop-coming-box">Chưa có Farm, Truck hoặc City nào đã sở hữu.</div>`;
+    ownedBox.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <span style="font-size:0.8rem;font-weight:700;color:#cbd5e1;">Túi đồ</span>
+        <select id="bagCategorySelect" style="background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.35);border-radius:8px;padding:5px 8px;font-size:0.8rem;">
+          <option value="farm"${activeCat === "farm" ? " selected" : ""}>Farm</option>
+          <option value="truck"${activeCat === "truck" ? " selected" : ""}>Truck</option>
+          <option value="city"${activeCat === "city" ? " selected" : ""}>City</option>
+        </select>
+      </div>
+      ${renderBagCategoryGrid(activeCat)}
+    `;
 
-    ownedBox.querySelectorAll(".owned-card-btn").forEach((btn) => {
+    const selectEl = ownedBox.querySelector("#bagCategorySelect");
+    if (selectEl) {
+      selectEl.addEventListener("change", () => {
+        currentBagCategory = selectEl.value;
+        openShopModal(onAfterChange);
+      });
+    }
+
+    ownedBox.querySelectorAll(".bag-img-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectOwnedItem(btn.dataset.type, btn.dataset.id, (t, it) => {
           openShopModal(onAfterChange);

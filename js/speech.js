@@ -1,1011 +1,1351 @@
-import { state, $, escapeHtml, getCropForPhoneme } from "./state.js";
-import { triggerFarmHarvestFx } from "./fx.js";
+import {
+  PHONEMES_JSON_URL,
+  STREAK_TIERS,
+  PHONEME_TTS_MAP,
+  STORAGE,
+  getFallbackTip,
+} from "./config.js";
+import {
+  resolvedStreakImages,
+  getFarmDayKey,
+  shiftDayKey,
+  diffFarmDays,
+  getStreakTier,
+  buildRandomSessionSelections,
+  state,
+  $,
+  escapeHtml,
+  saveEconomyAndStreak,
+  calculateHarvestPayout,
+  getCropForPhoneme,
+} from "./state.js";
+import {
+  playCoinSound,
+  showTruckCoinPopup,
+  triggerFarmHarvestFx,
+} from "./fx.js";
+import {
+  initVoices,
+  speakText,
+  normalizeForMatch,
+  gradeWithAI,
+  startRecording,
+  stopRecording,
+  updateRecordButton,
+  registerSpeechHooks,
+} from "./speech.js";
+import {
+  initCustomVisualAssets,
+  initShop,
+  getUnownedItems,
+  buyUnownedItem,
+} from "./shop.js";
 
-function triggerWeedFailFx() {
-  triggerFarmHarvestFx("🌾", false, { failed: true });
+const gridEl = $("phonemeGrid");
+
+let toastTimer = null;
+function showToast(msg, duration = 3400) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), duration);
 }
 
-function setMeterText(text) {
-  const el = $("meterLabel");
-  if (el) el.textContent = text;
+function pulseElement(el, className = "node-tap", duration = 260) {
+  if (!el) return;
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
+  setTimeout(() => el.classList.remove(className), duration);
 }
 
-function setMeterWidth(pct) {
-  const bar = $("meterBar");
-  if (bar) bar.style.width = pct;
-}
+function openLocationModal(type) {
+  const titleEl = $("locationModalTitle");
+  const statusEl = $("locationModalStatus");
+  const noticeEl = $("locationModalNotice");
+  if (!titleEl || !statusEl || !noticeEl) return;
 
-let appHooks = {
-  getCurrentTarget: () => null,
-  markMastered: () => {},
-  markPhrasePassed: () => {},
-  showResult: () => {},
-  clearResult: () => {},
-};
+  const total = state.phonemes.length || 44;
+  const count = state.mastered.size;
+  const goldCount = state.goldStars.size;
+  const estPayout = calculateHarvestPayout(count, goldCount, total, state.streak);
 
-export function registerSpeechHooks(hooks) {
-  appHooks = { ...appHooks, ...hooks };
-}
-
-// ---------------------------------------------------------
-// Text-to-Speech (ONLY triggered when user clicks Nghe)
-// ---------------------------------------------------------
-export function loadPreferredVoice() {
-  if (!("speechSynthesis" in window)) return;
-  const voices = speechSynthesis.getVoices();
-  if (!voices.length) return;
-  const usVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en-us"));
-  state.preferredVoice =
-    usVoices.find((v) => /samantha|google us english|alex|allison|ava/i.test(v.name)) ||
-    usVoices[0] ||
-    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
-    null;
-}
-
-export function initVoices() {
-  if ("speechSynthesis" in window) {
-    loadPreferredVoice();
-    speechSynthesis.onvoiceschanged = loadPreferredVoice;
+  if (type === "farm") {
+    titleEl.textContent = "🏡 Nông trại IPA";
+    statusEl.innerHTML = `
+      <div>Vườn ươm hiện tại: <strong>${count}/${total}</strong> nông sản (⭐ ${goldCount}) • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Mỗi âm đạt sẽ nở thành một loại nông sản trên luống đất và dọc con đường tới thành phố.</div>
+    `;
+  } else if (type === "truck") {
+    titleEl.textContent = "🚚 Xe chở nông sản";
+    statusEl.innerHTML = `
+      <div>Hàng trên xe: <strong>${count}/${total}</strong> nông sản • Tạm tính: <strong style="color:#fde047;">${estPayout}$</strong> • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Đạt đủ ${total}/${total} âm (hoặc qua 07:00 sáng hôm sau), xe sẽ chạy về quê nhận tiền.</div>
+    `;
+  } else {
+    titleEl.textContent = "🏙️ Chợ Thành phố";
+    statusEl.innerHTML = `
+      <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div style="font-size:0.78rem;color:#cbd5e1;">Chở đủ ${total}/${total} nông sản tới thành phố để nhận thưởng tối đa cùng hệ số hạng Streak.</div>
+    `;
   }
-}
 
-export function speakText(text, rate = 1.0) {
-  if (!("speechSynthesis" in window) || !text) return;
-  speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "en-US";
-  utter.rate = rate;
-  if (state.preferredVoice) utter.voice = state.preferredVoice;
-  speechSynthesis.speak(utter);
-}
+  const unowned = getUnownedItems(type);
+  if (!unowned.length) {
+    noticeEl.innerHTML = `<div style="font-size:0.82rem;color:#cbd5e1;">Đã sở hữu hết.</div>`;
+  } else {
+    noticeEl.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;">
+        ${unowned
+          .map(
+            (it) => `
+          <div style="width:82px;background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:5px;">
+            <img src="${escapeHtml(it.src)}" alt="" style="width:52px;height:52px;object-fit:contain;display:block;" />
+            <button
+              type="button"
+              class="btn btn-primary unowned-buy-btn"
+              style="width:100%;padding:4px 6px;font-size:0.72rem;"
+              data-buy-id="${escapeHtml(it.id)}"
+              ${state.money < it.price ? "disabled" : ""}
+            >${it.price}$</button>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    `;
 
-// ---------------------------------------------------------
-// On-Demand Mic, Sensitive VAD, Silence Trim & 16kHz WAV Export
-// ---------------------------------------------------------
-function pickSupportedMime() {
-  if (typeof MediaRecorder === "undefined") return "";
-  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-  return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
-}
-
-async function acquireFreshStream() {
-  releaseActiveStream();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
-  });
-  state.activeStream = stream;
-  return stream;
-}
-
-function releaseActiveStream() {
-  if (state.activeStream) {
-    state.activeStream.getTracks().forEach((t) => t.stop());
-    state.activeStream = null;
-  }
-  setMeterWidth("0%");
-}
-
-function resetSpeechStats() {
-  state.speechStats = {
-    measured: false,
-    heardVoice: false,
-    peakRms: 0,
-    voicedMs: 0,
-    noiseFloor: 0.008,
-    firstVoiceOffsetSec: null,
-  };
-}
-
-function startVadMonitor(stream, silenceMs, onSilenceStop) {
-  try {
-    const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-    if (!state.audioCtx) state.audioCtx = new AudioContextCls();
-    if (state.audioCtx.state === "suspended") state.audioCtx.resume();
-    const source = state.audioCtx.createMediaStreamSource(stream);
-    const analyser = state.audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    source.connect(analyser);
-    state.analyser = analyser;
-
-    const data = new Uint8Array(analyser.fftSize);
-    let heardVoice = false;
-    let silenceStart = 0;
-    const startTime = performance.now();
-    let lastFrameTime = startTime;
-    let floorInitialized = false;
-
-    function tick() {
-      if (!state.isRecording) {
-        setMeterWidth("0%");
-        try { source.disconnect(); } catch {}
-        return;
-      }
-      analyser.getByteTimeDomainData(data);
-      let sum = 0;
-      for (let i = 0; i < data.length; i++) {
-        const v = (data[i] - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / data.length);
-      const now = performance.now();
-      const elapsed = now - startTime;
-      const dt = Math.min(80, Math.max(0, now - lastFrameTime));
-      lastFrameTime = now;
-
-      state.speechStats.measured = true;
-      if (rms > state.speechStats.peakRms) {
-        state.speechStats.peakRms = rms;
-      }
-
-      if (elapsed >= 120 && rms > 0.0005) {
-        if (!floorInitialized && rms < 0.065) {
-          state.speechStats.noiseFloor = Math.min(0.065, Math.max(0.003, rms));
-          floorInitialized = true;
-        } else if (floorInitialized) {
-          if (rms < state.speechStats.noiseFloor) {
-            state.speechStats.noiseFloor = Math.max(0.003, state.speechStats.noiseFloor * 0.8 + rms * 0.2);
-          } else if (rms < state.speechStats.noiseFloor * 1.35) {
-            state.speechStats.noiseFloor = Math.min(0.065, state.speechStats.noiseFloor * 0.96 + rms * 0.04);
-          }
+    noticeEl.querySelectorAll(".unowned-buy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = buyUnownedItem(type, btn.dataset.buyId, () => {
+          renderTopBar();
+          openLocationModal(type);
+        });
+        if (!res.ok && res.reason === "not-enough-money") {
+          showToast(`Không đủ tiền (${res.item.price}$).`);
+        } else if (res.ok && !res.alreadyOwned) {
+          showToast(`-${res.item.price}$`);
         }
-      }
-
-      const speechThreshold = Math.max(0.011, state.speechStats.noiseFloor * 1.45);
-
-      setMeterWidth(Math.min(100, Math.round(rms * 550)) + "%");
-
-      if (rms > speechThreshold) {
-        if (state.speechStats.firstVoiceOffsetSec === null) {
-          state.speechStats.firstVoiceOffsetSec = Math.max(0, elapsed / 1000);
-        }
-        state.speechStats.voicedMs += dt;
-        silenceStart = 0;
-        if (state.speechStats.voicedMs >= 65) {
-          state.speechStats.heardVoice = true;
-          heardVoice = true;
-          setMeterText("Đang thu giọng đọc...");
-        }
-      } else if (heardVoice && $("autoStopCheck")?.checked !== false) {
-        if (!silenceStart) silenceStart = now;
-        if (now - silenceStart >= silenceMs) {
-          try { source.disconnect(); } catch {}
-          onSilenceStop();
-          return;
-        }
-      }
-
-      state.vadRaf = requestAnimationFrame(tick);
-    }
-    state.vadRaf = requestAnimationFrame(tick);
-  } catch {}
-}
-
-function downsampleMono(samples, inputRate, targetRate = 16000) {
-  if (!inputRate || inputRate <= targetRate) {
-    return { samples, sampleRate: inputRate || targetRate };
-  }
-  const ratio = inputRate / targetRate;
-  const newLen = Math.max(1, Math.floor(samples.length / ratio));
-  const out = new Float32Array(newLen);
-  for (let i = 0; i < newLen; i++) {
-    const start = Math.floor(i * ratio);
-    const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
-    let acc = 0;
-    let count = 0;
-    for (let j = start; j < end; j++) {
-      acc += samples[j];
-      count++;
-    }
-    out[i] = count > 0 ? acc / count : samples[start];
-  }
-  return { samples: out, sampleRate: targetRate };
-}
-
-function encodeMonoWav(samples, sampleRate) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-  const writeStr = (offset, str) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-  };
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + samples.length * 2, true);
-  view.setUint8(8, 87); view.setUint8(9, 65); view.setUint8(10, 86); view.setUint8(11, 69);
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, "data");
-  view.setUint32(40, samples.length * 2, true);
-
-  let offset = 44;
-  for (let i = 0; i < samples.length; i++, offset += 2) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  return new Blob([buffer], { type: "audio/wav" });
-}
-
-async function analyzeAndTrimAudio(rawBlob) {
-  try {
-    const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextCls) {
-      return { hasSpeech: rawBlob.size >= 400, blob: rawBlob };
-    }
-    if (!state.audioCtx) state.audioCtx = new AudioContextCls();
-    if (state.audioCtx.state === "suspended") await state.audioCtx.resume();
-
-    const arrBuf = await rawBlob.arrayBuffer();
-    const audioBuf = await state.audioCtx.decodeAudioData(arrBuf);
-    const sr = audioBuf.sampleRate;
-    const numCh = audioBuf.numberOfChannels;
-    const len = audioBuf.length;
-
-    const ch = new Float32Array(len);
-    for (let c = 0; c < numCh; c++) {
-      const chData = audioBuf.getChannelData(c);
-      for (let i = 0; i < len; i++) {
-        ch[i] += chData[i] / numCh;
-      }
-    }
-
-    let peak = 0;
-    for (let i = 0; i < ch.length; i++) {
-      const abs = Math.abs(ch[i]);
-      if (abs > peak) peak = abs;
-    }
-
-    const frameSize = Math.max(1, Math.floor(sr * 0.01));
-    const totalFrames = Math.floor(ch.length / frameSize);
-    const frameRmsList = new Float32Array(totalFrames);
-    const nonZeroRms = [];
-
-    for (let f = 0; f < totalFrames; f++) {
-      let sum = 0;
-      const base = f * frameSize;
-      for (let j = 0; j < frameSize; j++) {
-        const v = ch[base + j];
-        sum += v * v;
-      }
-      const r = Math.sqrt(sum / frameSize);
-      frameRmsList[f] = r;
-      if (r > 0.0002) nonZeroRms.push(r);
-    }
-
-    nonZeroRms.sort((a, b) => a - b);
-    const p20 = nonZeroRms.length ? nonZeroRms[Math.floor(nonZeroRms.length * 0.2)] : 0.005;
-    const noiseFloor = Math.min(0.065, Math.max(0.003, p20));
-    const onsetThreshold = Math.max(0.010, noiseFloor * 1.65);
-
-    let firstSpeechFrame = -1;
-    let lastSpeechFrame = -1;
-    let voicedFrames = 0;
-    for (let f = 0; f < totalFrames; f++) {
-      if (frameRmsList[f] >= onsetThreshold) {
-        voicedFrames++;
-        const isConfirmed =
-          (f + 1 < totalFrames && frameRmsList[f + 1] >= onsetThreshold * 0.85) ||
-          frameRmsList[f] >= onsetThreshold * 1.35;
-        if (firstSpeechFrame === -1 && isConfirmed) firstSpeechFrame = f;
-        if (isConfirmed) lastSpeechFrame = f;
-      }
-    }
-    if (firstSpeechFrame === -1 && voicedFrames > 0) {
-      for (let f = 0; f < totalFrames; f++) {
-        if (frameRmsList[f] >= onsetThreshold) {
-          firstSpeechFrame = f;
-          break;
-        }
-      }
-    }
-    if (lastSpeechFrame === -1) lastSpeechFrame = totalFrames - 1;
-
-    const voicedDurationMs = voicedFrames * 10;
-    const hasSpeech =
-      (peak >= 0.012 && voicedDurationMs >= 50) ||
-      (state.speechStats.measured && state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011);
-
-    if (!hasSpeech) {
-      return { hasSpeech: false, blob: rawBlob };
-    }
-
-    const padSamples = Math.floor(sr * 0.12);
-    const startSample = firstSpeechFrame > 14
-      ? Math.max(0, firstSpeechFrame * frameSize - padSamples)
-      : 0;
-    const endSample = (totalFrames - 1 - lastSpeechFrame) > 16
-      ? Math.min(ch.length, (lastSpeechFrame + 1) * frameSize + padSamples)
-      : ch.length;
-
-    const finalSlice = (endSample - startSample > sr * 0.14)
-      ? ch.subarray(startSample, endSample)
-      : ch;
-
-    const { samples: dsSamples, sampleRate: dsRate } = downsampleMono(finalSlice, sr, 16000);
-    const wavBlob = encodeMonoWav(dsSamples, dsRate);
-    return { hasSpeech: true, blob: wavBlob };
-  } catch {
-    const fallbackOk = state.speechStats.measured
-      ? state.speechStats.heardVoice && state.speechStats.peakRms >= 0.011
-      : rawBlob.size >= 450;
-    return { hasSpeech: fallbackOk, blob: rawBlob };
-  }
-}
-
-// ---------------------------------------------------------
-// Strict Browser Speech Recognition (for Hybrid / Nhanh)
-// ---------------------------------------------------------
-const SpeechRecognitionCls = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-
-const CONTRACTIONS = [
-  [/\bi'm\b/g, "i am"],
-  [/\byou've\b/g, "you have"],
-  [/\byou're\b/g, "you are"],
-  [/\bwe're\b/g, "we are"],
-  [/\bwe'll\b/g, "we will"],
-  [/\bthey're\b/g, "they are"],
-  [/\bshe's\b/g, "she is"],
-  [/\bhe's\b/g, "he is"],
-  [/\bit's\b/g, "it is"],
-  [/\bdon't\b/g, "do not"],
-  [/\bcan't\b/g, "cannot"],
-  [/\bwon't\b/g, "will not"],
-  [/\bdoesn't\b/g, "does not"],
-];
-
-export function normalizeForMatch(str) {
-  let s = String(str || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
-  CONTRACTIONS.forEach(([re, rep]) => { s = s.replace(re, rep); });
-  return s
-    .replace(/-/g, " ")
-    .replace(/[^a-z0-9\s]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function lcsLength(a, b) {
-  const m = a.length, n = b.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] = a[i - 1] === b[j - 1]
-        ? dp[i - 1][j - 1] + 1
-        : Math.max(dp[i - 1][j], dp[i][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
-
-function matchBrowserTranscript(alternatives, target) {
-  if (target.isIsolatedPhoneme) {
-    return { matched: false, heard: alternatives[0]?.transcript || "", confidence: 0, ratio: 0 };
-  }
-
-  const alt = alternatives[0];
-  if (!alt) return { matched: false, heard: "", confidence: 0, ratio: 0 };
-
-  const hasRawConf = typeof alt.confidence === "number" && alt.confidence > 0;
-  const conf = hasRawConf ? alt.confidence : 0.9;
-  const confPass = !hasRawConf || conf >= 0.82;
-
-  if (!target.isPhrase) {
-    const targetNorm = normalizeForMatch(target.text);
-    const validSet = new Set([targetNorm, ...(target.homophones || []).map(normalizeForMatch)]);
-    const transcript = normalizeForMatch(alt.transcript);
-    if (validSet.has(transcript) && confPass) {
-      return { matched: true, heard: alt.transcript, confidence: conf, ratio: 1 };
-    }
-    return { matched: false, heard: alt.transcript || "", confidence: conf, ratio: 0 };
-  }
-
-  const targetTokens = normalizeForMatch(target.text).split(" ").filter(Boolean);
-  const heardTokens = normalizeForMatch(alt.transcript).split(" ").filter(Boolean);
-  if (!heardTokens.length || !targetTokens.length) {
-    return { matched: false, heard: alt.transcript || "", confidence: 0, ratio: 0 };
-  }
-  const common = lcsLength(targetTokens, heardTokens);
-  const denom = Math.max(targetTokens.length, heardTokens.length);
-  const ratio = common / denom;
-  if (ratio === 1 && confPass) {
-    return { matched: true, heard: alt.transcript, confidence: conf, ratio };
-  }
-  return { matched: false, heard: alt.transcript || "", confidence: conf, ratio };
-}
-
-// ---------------------------------------------------------
-// Azure Speech Pronunciation Grading (Cloudflare /api/grade)
-// ---------------------------------------------------------
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const res = String(reader.result || "");
-      const idx = res.indexOf(",");
-      resolve(idx >= 0 ? res.slice(idx + 1) : res);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function callCloudflareApi(payload) {
-  const res = await fetch("/api/grade", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const ct = res.headers.get("content-type") || "";
-  if (!ct.includes("application/json")) {
-    throw new Error("Endpoint /api/grade không trả về JSON.");
-  }
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || `Lỗi Cloudflare API (${res.status})`);
-  }
-  return { ...data, via: data.modelUsed || "Azure Speech" };
-}
-
-export async function gradeWithAI(blob, target) {
-  if (state.gradingInFlight) return;
-  state.gradingInFlight = true;
-  const t0 = performance.now();
-  appHooks.showResult(
-    "neutral",
-    "⏳ Đang phân tích sóng âm...",
-    "Azure + Gemini",
-    "Đang chấm từng âm vị IPA & kiểm tra độ tự nhiên..."
-  );
-
-  try {
-    const audioBase64 = await blobToBase64(blob);
-    const payload = {
-      text: target.text,
-      word: target.text,
-      targetWord: target.targetWord,
-      ipa: target.ipa,
-      targetPhoneme: target.phoneme.ipa,
-      homophones: target.homophones || [],
-      isIsolatedPhoneme: target.isIsolatedPhoneme,
-      isPhrase: target.isPhrase,
-      mimeType: "audio/wav",
-      audioBase64,
-    };
-
-    const result = await callCloudflareApi(payload);
-    const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
-    const heardLine = result.heard ? `AI nghe thành: <strong>"${escapeHtml(result.heard)}"</strong> • ` : "";
-
-    const wordRows = [];
-    if (Array.isArray(result.phonemes) && result.phonemes.length > 0) {
-      const wordGroups = [];
-      for (const ph of result.phonemes) {
-        const wLabel = String(ph.word || "").trim();
-        const lastGrp = wordGroups[wordGroups.length - 1];
-        if (lastGrp && lastGrp.word === wLabel) {
-          lastGrp.items.push(ph);
-        } else {
-          wordGroups.push({ word: wLabel, items: [ph] });
-        }
-      }
-
-      wordGroups.forEach((grp) => {
-        const chips = grp.items
-          .map((ph) => {
-            const color = ph.heardAs
-              ? "#f87171"
-              : ph.score >= 80 ? "#4ade80" : ph.score >= 60 ? "#facc15" : "#f87171";
-            const border = ph.heardAs
-              ? "rgba(239,68,68,0.55)"
-              : ph.score >= 80 ? "rgba(34,197,94,0.4)" : ph.score >= 60 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
-            const subTag = ph.heardAs ? `→/${escapeHtml(ph.heardAs)}/` : "";
-            return `<span style="display:inline-block;padding:1px 6px;margin:1px 3px 1px 0;border-radius:6px;font-size:0.75rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${border};color:${color};">/${escapeHtml(ph.phoneme)}/ ${ph.score}${subTag}</span>`;
-          })
-          .join("");
-
-        const wordPrefix = grp.word
-          ? `<span style="display:inline-block;min-width:44px;font-weight:700;color:#e2e8f0;margin-right:4px;">${escapeHtml(grp.word)}:</span>`
-          : "";
-        wordRows.push(`<div style="margin:2px 0;line-height:1.55;">${wordPrefix}${chips}</div>`);
       });
-    }
-
-    const metaTags = [];
-    if (result.stressInfo && result.stressInfo.checked) {
-      const sOk = result.stressInfo.ok;
-      const sColor = sOk ? "#38bdf8" : "#f87171";
-      const sBorder = sOk ? "rgba(56,189,248,0.45)" : "rgba(239,68,68,0.5)";
-      const sLabel = sOk
-        ? `Trọng âm: Đúng (tiết ${result.stressInfo.expectedSyllable}) ✓`
-        : `Trọng âm: Lệch sang tiết ${result.stressInfo.detectedSyllable} ✗`;
-      metaTags.push(
-        `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${sBorder};color:${sColor};">${sLabel}</span>`
-      );
-    }
-    if (typeof result.prosodyScore === "number") {
-      const pScore = result.prosodyScore;
-      const pColor = pScore >= 80 ? "#4ade80" : pScore >= 65 ? "#facc15" : "#f87171";
-      const pBorder = pScore >= 80 ? "rgba(34,197,94,0.4)" : pScore >= 65 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.4)";
-      metaTags.push(
-        `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${pBorder};color:${pColor};">Ngữ điệu: ${pScore}</span>`
-      );
-    }
-    if (typeof result.naturalnessScore === "number") {
-      const nScore = result.naturalnessScore;
-      const nColor = nScore >= 80 ? "#38bdf8" : nScore >= 68 ? "#facc15" : "#f87171";
-      const nBorder = nScore >= 80 ? "rgba(56,189,248,0.45)" : nScore >= 68 ? "rgba(250,204,21,0.4)" : "rgba(239,68,68,0.45)";
-      metaTags.push(
-        `<span style="display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;font-size:0.74rem;font-weight:700;background:rgba(15,23,42,0.85);border:1px solid ${nBorder};color:${nColor};">Tự nhiên: ${nScore}</span>`
-      );
-    }
-
-    const phonemeHtml = wordRows.length ? `<div style="margin:6px 0 3px;">${wordRows.join("")}</div>` : "";
-    const metaHtml = metaTags.length ? `<div style="margin:2px 0 4px;">${metaTags.join("")}</div>` : "";
-    const sourceTag = escapeHtml(result.via || result.modelUsed || "Azure + Gemini");
-    const bodyHtml = `${heardLine}Điểm: <strong>${result.score}/100</strong>${phonemeHtml}${metaHtml}<div style="margin-top:4px;">${escapeHtml(result.tip)}</div>`;
-
-    if (result.ok) {
-      const isGold = result.score >= 90;
-      const crop = getCropForPhoneme(target.phoneme.id);
-      appHooks.markMastered(target.phoneme.id, true, { score: result.score, withFx: true });
-      if (target.isPhrase) {
-        appHooks.markPhrasePassed(target.text);
-      }
-      const title = isGold
-        ? `⭐ Thu hoạch Sao Vàng! ${crop} (${result.score}/100)`
-        : `✅ Thu hoạch ${crop}! (${result.score}/100)`;
-      appHooks.showResult(
-        isGold ? "gold" : "pass",
-        title,
-        `${sourceTag} • ${elapsed}s`,
-        bodyHtml,
-        false
-      );
-    } else {
-      triggerWeedFailFx();
-      appHooks.showResult("fail", `❌ Chưa đạt (${result.score}/100)`, `${sourceTag} • ${elapsed}s`, bodyHtml, false);
-    }
-  } catch (err) {
-    triggerWeedFailFx();
-    appHooks.showResult("error", "⚠️ Không chấm được bằng AI", "Lỗi kết nối", escapeHtml(err.message), false);
-  } finally {
-    state.gradingInFlight = false;
-  }
-}
-
-// ---------------------------------------------------------
-// Record & Grade Controller
-// ---------------------------------------------------------
-function cleanupSpeechRec() {
-  if (state.browserStopTimer) {
-    clearTimeout(state.browserStopTimer);
-    state.browserStopTimer = null;
-  }
-  if (state.speechRec) {
-    const oldRec = state.speechRec;
-    state.speechRec = null;
-    try {
-      oldRec.onresult = null;
-      oldRec.onerror = null;
-      oldRec.onend = null;
-      oldRec.onaudiostart = null;
-      oldRec.onspeechstart = null;
-      oldRec.abort();
-    } catch {}
-  }
-}
-
-function describeSpeechError(errCode) {
-  switch (errCode) {
-    case "not-allowed":
-    case "service-not-allowed":
-      return {
-        title: "⚠️ Trình duyệt chặn nhận diện giọng nói",
-        badge: `Web Speech • ${errCode}`,
-        body: "Hãy cấp quyền <strong>Micro</strong> (và bật <strong>Dictation / Đọc chính tả</strong> nếu dùng Safari trên Mac/iPhone), hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.",
-      };
-    case "network":
-      return {
-        title: "⚠️ Trình duyệt không kết nối được máy chủ nhận diện giọng nói",
-        badge: "Web Speech • network",
-        body: "Trình duyệt hiện tại (như Brave/Arc hoặc mạng chặn Web Speech) không chạy được chế độ <strong>Nhanh</strong>. Hãy chuyển sang <strong>Chấm AI</strong> hoặc <strong>Hybrid</strong>.",
-      };
-    case "audio-capture":
-      return {
-        title: "⚠️ Không truy cập được Micro",
-        badge: "Web Speech • audio-capture",
-        body: "Micro đang bận hoặc chưa sẵn sàng. Hãy đóng ứng dụng khác dùng mic rồi thử lại.",
-      };
-    case "language-not-supported":
-      return {
-        title: "⚠️ Trình duyệt chưa hỗ trợ giọng en-US",
-        badge: "Web Speech",
-        body: "Hãy chuyển sang <strong>Chấm AI</strong> để chấm trực tiếp bằng Azure Speech.",
-      };
-    default:
-      return null;
-  }
-}
-
-function launchSpeechRecognition(target, effectiveMode, sessionId, allowRetry = true) {
-  cleanupSpeechRec();
-  const startedAt = performance.now();
-  let gotSpeechEvent = false;
-  let latestError = null;
-
-  try {
-    const rec = new SpeechRecognitionCls();
-    rec.lang = "en-US";
-    rec.interimResults = true;
-    rec.maxAlternatives = 3;
-    rec.continuous = false;
-    state.speechRec = rec;
-
-    rec.onaudiostart = () => {
-      if (sessionId !== state.recSessionId || !state.isRecording) return;
-      if (effectiveMode === "browser") {
-        setMeterText("Đang nghe — hãy đọc rõ...");
-        setMeterWidth("32%");
-      }
-    };
-
-    rec.onspeechstart = () => {
-      if (sessionId !== state.recSessionId || !state.isRecording) return;
-      gotSpeechEvent = true;
-      if (effectiveMode === "browser") {
-        setMeterText("Đang thu giọng đọc...");
-        setMeterWidth("72%");
-      }
-    };
-
-    rec.onresult = (event) => {
-      if (sessionId !== state.recSessionId) return;
-      gotSpeechEvent = true;
-
-      let finalTranscript = "";
-      let finalConf = 0;
-      let interimTranscript = "";
-      let lastAlts = [];
-
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        const first = res?.[0];
-        if (!first) continue;
-        if (res.isFinal) {
-          finalTranscript += (finalTranscript ? " " : "") + first.transcript;
-          if (typeof first.confidence === "number" && first.confidence > 0) {
-            finalConf = first.confidence;
-          }
-        } else {
-          interimTranscript += (interimTranscript ? " " : "") + first.transcript;
-        }
-        if (i === event.results.length - 1) {
-          lastAlts = Array.from(res);
-        }
-      }
-
-      if (interimTranscript.trim()) {
-        state.speechInterimResult = matchBrowserTranscript(
-          [{ transcript: interimTranscript.trim(), confidence: 0 }],
-          target
-        );
-        if (effectiveMode === "browser" && state.isRecording) {
-          setMeterText(`Đang nghe: "${interimTranscript.trim()}"`);
-          setMeterWidth("88%");
-        }
-      }
-
-      if (finalTranscript.trim()) {
-        const alts = event.results.length === 1 && lastAlts.length
-          ? lastAlts
-          : [{ transcript: finalTranscript.trim(), confidence: finalConf }];
-        state.speechResult = matchBrowserTranscript(alts, target);
-        if (effectiveMode === "browser" && state.isRecording) {
-          stopRecording();
-        } else if (effectiveMode === "hybrid" && state.isRecording && state.speechResult.matched) {
-          setTimeout(() => {
-            if (sessionId === state.recSessionId && state.isRecording) stopRecording();
-          }, 160);
-        }
-      }
-    };
-
-    rec.onerror = (event) => {
-      if (sessionId !== state.recSessionId) return;
-      latestError = event?.error || "unknown";
-      state.speechError = latestError;
-    };
-
-    rec.onend = () => {
-      if (sessionId !== state.recSessionId) return;
-      const elapsed = performance.now() - startedAt;
-
-      if (
-        effectiveMode === "browser" &&
-        allowRetry &&
-        state.isRecording &&
-        elapsed < 350 &&
-        !gotSpeechEvent &&
-        !state.speechResult &&
-        !state.speechInterimResult &&
-        (!latestError || latestError === "aborted" || latestError === "no-speech")
-      ) {
-        state.speechError = null;
-        setTimeout(() => {
-          if (sessionId === state.recSessionId && state.isRecording) {
-            launchSpeechRecognition(target, effectiveMode, sessionId, false);
-          }
-        }, 140);
-        return;
-      }
-
-      state.speechEnded = true;
-      if (effectiveMode === "browser") {
-        finalizeBrowserOnly(target, sessionId);
-      }
-    };
-
-    rec.start();
-  } catch (err) {
-    state.speechError = err?.name || "start-failed";
-    state.speechEnded = true;
-    if (effectiveMode === "browser") {
-      finalizeBrowserOnly(target, sessionId);
-    }
-  }
-}
-
-export async function startRecording() {
-  if (state.isRecording || state.gradingInFlight || state.isHarvestReturning) return;
-  if ("speechSynthesis" in window) {
-    try { speechSynthesis.cancel(); } catch {}
-  }
-
-  const target = appHooks.getCurrentTarget();
-  if (!target) return;
-  const sessionId = ++state.recSessionId;
-  state.lastRecordedTarget = target;
-  state.speechResult = null;
-  state.speechInterimResult = null;
-  state.speechError = null;
-  state.speechEnded = false;
-  state.audioChunks = [];
-  resetSpeechStats();
-  cleanupSpeechRec();
-
-  const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const effectiveMode = target.isIsolatedPhoneme
-    ? "ai"
-    : (state.mode === "hybrid" && isIOS ? "ai" : state.mode);
-  const useBrowser = (effectiveMode === "browser" || effectiveMode === "hybrid") && Boolean(SpeechRecognitionCls);
-  const useRecorder = effectiveMode === "ai" || effectiveMode === "hybrid" || !SpeechRecognitionCls;
-
-  if (effectiveMode === "browser" && !SpeechRecognitionCls) {
-    appHooks.showResult("error", "⚠️ Trình duyệt không hỗ trợ chế độ Nhanh", "Web Speech", "Hãy chuyển sang <strong>Hybrid</strong> hoặc <strong>Chấm AI</strong>.");
-    return;
-  }
-
-  if (effectiveMode === "browser") {
-    state.isRecording = true;
-    updateRecordButton(true);
-    appHooks.clearResult();
-    setMeterText("Đang khởi động nhận diện nhanh...");
-    launchSpeechRecognition(target, effectiveMode, sessionId, true);
-    return;
-  }
-
-  let stream = null;
-  if (useRecorder) {
-    try { stream = await acquireFreshStream(); }
-    catch {
-      appHooks.showResult("error", "⚠️ Chưa cấp quyền Micro", "Micro", "Hãy cho phép trình duyệt dùng micro.");
-      return;
-    }
-  }
-
-  if (sessionId !== state.recSessionId) {
-    releaseActiveStream();
-    return;
-  }
-
-  state.isRecording = true;
-  updateRecordButton(true);
-  appHooks.clearResult();
-  setMeterText(
-    target.isIsolatedPhoneme && state.mode !== "ai"
-      ? "Âm đơn dùng Azure soi âm vị — hãy đọc..."
-      : "Đang thu — hãy đọc tự nhiên..."
-  );
-
-  if (useRecorder && stream) {
-    const mime = pickSupportedMime();
-    state.audioMimeType = mime || "audio/webm";
-    const options = { audioBitsPerSecond: 48000 };
-    if (mime) options.mimeType = mime;
-
-    const recorder = new MediaRecorder(stream, options);
-    state.mediaRecorder = recorder;
-    recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
-    recorder.onstop = () => {
-      releaseActiveStream();
-      handleRecordingFinished(target, effectiveMode, sessionId);
-    };
-    recorder.start(100);
-
-    startVadMonitor(stream, target.silenceMs, () => {
-      if (state.isRecording && sessionId === state.recSessionId) stopRecording();
     });
   }
 
-  if (useBrowser) {
-    launchSpeechRecognition(target, effectiveMode, sessionId, false);
+  $("locationModal")?.classList.add("show");
+}
+
+function addMoney(amount) {
+  if (amount <= 0) return;
+  state.money += amount;
+  saveEconomyAndStreak();
+  renderTopBar();
+  const pill = $("moneyPill");
+  if (pill) {
+    pill.classList.remove("pop");
+    void pill.offsetWidth;
+    pill.classList.add("pop");
+    setTimeout(() => pill.classList.remove("pop"), 320);
   }
 }
 
-export function stopRecording() {
-  if (!state.isRecording) return;
-  const sessionId = state.recSessionId;
-  state.isRecording = false;
-  updateRecordButton(false);
-  if (state.vadRaf) cancelAnimationFrame(state.vadRaf);
-  setMeterWidth("0%");
-  setMeterText("Đang xử lý...");
+function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null) {
+  if (state.isHarvestReturning) return;
+  state.isHarvestReturning = true;
 
-  if (state.speechRec) {
-    try { state.speechRec.stop(); } catch {}
+  if (earned > 0) {
+    playCoinSound();
+    showTruckCoinPopup(earned);
+    addMoney(earned);
+  }
+  if (notificationText) {
+    showToast(notificationText, 4600);
   }
 
-  if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
-    state.mediaRecorder.stop();
+  const truck = $("truckMover");
+  if (truck && state.mastered.size > 0) {
+    truck.classList.add("returning");
+    requestAnimationFrame(() => {
+      truck.style.left = "15px";
+    });
+
+    setTimeout(() => {
+      state.mastered.clear();
+      state.goldStars.clear();
+      state.masteredPhrases.clear();
+      localStorage.removeItem(STORAGE.mastered);
+      localStorage.removeItem(STORAGE.goldStars);
+      localStorage.removeItem(STORAGE.masteredPhrases);
+
+      truck.classList.remove("returning");
+      state.isHarvestReturning = false;
+      renderAll();
+      if (typeof onComplete === "function") onComplete();
+    }, 1220);
   } else {
-    releaseActiveStream();
-    const target = state.lastRecordedTarget || appHooks.getCurrentTarget();
-    if (state.browserStopTimer) clearTimeout(state.browserStopTimer);
-    state.browserStopTimer = setTimeout(() => {
-      finalizeBrowserOnly(target, sessionId);
-    }, 1400);
+    state.mastered.clear();
+    state.goldStars.clear();
+    state.masteredPhrases.clear();
+    localStorage.removeItem(STORAGE.mastered);
+    localStorage.removeItem(STORAGE.goldStars);
+    localStorage.removeItem(STORAGE.masteredPhrases);
+    state.isHarvestReturning = false;
+    renderAll();
+    if (typeof onComplete === "function") onComplete();
   }
 }
 
-function finalizeBrowserOnly(target, sessionId = state.recSessionId) {
-  if (sessionId !== state.recSessionId) return;
-  if (state.browserFinalizedSessionId === sessionId) return;
-  state.browserFinalizedSessionId = sessionId;
-
-  if (state.browserStopTimer) {
-    clearTimeout(state.browserStopTimer);
-    state.browserStopTimer = null;
-  }
-  state.isRecording = false;
-  updateRecordButton(false);
-  releaseActiveStream();
-  setMeterWidth("0%");
-  setMeterText("Ấn để đọc");
-
-  const sr = (state.speechResult && state.speechResult.heard)
-    ? state.speechResult
-    : state.speechInterimResult;
-
-  if (!sr || !sr.heard || !sr.heard.trim()) {
-    triggerWeedFailFx();
-    const errInfo = describeSpeechError(state.speechError);
-    if (errInfo) {
-      appHooks.showResult("error", errInfo.title, errInfo.badge, errInfo.body, false);
-    } else {
-      appHooks.showResult(
-        "fail",
-        "🔇 Chưa nghe thấy giọng đọc",
-        "Trình duyệt • Im lặng",
-        "Chưa nghe thấy giọng đọc. Hãy nói rõ gần micro rồi thử lại (hoặc chuyển sang <strong>Hybrid</strong>)."
-      );
-    }
+function checkNewFarmDayRollover() {
+  const currentDayKey = getFarmDayKey(new Date());
+  const prevDayKey = state.farmDay;
+  if (!prevDayKey) {
+    state.farmDay = currentDayKey;
+    saveEconomyAndStreak();
     return;
   }
 
-  if (sr.matched) {
-    const crop = getCropForPhoneme(target.phoneme.id);
-    appHooks.markMastered(target.phoneme.id, true, { withFx: true });
-    if (target.isPhrase) appHooks.markPhrasePassed(target.text);
-    const pct = Math.round((sr.confidence || 0.9) * 100);
-    appHooks.showResult(
-      "pass",
-      `✅ Thu hoạch ${crop}! ("${escapeHtml(sr.heard)}")`,
-      `Trình duyệt • ${pct}%`,
-      `Khớp <strong>${escapeHtml(target.text)}</strong>.`,
+  const dayDiff = diffFarmDays(prevDayKey, currentDayKey);
+  if (dayDiff <= 0) return;
+
+  const prevMasteredCount = state.mastered.size;
+  const prevGoldCount = state.goldStars.size;
+  const totalCount = state.phonemes.length || 44;
+  const earned = calculateHarvestPayout(prevMasteredCount, prevGoldCount, totalCount, state.streak);
+
+  const timeLabel = dayDiff === 1 ? "hôm qua" : `${dayDiff} ngày trước`;
+  const dayMsg = `Chào ngày mới! Mùa vụ ${timeLabel} bán được ${earned}$`;
+
+  let missedOfferToPrompt = null;
+  if (state.streak > 0 && state.streakLastQualifiedDay) {
+    const gapFromQualified = diffFarmDays(state.streakLastQualifiedDay, currentDayKey);
+    if (gapFromQualified >= 2) {
+      const missedDays = gapFromQualified - 1;
+      const lostStreak = state.streak;
+      const cost = 10 * lostStreak * missedDays;
+      state.streak = 0;
+      state.missedStreakOffer = {
+        lostStreak,
+        missedDays,
+        cost,
+        offeredOnDay: currentDayKey,
+      };
+      missedOfferToPrompt = state.missedStreakOffer;
+    }
+  }
+
+  state.farmDay = currentDayKey;
+  state.dailyHarvestCount = 0;
+  saveEconomyAndStreak();
+  renderTopBar();
+
+  const afterReturn = () => {
+    if (missedOfferToPrompt && state.missedPromptShownDay !== currentDayKey) {
+      state.missedPromptShownDay = currentDayKey;
+      saveEconomyAndStreak();
+      openMissedStreakModal(missedOfferToPrompt);
+    }
+  };
+
+  if (prevMasteredCount > 0) {
+    runHarvestPayoutAndTruckReturn(earned, dayMsg, afterReturn);
+  } else {
+    showToast(dayMsg, 4400);
+    renderAll();
+    setTimeout(afterReturn, 700);
+  }
+}
+
+function openMissedStreakModal(offer) {
+  if (!offer) return;
+  $("missedStreakBody").innerHTML = `
+    Bạn đã bỏ lỡ streak <strong>${offer.lostStreak} ngày</strong> (${offer.missedDays} ngày chưa đủ 5 nông sản).<br/>
+    Đồng ý tiêu hao <strong>${offer.cost}$</strong> để khôi phục streak?<br/>
+    <span style="font-size:0.78rem;color:var(--muted);">(Phí khôi phục = 10 × ${offer.lostStreak} streak × ${offer.missedDays} ngày bỏ lỡ • Số dư hiện tại: ${state.money}$)</span>
+  `;
+  const confirmBtn = $("confirmRestoreStreakBtn");
+  confirmBtn.textContent = `Đồng ý (-${offer.cost}$)`;
+  confirmBtn.disabled = state.money < offer.cost;
+  $("missedStreakModal").classList.add("show");
+}
+
+function restoreMissedStreak() {
+  const offer = state.missedStreakOffer;
+  if (!offer) return;
+  if (state.money < offer.cost) {
+    showToast(`Không đủ tiền (cần ${offer.cost}$, hiện có ${state.money}$)!`);
+    return;
+  }
+  state.money -= offer.cost;
+  state.streak = offer.lostStreak;
+  state.streakLastQualifiedDay = shiftDayKey(state.farmDay, -1);
+  state.missedStreakOffer = null;
+  saveEconomyAndStreak();
+
+  $("missedStreakModal").classList.remove("show");
+  $("streakModal").classList.remove("show");
+  $("shopModal")?.classList.remove("show");
+  playCoinSound();
+  renderTopBar();
+  showToast(`🔥 Đã khôi phục streak ${state.streak} ngày! (-${offer.cost}$)`);
+}
+
+function openStreakModal() {
+  const tier = getStreakTier(state.streak);
+  const todayProgress = Math.min(5, state.dailyHarvestCount);
+  const qualText = state.streakLastQualifiedDay === state.farmDay
+    ? "✓ Đã giữ streak hôm nay!"
+    : `Hôm nay: ${todayProgress}/5 nông sản`;
+
+  $("streakModalStatus").textContent = `Hiện tại: ${state.streak} ngày (${tier.name}) • ${qualText}`;
+
+  const listEl = $("streakTierList");
+  listEl.innerHTML = STREAK_TIERS.map((t) => {
+    const isCurrent = t.key === tier.key;
+    const imgSrc = resolvedStreakImages[t.key];
+    const iconHtml = imgSrc
+      ? `<img src="${imgSrc}" alt="${escapeHtml(t.name)}" />`
+      : `<span style="font-size:1.35rem;line-height:1;">${t.fallback}</span>`;
+    return `
+      <div class="streak-tier-row${isCurrent ? " active" : ""}">
+        <div class="tier-left">
+          <span class="tier-icon">${iconHtml}</span>
+          <div>
+            <div>${escapeHtml(t.name)}</div>
+            <div style="font-size:0.73rem;color:var(--muted);">${escapeHtml(t.rangeText)}</div>
+          </div>
+        </div>
+        <span class="tier-bonus${t.bonusPct === 0 ? " zero" : ""}">
+          ${t.bonusPct > 0 ? `+${t.bonusPct}% tiền nông sản` : "Cơ bản (+0%)"}
+        </span>
+      </div>
+    `;
+  }).join("");
+
+  const inlineBox = $("streakRestoreInlineBox");
+  if (state.missedStreakOffer && state.missedStreakOffer.offeredOnDay === state.farmDay) {
+    const off = state.missedStreakOffer;
+    inlineBox.style.display = "block";
+    $("streakRestoreInlineText").innerHTML = `Bạn đã bỏ lỡ streak <strong>${off.lostStreak} ngày</strong> (${off.missedDays} ngày). Tiêu hao <strong>${off.cost}$</strong> để khôi phục?`;
+    $("streakRestoreInlineBtn").textContent = `Khôi phục Streak (-${off.cost}$) • Hiện có ${state.money}$`;
+    $("streakRestoreInlineBtn").disabled = state.money < off.cost;
+  } else {
+    inlineBox.style.display = "none";
+  }
+
+  $("streakModal").classList.add("show");
+}
+
+function renderTopBar() {
+  $("moneyText").textContent = `${state.money}$`;
+  const tier = getStreakTier(state.streak);
+  const badgeEl = $("topStreakBadge");
+  const imgSrc = resolvedStreakImages[tier.key];
+  if (imgSrc) {
+    badgeEl.innerHTML = `<img src="${imgSrc}" alt="${escapeHtml(tier.name)}" />`;
+  } else {
+    badgeEl.textContent = tier.fallback;
+  }
+  $("topStreakText").textContent = `${state.streak} ngày`;
+
+  const bonusEl = $("topStreakBonus");
+  if (tier.bonusPct > 0) {
+    bonusEl.style.display = "inline-block";
+    bonusEl.textContent = `+${tier.bonusPct}%`;
+  } else {
+    bonusEl.style.display = "none";
+  }
+}
+
+function normalizeHomophones(rawH) {
+  if (Array.isArray(rawH)) {
+    return rawH.map((s) => String(s ?? "").trim()).filter(Boolean);
+  }
+  if (typeof rawH === "string") {
+    return rawH
+      .split(/[,;|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function normalizePhraseEntry(entry) {
+  if (Array.isArray(entry)) {
+    const en = String(entry[0] ?? "").trim();
+    const pIpa = String(entry[1] ?? "").trim();
+    const vi = String(entry[2] ?? "").trim();
+    return en ? [en, pIpa, vi] : null;
+  }
+  if (typeof entry === "string") {
+    const en = entry.trim();
+    return en ? [en, "", ""] : null;
+  }
+  if (entry && typeof entry === "object") {
+    const en = String(
+      entry.en ?? entry.EN ?? entry.En ?? entry.phrase ?? entry.sentence ?? entry.text ?? entry.example ?? ""
+    ).trim();
+    const pIpa = String(
+      entry.pIpa ?? entry.p_ipa ?? entry.phraseIpa ?? entry.ipa ?? entry.IPA ?? entry.phonetic ?? ""
+    ).trim();
+    const vi = String(
+      entry.vi ?? entry.VI ?? entry.Vi ?? entry.meaning ?? entry.translation ?? ""
+    ).trim();
+    return en ? [en, pIpa, vi] : null;
+  }
+  return null;
+}
+
+function extractPhrasesFromWordItem(wItem) {
+  if (!wItem || typeof wItem !== "object") return [];
+
+  const rawList = Array.isArray(wItem.p)
+    ? wItem.p
+    : Array.isArray(wItem.phrases)
+      ? wItem.phrases
+      : Array.isArray(wItem.sentences)
+        ? wItem.sentences
+        : Array.isArray(wItem.examples)
+          ? wItem.examples
+          : null;
+
+  if (rawList) {
+    return rawList.map(normalizePhraseEntry).filter(Boolean);
+  }
+
+  const directEn = String(
+    wItem.en ?? wItem.EN ?? wItem.En ?? wItem.phrase ?? wItem.sentence ?? ""
+  ).trim();
+  if (directEn) {
+    const directIpa = String(wItem.pIpa ?? wItem.p_ipa ?? wItem.phraseIpa ?? "").trim();
+    const directVi = String(wItem.vi ?? wItem.VI ?? wItem.Vi ?? "").trim();
+    return [[directEn, directIpa, directVi]];
+  }
+
+  return [];
+}
+
+function normalizeWordsList(rawWords, phonemeLevelPhrases) {
+  const source = Array.isArray(rawWords) ? rawWords : [];
+  const wordMap = new Map();
+
+  source.forEach((wItem) => {
+    if (typeof wItem === "string") {
+      const w = wItem.trim();
+      if (!w) return;
+      const key = w.toLowerCase();
+      if (!wordMap.has(key)) {
+        wordMap.set(key, { w, t: "", h: [], p: [], m: "" });
+      }
+      return;
+    }
+    if (!wItem || typeof wItem !== "object") return;
+
+    const w = String(wItem.w ?? wItem.word ?? "").trim();
+    if (!w) return;
+
+    const key = w.toLowerCase();
+    const t = String(wItem.t ?? wItem.ipa ?? wItem.wordIpa ?? "").trim();
+    const m = String(wItem.m ?? wItem.meaning ?? wItem.viMeaning ?? "").trim();
+    const h = normalizeHomophones(wItem.h ?? wItem.homophones);
+    const extractedP = extractPhrasesFromWordItem(wItem);
+
+    if (!wordMap.has(key)) {
+      wordMap.set(key, { w, t, h: [...h], p: [], m });
+    }
+
+    const bucket = wordMap.get(key);
+    if (!bucket.t && t) bucket.t = t;
+    if (!bucket.m && m) bucket.m = m;
+    h.forEach((hom) => {
+      if (!bucket.h.includes(hom)) bucket.h.push(hom);
+    });
+
+    extractedP.forEach((ph) => {
+      const dup = bucket.p.some((existing) => existing[0].toLowerCase() === ph[0].toLowerCase());
+      if (!dup) bucket.p.push(ph);
+    });
+  });
+
+  const words = Array.from(wordMap.values());
+
+  if (Array.isArray(phonemeLevelPhrases) && phonemeLevelPhrases.length && words.length) {
+    const normalizedTopPhrases = phonemeLevelPhrases
+      .map(normalizePhraseEntry)
+      .filter(Boolean);
+    const hasAnyWordPhrase = words.some((w) => w.p.length > 0);
+    if (!hasAnyWordPhrase && normalizedTopPhrases.length) {
+      normalizedTopPhrases.forEach((ph) => {
+        const lowerEn = ph[0].toLowerCase();
+        const matched = words.find((w) => lowerEn.includes(w.w.toLowerCase())) || words[0];
+        matched.p.push(ph);
+      });
+    }
+  }
+
+  return words;
+}
+
+function normalizePhonemesPayload(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.phonemes)
+      ? raw.phonemes
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
+
+  return list
+    .filter((item) => item && typeof item === "object")
+    .map((item, idx) => {
+      const id = Number(item.id) || idx + 1;
+      const ipa = String(item.ipa || "").trim();
+      const rawWords = Array.isArray(item.words)
+        ? item.words
+        : Array.isArray(item.rows)
+          ? item.rows
+          : [];
+      const phonemeLevelPhrases = Array.isArray(item.phrases)
+        ? item.phrases
+        : Array.isArray(item.sentences)
+          ? item.sentences
+          : [];
+      const words = normalizeWordsList(rawWords, phonemeLevelPhrases);
+      const apiTip = String(
+        item.tip ?? item.meo ?? item.note ?? item.khauHinh ?? ""
+      ).trim();
+
+      return {
+        ...item,
+        id,
+        ipa,
+        ukNote: String(item.ukNote || "").trim(),
+        category: String(item.category || "consonant").trim(),
+        voicing: String(item.voicing || "").trim(),
+        tip: apiTip || getFallbackTip(ipa, id),
+        words,
+      };
+    });
+}
+
+async function loadPhonemesFromJson() {
+  state.isLoadingData = true;
+  state.loadError = null;
+  renderAll();
+
+  try {
+    const res = await fetch(PHONEMES_JSON_URL, {
+      method: "GET",
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const raw = await res.json();
+    const list = normalizePhonemesPayload(raw);
+    if (!list.length) {
+      throw new Error("File ./phonemes.json trả về danh sách rỗng hoặc sai cấu trúc.");
+    }
+
+    const randomSelections = buildRandomSessionSelections(list);
+    state.phonemes = list;
+    state.activeWordIdx = randomSelections.wordMap;
+    state.activePhraseIdxByPhoneme = randomSelections.phraseMap;
+    state.selectedId = list[0].id;
+    state.isLoadingData = false;
+    state.loadError = null;
+    renderAll();
+
+    checkNewFarmDayRollover();
+  } catch (err) {
+    state.phonemes = [];
+    state.selectedId = null;
+    state.isLoadingData = false;
+    state.loadError = err?.message || "Không thể tải dữ liệu âm từ ./phonemes.json.";
+    renderAll();
+  }
+}
+
+function getSelectedPhoneme() {
+  if (!state.phonemes.length) return null;
+  return state.phonemes.find((p) => p.id === state.selectedId) || state.phonemes[0];
+}
+
+function getActiveWord(p) {
+  if (!p || !Array.isArray(p.words) || !p.words.length) {
+    return { w: "", t: "", h: [], p: [], m: "" };
+  }
+  const idx = state.activeWordIdx[p.id] ?? 0;
+  return p.words[idx] || p.words[0];
+}
+
+function getCurrentTarget() {
+  const phoneme = getSelectedPhoneme();
+  if (!phoneme) return null;
+  const wordObj = getActiveWord(phoneme);
+  const phrases = wordObj.p || [];
+
+  if (state.practiceLevel === "phrase" && phrases.length > 0) {
+    const rawIdx = state.activePhraseIdxByPhoneme[phoneme.id] ?? 0;
+    const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
+    const [en, pIpa, vi] = phrases[safeIdx];
+    return {
+      level: "phrase",
+      isIsolatedPhoneme: false,
+      isPhrase: true,
+      phraseIdx: safeIdx,
+      text: en,
+      speakText: en,
+      ipa: pIpa || "",
+      vi: vi || "",
+      targetWord: wordObj.w,
+      homophones: [],
+      phoneme,
+      wordObj,
+      silenceMs: 1000,
+    };
+  }
+
+  if (state.practiceLevel === "word") {
+    return {
+      level: "word",
+      isIsolatedPhoneme: false,
+      isPhrase: false,
+      phraseIdx: null,
+      text: wordObj.w,
+      speakText: wordObj.w,
+      ipa: wordObj.t,
+      vi: "",
+      targetWord: wordObj.w,
+      homophones: wordObj.h || [],
+      phoneme,
+      wordObj,
+      silenceMs: 1000,
+    };
+  }
+
+  return {
+    level: "phoneme",
+    isIsolatedPhoneme: true,
+    isPhrase: false,
+    phraseIdx: null,
+    text: phoneme.ipa,
+    speakText: PHONEME_TTS_MAP[phoneme.ipa] || wordObj.w,
+    ipa: phoneme.ipa,
+    vi: "",
+    targetWord: wordObj.w,
+    homophones: [],
+    phoneme,
+    wordObj,
+    silenceMs: 1000,
+  };
+}
+
+function setPracticeLevel(level, phraseIdx = null) {
+  state.practiceLevel = level;
+  if (level === "phrase" && phraseIdx !== null) {
+    state.activePhraseIdxByPhoneme[state.selectedId] = phraseIdx;
+  }
+  clearResult();
+  renderBigCard();
+}
+
+function selectWordForPhoneme(wordIdx) {
+  const p = getSelectedPhoneme();
+  if (!p || !p.words[wordIdx]) return;
+  state.activeWordIdx[p.id] = wordIdx;
+  const wObj = p.words[wordIdx];
+  const pLen = wObj && Array.isArray(wObj.p) ? wObj.p.length : 0;
+  state.activePhraseIdxByPhoneme[p.id] = pLen > 0 ? Math.floor(Math.random() * pLen) : 0;
+  clearResult();
+  renderAll();
+}
+
+function selectPhoneme(id, popEnter = false) {
+  state.selectedId = id;
+  clearResult();
+  renderAll();
+
+  if (popEnter) {
+    const card = $("focusCard");
+    card.classList.remove("card-enter");
+    void card.offsetWidth;
+    card.classList.add("card-enter");
+  }
+}
+
+function switchPhoneme(direction, popEnter = true) {
+  const total = state.phonemes.length;
+  if (!total) return;
+  const curIdx = Math.max(0, state.phonemes.findIndex((p) => p.id === state.selectedId));
+  const nextIdx = (((curIdx + direction) % total) + total) % total;
+  selectPhoneme(state.phonemes[nextIdx].id, popEnter);
+}
+
+// direction = +1 (swipe left -> next card) | direction = -1 (swipe right -> prev card)
+function tossAndSwitchPhoneme(direction) {
+  if (state.isSwiping || state.isRecording || !state.phonemes.length) return;
+  state.isSwiping = true;
+  const card = $("focusCard");
+  const overlay = $("cardSwipeOverlay");
+
+  overlay.style.transition = "background-color 0.18s ease-out";
+  overlay.style.backgroundColor = direction > 0
+    ? "rgba(56, 189, 248, 0.26)"
+    : "rgba(167, 139, 250, 0.26)";
+
+  card.style.transition = "transform 0.32s ease-in, opacity 0.24s ease-in";
+  card.style.transform = `translate(${direction > 0 ? -720 : 720}px, 16px) rotate(${direction > 0 ? -24 : 24}deg)`;
+  card.style.opacity = "0";
+
+  setTimeout(() => {
+    card.style.transition = "none";
+    card.style.transform = "translate(0px, 0px) rotate(0deg)";
+    card.style.opacity = "1";
+    overlay.style.transition = "none";
+    overlay.style.backgroundColor = "transparent";
+    state.isSwiping = false;
+    switchPhoneme(direction, true);
+  }, 245);
+}
+
+function renderProgress() {
+  const total = state.phonemes.length;
+  const count = state.mastered.size;
+  const goldCount = state.goldStars.size;
+  const pct = total > 0 ? Math.min(100, Math.max(0, (count / total) * 100)) : 0;
+
+  $("progressText").textContent = `${count}/${total}`;
+
+  const bloomLayer = $("roadBloomLayer");
+  if (bloomLayer) {
+    const rightInset = Math.max(0, Math.min(100, 100 - pct));
+    const clipVal = `inset(0 ${rightInset}% 0 0)`;
+    bloomLayer.style.clipPath = clipVal;
+    bloomLayer.style.webkitClipPath = clipVal;
+  }
+
+  const allTab = document.querySelector('#categoryTabs .tab[data-cat="all"]');
+  if (allTab) allTab.textContent = `Tất cả (${total})`;
+
+  const truck = $("truckMover");
+  if (truck && !state.isHarvestReturning) {
+    truck.style.left = `clamp(15px, ${pct}%, calc(100% - 15px))`;
+  }
+
+  const goldBadge = $("goldCountBadge");
+  if (goldCount > 0) {
+    goldBadge.style.display = "inline-flex";
+    goldBadge.textContent = `⭐${goldCount}`;
+  } else {
+    goldBadge.style.display = "none";
+  }
+}
+
+function highlightTargetWord(phrase, targetWord) {
+  const safePhrase = escapeHtml(phrase);
+  if (!targetWord) return safePhrase;
+  const escapedWord = targetWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`\\b(${escapedWord}[a-z']*)\\b`, "gi");
+  return safePhrase.replace(regex, "<mark>$1</mark>");
+}
+
+function renderBigCard() {
+  const p = getSelectedPhoneme();
+  const hasData = Boolean(p && !state.isLoadingData && !state.loadError);
+  $("recordBtn").disabled = !hasData;
+  $("prevPhonemeBtn").disabled = !hasData;
+  $("nextPhonemeBtn").disabled = !hasData;
+  $("toggleMasterBtn").disabled = !hasData;
+
+  if (state.isLoadingData) {
+    $("phonemeTabLabel").textContent = "⏳ ...";
+    $("stageBox").innerHTML = `<div style="padding:26px 10px;color:var(--muted);font-size:0.9rem;">Đang tải dữ liệu âm từ ./phonemes.json...</div>`;
+    return;
+  }
+
+  if (state.loadError || !p) {
+    $("phonemeTabLabel").textContent = "⚠️ Lỗi";
+    $("stageBox").innerHTML = `
+      <div style="padding:18px 10px;color:#fca5a5;font-size:0.86rem;">
+        Không tải được dữ liệu âm: ${escapeHtml(state.loadError || "Danh sách trống")}
+      </div>
+      <div class="stage-controls">
+        <button id="retryLoadBtn" class="btn" type="button">Tải lại dữ liệu</button>
+      </div>
+    `;
+    $("retryLoadBtn").addEventListener("click", loadPhonemesFromJson);
+    return;
+  }
+
+  const wordIdx = state.activeWordIdx[p.id] ?? 0;
+  const wObj = getActiveWord(p);
+  const phrases = wObj.p || [];
+  const mastered = state.mastered.has(p.id);
+  const isGold = mastered && state.goldStars.has(p.id);
+  const cropIcon = mastered ? getCropForPhoneme(p.id) : "🌱";
+
+  const focusCard = $("focusCard");
+  focusCard.classList.toggle("mastered", mastered);
+  focusCard.classList.toggle("gold-star", isGold);
+
+  $("phonemeTabLabel").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
+
+  const mBtn = $("toggleMasterBtn");
+  if (isGold) {
+    mBtn.textContent = `⭐ Đạt chuẩn`;
+    mBtn.className = "master-pill gold";
+  } else if (mastered) {
+    mBtn.textContent = `✓ Đã đạt`;
+    mBtn.className = "master-pill done";
+  } else {
+    mBtn.textContent = `○ Chưa đạt`;
+    mBtn.className = "master-pill";
+  }
+
+  document.querySelectorAll("#levelTabs .level-tab-btn").forEach((btn) => {
+    const lvl = btn.dataset.level;
+    btn.classList.toggle("active", lvl === state.practiceLevel);
+    if (lvl === "phrase") {
+      btn.disabled = phrases.length === 0;
+    }
+  });
+
+  const stageBox = $("stageBox");
+  const catLabel = p.category === "monophthong" ? "Nguyên âm đơn" : p.category === "diphthong" ? "Nguyên âm đôi" : "Phụ âm";
+  const vClass = p.voicing === "Nguyên âm" ? "vowel" : p.voicing === "Vô thanh" ? "voiceless" : "voiced";
+
+  if (state.practiceLevel === "phoneme") {
+    stageBox.innerHTML = `
+      <div class="stage-main-ipa">${escapeHtml(p.ipa)}</div>
+      <div class="tag-row">
+        <span class="tag">${catLabel}</span>
+        <span class="tag ${vClass}">${escapeHtml(p.voicing)}</span>
+        ${p.ukNote ? `<span class="tag">${escapeHtml(p.ukNote)}</span>` : ""}
+      </div>
+      ${p.tip ? `<div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+      <div class="stage-controls">
+        <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+        <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+      </div>
+    `;
+    $("listenNormalBtn").addEventListener("click", () => {
+      const t = getCurrentTarget();
+      speakText(t.speakText, 0.9);
+    });
+    $("listenSlowBtn").addEventListener("click", () => {
+      const t = getCurrentTarget();
+      speakText(t.speakText, 0.4);
+    });
+  } else if (state.practiceLevel === "word") {
+    const wordPillsHtml = p.words.map((item, idx) => {
+      const isAct = idx === wordIdx;
+      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}" data-widx="${idx}">${escapeHtml(item.w)}</button>`;
+    }).join("");
+
+    stageBox.innerHTML = `
+      <div class="phrase-pills" id="wordPills">${wordPillsHtml}</div>
+      <div class="stage-main-word">${escapeHtml(wObj.w)}</div>
+      <div class="stage-sub-ipa">${escapeHtml(wObj.t)}</div>
+      ${wObj.m ? `<div class="stage-sub-vi">${escapeHtml(wObj.m)}</div>` : ""}
+      ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+      <div class="stage-controls">
+        <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+        <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+      </div>
+    `;
+    $("wordPills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".phrase-pill-btn");
+      if (!btn) return;
+      selectWordForPhoneme(Number(btn.dataset.widx));
+    });
+    $("listenNormalBtn").addEventListener("click", () => speakText(wObj.w, 1.0));
+    $("listenSlowBtn").addEventListener("click", () => speakText(wObj.w, 0.4));
+  } else if (phrases.length === 0) {
+    stageBox.innerHTML = `
+      <div style="padding:18px 10px;color:var(--muted);font-size:0.88rem;">
+        Chưa có câu ví dụ (cột <strong>en</strong>) cho từ <strong>${escapeHtml(wObj.w || p.ipa)}</strong>.
+      </div>
+      <div class="stage-controls">
+        <button id="switchToWordBtn" class="btn" type="button">Chuyển sang Từ đơn</button>
+      </div>
+    `;
+    $("switchToWordBtn").addEventListener("click", () => setPracticeLevel("word"));
+  } else {
+    const rawIdx = state.activePhraseIdxByPhoneme[p.id] ?? 0;
+    const safeIdx = Math.max(0, Math.min(phrases.length - 1, rawIdx));
+    const [en, pIpa, vi] = phrases[safeIdx];
+    const pillsHtml = phrases.map((ph, idx) => {
+      const isPassed = state.masteredPhrases.has(normalizeForMatch(ph[0]));
+      const isAct = idx === safeIdx;
+      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}${isPassed ? " passed" : ""}" data-pidx="${idx}">${isPassed ? "✓ " : ""}Câu ${idx + 1}</button>`;
+    }).join("");
+
+    stageBox.innerHTML = `
+      <div class="phrase-pills" id="phrasePills">${pillsHtml}</div>
+      <div class="stage-main-phrase">${highlightTargetWord(en, wObj.w)}</div>
+      ${pIpa ? `<div class="stage-sub-ipa">${escapeHtml(pIpa)}</div>` : ""}
+      ${vi ? `<div class="stage-sub-vi">${escapeHtml(vi)}</div>` : ""}
+      ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+      <div class="stage-controls">
+        <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
+        <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
+      </div>
+    `;
+    $("phrasePills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".phrase-pill-btn");
+      if (!btn) return;
+      setPracticeLevel("phrase", Number(btn.dataset.pidx));
+    });
+    $("listenNormalBtn").addEventListener("click", () => speakText(en, 0.94));
+    $("listenSlowBtn").addEventListener("click", () => speakText(en, 0.4));
+  }
+
+  $("autoStopLabel").textContent = "Tự ngắt sau 1s im lặng cuối";
+  updateRecordButton(state.isRecording);
+
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === state.mode);
+  });
+}
+
+function renderGrid() {
+  if (state.isLoadingData) {
+    gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--muted);font-size:0.84rem;">Đang tải danh sách âm...</div>`;
+    return;
+  }
+  if (state.loadError) {
+    gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:#fca5a5;font-size:0.84rem;">Lỗi tải dữ liệu. Bấm "Tải lại dữ liệu" ở khung trên.</div>`;
+    return;
+  }
+  const q = state.search.trim().toLowerCase();
+  const filtered = state.phonemes.filter((p) => {
+    if (state.category === "unlearned" && state.mastered.has(p.id)) return false;
+    if (state.category !== "all" && state.category !== "unlearned" && p.category !== state.category) return false;
+    if (!q) return true;
+    return (
+      p.ipa.toLowerCase().includes(q) ||
+      p.tip.toLowerCase().includes(q) ||
+      p.words.some((item) => item.w.toLowerCase().includes(q))
+    );
+  });
+
+  gridEl.innerHTML = "";
+  if (!filtered.length) {
+    gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--muted);font-size:0.84rem;">Không có âm phù hợp.</div>`;
+    return;
+  }
+
+  filtered.forEach((p) => {
+    const wObj = getActiveWord(p);
+    const card = document.createElement("button");
+    card.type = "button";
+    const isSelected = p.id === state.selectedId;
+    const isMastered = state.mastered.has(p.id);
+    const isGold = isMastered && state.goldStars.has(p.id);
+    const justBloomed = state.justBloomedId === p.id;
+    card.className = `card${isSelected ? " selected" : ""}${isMastered ? " mastered" : ""}${isGold ? " gold-star" : ""}${justBloomed ? " just-bloomed" : ""}`;
+
+    const dotClass = p.voicing === "Nguyên âm" ? "v-vowel" : p.voicing === "Vô thanh" ? "v-voiceless" : "v-voiced";
+    const crop = isMastered ? getCropForPhoneme(p.id) : "🌱";
+    card.innerHTML = `
+      ${!isMastered ? `<span class="voicing-dot ${dotClass}"></span>` : ""}
+      ${isGold ? `<span class="star-badge">⭐</span>` : ""}
+      <span class="ipa-symbol">${escapeHtml(p.ipa)}</span>
+      <span class="crop-icon">${crop}</span>
+      <span class="card-word">${escapeHtml(wObj.w)}</span>
+    `;
+    card.addEventListener("click", () => {
+      selectPhoneme(p.id, true);
+      $("focusScene").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    gridEl.appendChild(card);
+  });
+
+  if (state.justBloomedId !== null) {
+    state.justBloomedId = null;
+  }
+}
+
+function renderAll() {
+  renderTopBar();
+  renderProgress();
+  renderBigCard();
+  renderGrid();
+}
+
+function markMastered(id, value = true, options = {}) {
+  if (state.isHarvestReturning) return;
+  const { score = null, withFx = false } = options;
+  const wasMastered = state.mastered.has(id);
+  const wasGold = state.goldStars.has(id);
+  let upgradedToGold = false;
+
+  if (value) {
+    state.mastered.add(id);
+    if (typeof score === "number" && score >= 90) {
+      state.goldStars.add(id);
+      if (!wasGold) upgradedToGold = true;
+    }
+    if (!wasMastered || upgradedToGold) {
+      state.justBloomedId = id;
+    }
+
+    if (!wasMastered) {
+      state.dailyHarvestCount += 1;
+      if (state.dailyHarvestCount >= 5 && state.streakLastQualifiedDay !== state.farmDay) {
+        const yesterdayKey = shiftDayKey(state.farmDay, -1);
+        if (state.streakLastQualifiedDay === yesterdayKey) {
+          state.streak += 1;
+        } else {
+          state.streak = 1;
+        }
+        state.streakLastQualifiedDay = state.farmDay;
+        showToast(`🔥 Đạt 5 nông sản hôm nay! Streak: ${state.streak} ngày`, 3200);
+      }
+      saveEconomyAndStreak();
+    }
+  } else {
+    state.mastered.delete(id);
+    state.goldStars.delete(id);
+  }
+
+  localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
+  localStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
+
+  if (value && withFx) {
+    const isGoldNow = state.goldStars.has(id);
+    triggerFarmHarvestFx(getCropForPhoneme(id), isGoldNow);
+  }
+
+  renderTopBar();
+  renderProgress();
+  renderBigCard();
+  renderGrid();
+
+  const total = state.phonemes.length;
+  if (value && total > 0 && state.mastered.size >= total) {
+    const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
+    setTimeout(() => {
+      runHarvestPayoutAndTruckReturn(
+        earned,
+        `Nông sản bội thu, mùa vụ này bán được ${earned}$`
+      );
+    }, 480);
+  }
+}
+
+function markPhrasePassed(phraseText) {
+  const k = normalizeForMatch(phraseText);
+  if (!k) return;
+  state.masteredPhrases.add(k);
+  localStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
+  renderBigCard();
+}
+
+function showResult(type, title, badge, bodyHtml, showAskAi = false) {
+  const card = $("resultCard");
+  card.className = "result-card show" + (type !== "neutral" ? " " + type : "");
+  $("resultTitle").innerHTML = title;
+  $("resultBadge").textContent = badge;
+  $("resultBody").innerHTML = bodyHtml;
+  $("askAiBtn").style.display = showAskAi && state.lastBlob ? "inline-flex" : "none";
+}
+
+function clearResult() {
+  $("resultCard").className = "result-card";
+  $("audioPlayback").style.display = "none";
+  $("askAiBtn").style.display = "none";
+}
+
+registerSpeechHooks({
+  getCurrentTarget,
+  markMastered,
+  markPhrasePassed,
+  showResult,
+  clearResult,
+});
+
+// Tinder / Page-turn Card Swipe Gesture:
+// Swipe Left (dx < 0) -> Next phoneme (+1) | Swipe Right (dx > 0) -> Prev phoneme (-1)
+(function setupCardSwipe() {
+  const card = $("focusCard");
+  const overlay = $("cardSwipeOverlay");
+  let startX = 0;
+  let startY = 0;
+  let currentX = 0;
+  let currentY = 0;
+  let isDragging = false;
+  let horizontalLocked = false;
+
+  card.addEventListener("pointerdown", (e) => {
+    if (state.isRecording || state.isSwiping || !state.phonemes.length) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const interactive = e.target.closest("button, input, select, audio, a, label");
+    if (interactive) return;
+
+    isDragging = true;
+    horizontalLocked = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    currentX = startX;
+    currentY = startY;
+  });
+
+  card.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    currentX = e.clientX;
+    currentY = e.clientY;
+    const dx = currentX - startX;
+    const dy = currentY - startY;
+
+    if (!horizontalLocked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+        isDragging = false;
+        return;
+      }
+      if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+        horizontalLocked = true;
+        try { card.setPointerCapture(e.pointerId); } catch {}
+        card.style.transition = "none";
+        overlay.style.transition = "none";
+      } else {
+        return;
+      }
+    }
+
+    e.preventDefault();
+    const rotate = dx * 0.05;
+    card.style.transform = `translate(${dx}px, ${dy * 0.25}px) rotate(${rotate}deg)`;
+
+    const opacity = Math.min(Math.hypot(dx, dy) / 100, 0.35);
+    if (dx < 0) {
+      overlay.style.backgroundColor = `rgba(56, 189, 248, ${opacity})`;
+    } else {
+      overlay.style.backgroundColor = `rgba(167, 139, 250, ${opacity})`;
+    }
+  });
+
+  function finishSwipe(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    if (horizontalLocked) {
+      try { card.releasePointerCapture(e.pointerId); } catch {}
+    }
+
+    const dx = currentX - startX;
+    if (horizontalLocked && Math.abs(dx) >= 58) {
+      tossAndSwitchPhoneme(dx < 0 ? 1 : -1);
+      return;
+    }
+
+    card.style.transition = "transform 0.35s cubic-bezier(0.22, 1.35, 0.36, 1)";
+    card.style.transform = "translate(0px, 0px) rotate(0deg)";
+    overlay.style.transition = "background-color 0.25s ease-out";
+    overlay.style.backgroundColor = "transparent";
+  }
+
+  card.addEventListener("pointerup", finishSwipe);
+  card.addEventListener("pointercancel", finishSwipe);
+})();
+
+(function lockBrowserSwipeMistakes() {
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    const x = e.touches[0].clientX;
+    const edgeZone = 26;
+    if (x <= edgeZone || x >= window.innerWidth - edgeZone) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  let lastTouchY = 0;
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 1) {
+      lastTouchY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 1) return;
+    const curY = e.touches[0].clientY;
+    const dy = curY - lastTouchY;
+    lastTouchY = curY;
+
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    if (scrollTop <= 0 && dy > 0 && !e.target.closest(".modal-box")) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+})();
+
+// ---------------------------------------------------------
+// Event Wiring
+// ---------------------------------------------------------
+$("prevPhonemeBtn").addEventListener("click", () => switchPhoneme(-1, true));
+$("nextPhonemeBtn").addEventListener("click", () => switchPhoneme(1, true));
+
+$("toggleMasterBtn").addEventListener("click", () => {
+  const p = getSelectedPhoneme();
+  if (!p) return;
+  const nextVal = !state.mastered.has(p.id);
+  markMastered(p.id, nextVal, { withFx: nextVal });
+});
+
+$("levelTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".level-tab-btn");
+  if (!btn || btn.disabled) return;
+  setPracticeLevel(btn.dataset.level);
+});
+
+$("modeSwitch").addEventListener("click", (e) => {
+  const btn = e.target.closest(".mode-btn");
+  if (!btn) return;
+  state.mode = btn.dataset.mode;
+  localStorage.setItem(STORAGE.mode, state.mode);
+  renderBigCard();
+});
+
+$("recordBtn").addEventListener("click", () => {
+  if (state.isRecording) {
+    stopRecording(true);
+  } else {
+    startRecording();
+  }
+});
+
+$("askAiBtn").addEventListener("click", async () => {
+  if (!state.lastBlob) return;
+  const target = getCurrentTarget();
+  if (!target) return;
+  $("askAiBtn").disabled = true;
+  $("askAiBtn").textContent = "Đang hỏi AI...";
+  try {
+    const aiRes = await gradeWithAI(state.lastBlob, target);
+    const score = Number(aiRes.score) || 0;
+    const passed = typeof aiRes.passed === "boolean" ? aiRes.passed : score >= 72;
+    const isGold = passed && score >= 90;
+
+    if (passed) {
+      if (target.isPhrase) markPhrasePassed(target.text);
+      markMastered(target.phoneme.id, true, { score, withFx: true });
+    } else {
+      triggerFarmHarvestFx(getCropForPhoneme(target.phoneme.id), false, { failed: true });
+    }
+
+    const rType = isGold ? "gold" : passed ? "pass" : "fail";
+    const rTitle = isGold
+      ? `⭐ AI soi kỹ: Đạt chuẩn (${score}/100)`
+      : passed
+        ? `✓ AI soi kỹ: Đạt (${score}/100)`
+        : `Chưa đạt (${score}/100)`;
+
+    showResult(
+      rType,
+      rTitle,
+      "Gemini AI",
+      `${escapeHtml(aiRes.feedback || "")}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}`,
       false
     );
-  } else {
-    triggerWeedFailFx();
-    appHooks.showResult(
-      "fail",
-      `❌ Chưa khớp "${escapeHtml(target.text)}"`,
-      "Trình duyệt",
-      `Máy nghe thành <strong>"${escapeHtml(sr.heard)}"</strong>. Hãy thử lại hoặc chuyển sang <strong>Hybrid / Chấm AI</strong>.`
-    );
+  } catch (err) {
+    showResult("error", "Không gọi được AI", "Lỗi", escapeHtml(err?.message || "Lỗi kết nối máy chủ."), false);
+  } finally {
+    $("askAiBtn").disabled = false;
+    $("askAiBtn").textContent = "Nhờ AI soi kỹ";
   }
-}
+});
 
-async function handleRecordingFinished(target, effectiveMode, sessionId = state.recSessionId) {
-  if (sessionId !== state.recSessionId) return;
-  setMeterText("Ấn để đọc");
-  const rawBlob = new Blob(state.audioChunks, { type: state.audioMimeType || "audio/webm" });
+$("categoryTabs").addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  state.category = tab.dataset.cat;
+  document.querySelectorAll("#categoryTabs .tab").forEach((t) => t.classList.toggle("active", t === tab));
+  renderGrid();
+});
 
-  const { hasSpeech, blob: cleanBlob } = await analyzeAndTrimAudio(rawBlob);
+$("searchInput").addEventListener("input", (e) => {
+  state.search = e.target.value;
+  renderGrid();
+});
 
-  if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
-  state.lastBlob = cleanBlob;
-  state.lastBlobUrl = URL.createObjectURL(cleanBlob);
+$("resetProgressBtn").addEventListener("click", () => {
+  if (!confirm("Huỷ đơn hàng hiện tại và đặt lại toàn bộ tiến độ 44 âm?")) return;
+  state.mastered.clear();
+  state.goldStars.clear();
+  state.masteredPhrases.clear();
+  localStorage.removeItem(STORAGE.mastered);
+  localStorage.removeItem(STORAGE.goldStars);
+  localStorage.removeItem(STORAGE.masteredPhrases);
+  clearResult();
+  renderAll();
+  showToast("Đã huỷ đơn và đặt lại tiến độ mùa vụ.");
+});
 
-  const audioEl = $("audioPlayback");
-  if (audioEl) {
-    audioEl.src = state.lastBlobUrl;
-    audioEl.style.display = "inline-block";
-  }
+// Streak Modal Listeners
+$("streakBtn").addEventListener("click", openStreakModal);
+$("closeStreakModalBtn").addEventListener("click", () => $("streakModal").classList.remove("show"));
+$("streakModal").addEventListener("click", (e) => {
+  if (e.target === $("streakModal")) $("streakModal").classList.remove("show");
+});
+$("streakRestoreInlineBtn").addEventListener("click", restoreMissedStreak);
 
-  if (!hasSpeech) {
-    cleanupSpeechRec();
-    triggerWeedFailFx();
-    appHooks.showResult(
-      "fail",
-      "🔇 Chưa nghe thấy giọng đọc",
-      "Micro • Im lặng",
-      "Chưa nghe thấy giọng đọc. Hãy đọc rõ gần micro rồi thử lại."
-    );
-    return;
-  }
+// Missed Streak Daily Prompt Listeners
+$("confirmRestoreStreakBtn").addEventListener("click", restoreMissedStreak);
+$("dismissMissedStreakBtn").addEventListener("click", () => {
+  $("missedStreakModal").classList.remove("show");
+});
+$("missedStreakModal").addEventListener("click", (e) => {
+  if (e.target === $("missedStreakModal")) $("missedStreakModal").classList.remove("show");
+});
 
-  if (effectiveMode === "ai") {
-    cleanupSpeechRec();
-    await gradeWithAI(cleanBlob, target);
-    return;
-  }
-
-  if (!state.speechResult && !state.speechEnded && SpeechRecognitionCls) {
-    const waitMax = target.isPhrase ? 500 : 380;
-    const tStart = performance.now();
-    while (!state.speechResult && !state.speechEnded && performance.now() - tStart < waitMax) {
-      await new Promise((r) => setTimeout(r, 50));
+// Farm, Truck & City Clickable Nodes -> Open Location Modal
+function bindLocationNode(el, type, tapClass = "node-tap") {
+  if (!el) return;
+  const trigger = () => {
+    pulseElement(el, tapClass);
+    openLocationModal(type);
+  };
+  el.addEventListener("click", trigger);
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      trigger();
     }
-  }
-  cleanupSpeechRec();
-
-  const sr = (state.speechResult && state.speechResult.heard)
-    ? state.speechResult
-    : state.speechInterimResult;
-
-  if (sr && sr.matched) {
-    const crop = getCropForPhoneme(target.phoneme.id);
-    appHooks.markMastered(target.phoneme.id, true, { withFx: true });
-    if (target.isPhrase) appHooks.markPhrasePassed(target.text);
-    const pct = Math.round((sr.confidence || 0.9) * 100);
-    appHooks.showResult(
-      "pass",
-      `✅ Thu hoạch ${crop}! ("${escapeHtml(sr.heard)}")`,
-      `Hybrid • ${pct}%`,
-      `Khớp nhanh <strong>${escapeHtml(target.text)}</strong>. Bấm <strong>Nhờ AI soi kỹ</strong> để săn ⭐ Sao Vàng (≥90 điểm).`,
-      true
-    );
-  } else {
-    await gradeWithAI(cleanBlob, target);
-  }
+  });
 }
 
-export function updateRecordButton(recording) {
-  const btn = $("recordBtn");
-  const label = $("recordLabel");
-  if (!btn || !label) return;
-  const target = appHooks.getCurrentTarget();
-  btn.classList.toggle("recording", Boolean(recording));
-  btn.classList.toggle("phrase-mode", Boolean(target && target.isPhrase && !recording));
-  const iconEl = $("recordIcon");
-  if (iconEl) iconEl.textContent = recording ? "⏹️" : "";
-  label.textContent = recording ? "Đang thu... (Bấm dừng)" : "Ấn để đọc";
-}
+bindLocationNode($("farmStartNode"), "farm", "node-tap");
+bindLocationNode($("truckMover"), "truck", "truck-tap");
+bindLocationNode($("cityEndNode"), "city", "node-tap");
+
+$("closeLocationModalBtn").addEventListener("click", () => {
+  $("locationModal").classList.remove("show");
+});
+$("locationModal").addEventListener("click", (e) => {
+  if (e.target === $("locationModal")) $("locationModal").classList.remove("show");
+});
+
+// Periodic 07:00 AM rollover check
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.phonemes.length) {
+    checkNewFarmDayRollover();
+  }
+});
+setInterval(() => {
+  if (state.phonemes.length) {
+    checkNewFarmDayRollover();
+  }
+}, 60000);
+
+// Initialize
+initCustomVisualAssets(renderTopBar, () => {
+  const modal = $("locationModal");
+  if (!modal || !modal.classList.contains("show")) return;
+  const title = $("locationModalTitle")?.textContent || "";
+  if (title.includes("Nông trại")) openLocationModal("farm");
+  else if (title.includes("Xe chở")) openLocationModal("truck");
+  else if (title.includes("Thành phố")) openLocationModal("city");
+});
+initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
+initVoices();
+loadPhonemesFromJson();

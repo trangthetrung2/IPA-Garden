@@ -2,7 +2,6 @@ import { STORAGE, FARM_CROPS, STREAK_TIERS } from "./config.js";
 
 export const resolvedStreakImages = {};
 
-// Tính ngày nông trại bắt đầu từ 07:00 sáng theo giờ địa phương
 export function getFarmDayKey(date = new Date()) {
   const shifted = new Date(date.getTime() - 7 * 60 * 60 * 1000);
   const y = shifted.getFullYear();
@@ -34,7 +33,6 @@ export function getStreakTier(streakVal) {
   return STREAK_TIERS.find((t) => s >= t.min && s <= t.max) || STREAK_TIERS[0];
 }
 
-// Random sẵn từ đơn và câu cho toàn bộ 44 âm mỗi lần mở/tải lại trang
 export function buildRandomSessionSelections(phonemes) {
   const wordMap = {};
   const phraseMap = {};
@@ -59,12 +57,26 @@ export function loadSavedJson(key, fallback) {
   }
 }
 
+function createDefaultOwnedSet(storageKey, defaultId) {
+  const saved = loadSavedJson(storageKey, null);
+  if (!Array.isArray(saved) || saved.length === 0) {
+    return new Set([defaultId]);
+  }
+  const set = new Set(saved);
+  set.add(defaultId);
+  return set;
+}
+
+const ownedFarmsSet = createDefaultOwnedSet(STORAGE.ownedFarms, "farm1");
+const ownedTrucksSet = createDefaultOwnedSet(STORAGE.ownedTrucks, "truck1");
+const ownedCitiesSet = createDefaultOwnedSet(STORAGE.ownedCities, "city1");
+
 export const state = {
   phonemes: [],
   isLoadingData: true,
   loadError: null,
   selectedId: null,
-  practiceLevel: "phoneme", // Khóa tab khi đổi âm: "phoneme" | "word" | "phrase"
+  practiceLevel: "phoneme",
   activeWordIdx: {},
   activePhraseIdxByPhoneme: {},
   category: "all",
@@ -80,12 +92,12 @@ export const state = {
   streakLastQualifiedDay: localStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
   missedStreakOffer: loadSavedJson(STORAGE.missedStreakOffer, null),
   missedPromptShownDay: localStorage.getItem(STORAGE.missedPromptShownDay) || null,
-  ownedFarms: new Set(loadSavedJson(STORAGE.ownedFarms, [])),
-  ownedTrucks: new Set(loadSavedJson(STORAGE.ownedTrucks, [])),
-  ownedCities: new Set(loadSavedJson(STORAGE.ownedCities, [])),
-  selectedFarm: localStorage.getItem(STORAGE.selectedFarm) || null,
-  selectedTruck: localStorage.getItem(STORAGE.selectedTruck) || null,
-  selectedCity: localStorage.getItem(STORAGE.selectedCity) || null,
+  ownedFarms: ownedFarmsSet,
+  ownedTrucks: ownedTrucksSet,
+  ownedCities: ownedCitiesSet,
+  selectedFarm: localStorage.getItem(STORAGE.selectedFarm) || "farm1",
+  selectedTruck: localStorage.getItem(STORAGE.selectedTruck) || "truck1",
+  selectedCity: localStorage.getItem(STORAGE.selectedCity) || "city1",
   isHarvestReturning: false,
   justBloomedId: null,
   cfHealth: { checked: false, available: false, configured: false, model: "" },
@@ -152,22 +164,19 @@ export function saveEconomyAndStreak() {
 }
 
 export function saveOwnedAndSelected() {
+  state.ownedFarms.add("farm1");
+  state.ownedTrucks.add("truck1");
+  state.ownedCities.add("city1");
+
   localStorage.setItem(STORAGE.ownedFarms, JSON.stringify([...state.ownedFarms]));
   localStorage.setItem(STORAGE.ownedTrucks, JSON.stringify([...state.ownedTrucks]));
   localStorage.setItem(STORAGE.ownedCities, JSON.stringify([...state.ownedCities]));
 
   if (state.selectedFarm) localStorage.setItem(STORAGE.selectedFarm, state.selectedFarm);
-  else localStorage.removeItem(STORAGE.selectedFarm);
-
   if (state.selectedTruck) localStorage.setItem(STORAGE.selectedTruck, state.selectedTruck);
-  else localStorage.removeItem(STORAGE.selectedTruck);
-
   if (state.selectedCity) localStorage.setItem(STORAGE.selectedCity, state.selectedCity);
-  else localStorage.removeItem(STORAGE.selectedCity);
 }
 
-// Công thức tính tiền mùa vụ:
-// (Số âm hoàn thành + sao vàng * 2), đủ 44 âm bonus +50%, nhân thêm % thưởng Streak
 export function calculateHarvestPayout(masteredCount, goldCount, totalCount = 44, streakVal = state.streak) {
   if (masteredCount <= 0) return 0;
   const base = masteredCount + goldCount * 2;

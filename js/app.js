@@ -74,19 +74,19 @@ function openLocationModal(type) {
   if (type === "farm") {
     titleEl.textContent = "🏡 Nông trại IPA";
     statusEl.innerHTML = `
-      <div>Vườn ươm hiện tại: <strong>${count}/${total}</strong> nông sản (⭐ ${goldCount}) • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div>Vườn ươm hiện tại: <strong>${count}/${total}</strong> nông sản (⭐ ${goldCount})</div>
       <div style="font-size:0.78rem;color:#cbd5e1;">Mỗi âm đạt sẽ nở thành một loại nông sản trên luống đất và dọc con đường tới thành phố.</div>
     `;
   } else if (type === "truck") {
     titleEl.textContent = "🚚 Xe chở nông sản";
     statusEl.innerHTML = `
-      <div>Hàng trên xe: <strong>${count}/${total}</strong> nông sản • Tạm tính: <strong style="color:#fde047;">${estPayout}$</strong> • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div>Hàng trên xe: <strong>${count}/${total}</strong> nông sản • Tạm tính: <strong style="color:#fde047;">${estPayout}$</strong></div>
       <div style="font-size:0.78rem;color:#cbd5e1;">Đạt đủ ${total}/${total} âm (hoặc qua 07:00 sáng hôm sau), xe sẽ chạy về quê nhận tiền.</div>
     `;
   } else {
     titleEl.textContent = "🏙️ Chợ Thành phố";
     statusEl.innerHTML = `
-      <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ • Tiền: <strong style="color:#fde047;">${state.money}$</strong></div>
+      <div>Thưởng bội thu: <strong style="color:#4ade80;">+50%</strong> giá trị toàn bộ mùa vụ</div>
       <div style="font-size:0.78rem;color:#cbd5e1;">Chở đủ ${total}/${total} nông sản tới thành phố để nhận thưởng tối đa cùng hệ số hạng Streak.</div>
     `;
   }
