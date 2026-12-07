@@ -1,46 +1,67 @@
 export const PHONEMES_JSON_URL = "./phonemes.json";
 
-export const ASSET_FOLDERS = {
-  farm: "./asset/farm",
-  truck: "./asset/truck",
-  city: "./asset/city",
-  streak: "./streak",
-};
+// 44 loài hoa & trái cây độc nhất cho 44 âm (không trùng lặp)
+export const FARM_CROPS = ["🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑", "🍉", "🍍", "🥭", "🫐", "🌹", "🌷", "🪷", "🌼", "🌺", "🍒", "🥝", "🍋", "🍌", "🍐", "🍏", "🍈", "🥥", "🍅", "🍆", "🥑", "🌽", "🥕", "🫑", "🥒", "🥦", "🍄", "🌰", "🥜", "🫛", "🫚", "🧅", "🧄", "🥔", "🍠", "💐", "🪻", "🏵️"];
 
-export const DEFAULT_EQUIPPED_ASSETS = {
-  farm: "farm1",
-  truck: "truck1",
-  city: "city1",
-  pass: null,
-};
-
-export const FARM_CROPS = [
-  "🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑", "🍉", "🍍", "🥭", "🫐",
-  "🌹", "🌷", "🪷", "🌼", "🌺", "🍒", "🥝", "🍋", "🍌", "🍐", "🍏",
-  "🍈", "🥥", "🍅", "🍆", "🥑", "🌽", "🥕", "🫑", "🥒", "🥦", "🍄",
-  "🌰", "🥜", "🫛", "🫚", "🧅", "🧄", "🥔", "🍠", "💐", "🪻", "🏵️"
-];
-
+// 6 hạng Streak (hình đặt trong thư mục streak/)
 export const STREAK_TIERS = [
-  { key: "bronze",   name: "Huy hiệu Đồng",      min: 0,   max: 4,        rangeText: "0 – 4 ngày",   bonusPct: 0,  fallback: "🥉" },
-  { key: "silver",   name: "Huy hiệu Bạc",       min: 5,   max: 14,       rangeText: "5 – 14 ngày",  bonusPct: 3,  fallback: "🥈" },
-  { key: "gold",     name: "Huy hiệu Vàng",      min: 15,  max: 29,       rangeText: "15 – 29 ngày", bonusPct: 7,  fallback: "🥇" },
-  { key: "platinum", name: "Huy hiệu Bạch Kim",  min: 30,  max: 59,       rangeText: "30 – 59 ngày", bonusPct: 12, fallback: "💠" },
-  { key: "emerald",  name: "Huy hiệu Lục Bảo",   min: 60,  max: 99,       rangeText: "60 – 99 ngày", bonusPct: 20, fallback: "❇️" },
-  { key: "diamond",  name: "Huy hiệu Kim Cương", min: 100, max: Infinity, rangeText: "100+ ngày",    bonusPct: 35, fallback: "💎" },
+  { key: "bronze",   name: "Huy hiệu Đồng",     min: 0,   max: 4,        rangeText: "0 – 4 ngày",   bonusPct: 0,  fallback: "🥉" },
+  { key: "silver",   name: "Huy hiệu Bạc",      min: 5,   max: 14,       rangeText: "5 – 14 ngày",  bonusPct: 3,  fallback: "🥈" },
+  { key: "gold",     name: "Huy hiệu Vàng",     min: 15,  max: 29,       rangeText: "15 – 29 ngày", bonusPct: 7,  fallback: "🥇" },
+  { key: "platinum", name: "Huy hiệu Bạch Kim", min: 30,  max: 59,       rangeText: "30 – 59 ngày", bonusPct: 12, fallback: "💠" },
+  { key: "emerald",  name: "Huy hiệu Lục Bảo",  min: 60,  max: 99,       rangeText: "60 – 99 ngày", bonusPct: 20, fallback: "❇️" },
+  { key: "diamond",  name: "Huy hiệu Kim Cương",min: 100, max: Infinity, rangeText: "100+ ngày",    bonusPct: 35, fallback: "💎" },
 ];
 
+// Phát âm thuần cho từng âm riêng khi bấm nút Nghe
 export const PHONEME_TTS_MAP = {
-  "/iː/": "ee", "/ɪ/": "ih", "/uː/": "oo", "/ʊ/": "uh", "/ɛ/": "eh", "/ə/": "uh",
-  "/ɜːr/": "err", "/ɔː/": "aw", "/æ/": "aa", "/ʌ/": "uh", "/ɑː/": "aah", "/ɒ/": "ah",
-  "/eɪ/": "ay", "/aɪ/": "eye", "/ɔɪ/": "oy", "/oʊ/": "oh", "/aʊ/": "ow",
-  "/ɪr/": "ear", "/ɛr/": "air", "/ʊr/": "oor",
-  "/p/": "puh", "/b/": "buh", "/t/": "tuh", "/d/": "duh", "/k/": "kuh", "/ɡ/": "guh",
-  "/tʃ/": "ch", "/dʒ/": "juh", "/f/": "fff", "/v/": "vvv", "/θ/": "thhh", "/ð/": "thh",
-  "/s/": "sss", "/z/": "zzz", "/ʃ/": "shhh", "/ʒ/": "zhh", "/h/": "hhh",
-  "/m/": "mmm", "/n/": "nnn", "/ŋ/": "ng", "/l/": "lll", "/r/": "rrr", "/w/": "wuh", "/j/": "yuh"
+  "/iː/": "ee",
+  "/ɪ/": "ih",
+  "/uː/": "oo",
+  "/ʊ/": "uh",
+  "/ɛ/": "eh",
+  "/ə/": "uh",
+  "/ɜːr/": "err",
+  "/ɔː/": "aw",
+  "/æ/": "aa",
+  "/ʌ/": "uh",
+  "/ɑː/": "aah",
+  "/ɒ/": "ah",
+  "/eɪ/": "ay",
+  "/aɪ/": "eye",
+  "/ɔɪ/": "oy",
+  "/oʊ/": "oh",
+  "/aʊ/": "ow",
+  "/ɪr/": "ear",
+  "/ɛr/": "air",
+  "/ʊr/": "oor",
+  "/p/": "puh",
+  "/b/": "buh",
+  "/t/": "tuh",
+  "/d/": "duh",
+  "/k/": "kuh",
+  "/ɡ/": "guh",
+  "/tʃ/": "ch",
+  "/dʒ/": "juh",
+  "/f/": "fff",
+  "/v/": "vvv",
+  "/θ/": "thhh",
+  "/ð/": "thh",
+  "/s/": "sss",
+  "/z/": "zzz",
+  "/ʃ/": "shhh",
+  "/ʒ/": "zhh",
+  "/h/": "hhh",
+  "/m/": "mmm",
+  "/n/": "nnn",
+  "/ŋ/": "ng",
+  "/l/": "lll",
+  "/r/": "rrr",
+  "/w/": "wuh",
+  "/j/": "yuh"
 };
 
+// Mẹo khẩu hình mặc định cho đủ 44 âm IPA (dùng khi Google Sheet chưa có cột tip)
 export const DEFAULT_PHONEME_TIPS = {
   "/iː/": "Kéo khóe miệng sang hai bên như mỉm cười nhẹ, đầu lưỡi đặt sau răng dưới, giữ hơi dài.",
   "/ɪ/": "Thả lỏng môi và hàm, miệng mở hơn /iː/ một chút, phát âm ngắn gọn giữa 'i' và 'ê'.",
@@ -88,7 +109,7 @@ export const DEFAULT_PHONEME_TIPS = {
   "/j/": "Nâng phần giữa lưỡi sát vòm cứng như chuẩn bị đọc /iː/, rồi lướt nhanh sang nguyên âm sau; cổ họng rung."
 };
 
-const DEFAULT_TIPS_BY_ID = [
+export const DEFAULT_TIPS_BY_ID = [
   "/iː/", "/ɪ/", "/uː/", "/ʊ/", "/ɛ/", "/ə/", "/ɜːr/", "/ɔː/", "/æ/", "/ʌ/",
   "/ɑː/", "/ɒ/", "/eɪ/", "/aɪ/", "/ɔɪ/", "/oʊ/", "/aʊ/", "/ɪr/", "/ɛr/", "/ʊr/",
   "/p/", "/b/", "/t/", "/d/", "/k/", "/ɡ/", "/tʃ/", "/dʒ/", "/f/", "/v/",
@@ -117,22 +138,4 @@ export const STORAGE = {
   streakLastQualifiedDay: "ipa44_streak_last_qual_day_v1",
   missedStreakOffer: "ipa44_missed_streak_offer_v1",
   missedPromptShownDay: "ipa44_missed_prompt_shown_day_v1",
-  shopInventory: "ipa44_shop_inventory_v1",
-};
-
-export const ASSET_FOLDERS = {
-  farm: "./asset/farm",
-  truck: "./asset/truck",
-  city: "./asset/city",
-  road: "./asset/road",
-  streak: "./streak",
-};
-
-export const DEFAULT_EQUIPPED_ASSETS = {
-  farm: "farm1",
-  truck: "truck1",
-  city: "city1",
-  roadBase: "road-base",
-  roadBloom: "road-bloom",
-  pass: null,
 };

@@ -1,167 +1,101 @@
-import { state, saveEconomyAndStreak, saveShopInventory, getEquippedAssetUrl } from "./state.js";
-import { playCoinSound } from "./fx.js";
+import { STREAK_TIERS } from "./config.js";
+import { $, resolvedStreakImages } from "./state.js";
 
-// Danh sách vật phẩm trong Shop tương lai:
-// - Xe tải mới: truck2, truck3... (lưu ảnh trong asset/truck/)
-// - Nông trại mới: farm2, farm3... (lưu ảnh trong asset/farm/)
-// - Thành phố mới: city2, city3... (lưu ảnh trong asset/city/)
-// - Vé thông hành (category: "pass"): mở khóa cảnh xe chạy & tuyến đường đặc biệt
-export const SHOP_ITEMS = [
-  // {
-  //   id: "truck2",
-  //   category: "truck",
-  //   name: "Xe tải Nông Sản Pro",
-  //   desc: "Nâng cấp ngoại hình xe tải & tăng +5% tiền bán nông sản",
-  //   price: 300,
-  //   icon: "🚛",
-  // },
-  // {
-  //   id: "pass_highland",
-  //   category: "pass",
-  //   name: "Vé thông hành Cao Nguyên",
-  //   desc: "Mở khóa cảnh xe chạy qua đồi chè & cao nguyên",
-  //   price: 500,
-  //   icon: "🎫",
-  // },
-];
+// ---------------------------------------------------------
+// Auto-detect Local Custom Images (bg.*, Road Layers, Journey & Streak Badges)
+// ---------------------------------------------------------
+export function probeOptionalImage(candidates, onFound) {
+  let idx = 0;
+  function tryNext() {
+    if (idx >= candidates.length) return;
+    const src = candidates[idx++];
+    const img = new Image();
+    img.onload = () => onFound(src);
+    img.onerror = tryNext;
+    img.src = src;
+  }
+  tryNext();
+}
 
-let callbacks = {
-  showToast: () => {},
-  onEconomyChange: () => {},
-  onAssetsChange: () => {},
-};
+export function initCustomVisualAssets(onStreakBadgeLoaded = () => {}) {
+  // 1. Background image: bg.jpg / bg.png / bg.webp / bg.jpeg
+  probeOptionalImage(["bg.jpg", "bg.png", "bg.webp", "bg.jpeg"], (src) => {
+    const bgEl = $("bgLayer");
+    if (!bgEl) return;
+    bgEl.style.backgroundImage = `url("${src}")`;
+    bgEl.classList.add("active");
+  });
 
-export function initShop({ showToast, onEconomyChange, onAssetsChange } = {}) {
-  if (showToast) callbacks.showToast = showToast;
-  if (onEconomyChange) callbacks.onEconomyChange = onEconomyChange;
-  if (onAssetsChange) callbacks.onAssetsChange = onAssetsChange;
+  // 2. Road layers
+  probeOptionalImage(["road-base.png", "road-base.webp", "road-base.jpg", "asset/road/road-base.png"], (src) => {
+    const img = $("roadBaseImg");
+    const svg = $("roadBaseSvg");
+    if (img && svg) {
+      img.src = src;
+      img.style.display = "block";
+      svg.style.display = "none";
+    }
+  });
 
-  // 1. Bấm vào Tiền -> Mở Shop
-  const moneyPill = document.getElementById("moneyPill");
-  const modal = document.getElementById("shopModal");
+  probeOptionalImage(["road-bloom.png", "road-bloom.webp", "road-bloom.jpg", "asset/road/road-bloom.png"], (src) => {
+    const img = $("roadBloomImg");
+    const svg = $("roadBloomSvg");
+    if (img && svg) {
+      img.src = src;
+      img.style.display = "block";
+      svg.style.display = "none";
+    }
+  });
 
-  if (moneyPill) {
-    moneyPill.addEventListener("click", () => {
-      if (SHOP_ITEMS.length === 0) {
-        callbacks.showToast("🛒 Cửa hàng (Xe, Nông trại, Thành phố & Vé thông hành) đang được phát triển!", 2800);
-        return;
+  // 3. Progress journey icons
+  probeOptionalImage(["farm-start.png", "farm-start.webp", "farm-start.jpg", "asset/farm/farm1.png"], (src) => {
+    const img = $("farmStartImg");
+    const fb = $("farmStartFallback");
+    if (img && fb) {
+      img.src = src;
+      img.style.display = "block";
+      fb.style.display = "none";
+      if (img.parentElement) img.parentElement.classList.add("has-img");
+    }
+  });
+
+  probeOptionalImage(["truck-mover.png", "truck-mover.webp", "truck-mover.jpg", "asset/truck/truck1.png"], (src) => {
+    const img = $("truckMoverImg");
+    const fb = $("truckMoverFallback");
+    if (img && fb) {
+      img.src = src;
+      img.style.display = "block";
+      fb.style.display = "none";
+      const mover = $("truckMover");
+      if (mover) mover.classList.add("has-img");
+    }
+  });
+
+  probeOptionalImage(["city-end.png", "city-end.webp", "city-end.jpg", "asset/city/city1.png"], (src) => {
+    const img = $("cityEndImg");
+    const fb = $("cityEndFallback");
+    if (img && fb) {
+      img.src = src;
+      img.style.display = "block";
+      fb.style.display = "none";
+      if (img.parentElement) img.parentElement.classList.add("has-img");
+    }
+  });
+
+  // 4. Streak badge icons inside streak/ folder
+  STREAK_TIERS.forEach((tier) => {
+    probeOptionalImage(
+      [`streak/${tier.key}.png`, `streak/${tier.key}.webp`, `streak/${tier.key}.jpg`, `streak/${tier.key}.svg`],
+      (src) => {
+        resolvedStreakImages[tier.key] = src;
+        onStreakBadgeLoaded();
       }
-      openShop();
-    });
-  }
-
-  if (modal) {
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) closeShop();
-    });
-  }
-
-  // 2. Bấm vào Nông trại / Xe / Thành phố -> Mở cảnh tương ứng (hiện tại báo đang phát triển)
-  const farmNode = document.getElementById("farmNode");
-  const truckMover = document.getElementById("truckMover");
-  const cityNode = document.getElementById("cityNode");
-
-  if (farmNode) {
-    farmNode.addEventListener("click", () => {
-      callbacks.showToast("🏡 Khu vực Nông trại đang được phát triển!", 2500);
-    });
-  }
-
-  if (truckMover) {
-    const handleTruckClick = (e) => {
-      e.stopPropagation();
-      callbacks.showToast("🚚 Cảnh xe đang chạy & Vé thông hành đang được phát triển!", 2600);
-    };
-    truckMover.addEventListener("click", handleTruckClick);
-    truckMover.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handleTruckClick(e);
-      }
-    });
-  }
-
-  if (cityNode) {
-    cityNode.addEventListener("click", () => {
-      callbacks.showToast("🏙️ Khu vực Thành phố đang được phát triển!", 2500);
-    });
-  }
-
-  applyEquippedWorldAssets();
+    );
+  });
 }
 
-export function applyEquippedWorldAssets() {
-  const farmImg = document.getElementById("farmStartImg");
-  const truckImg = document.getElementById("truckMoverImg");
-  const cityImg = document.getElementById("cityEndImg");
-
-  if (farmImg) farmImg.src = getEquippedAssetUrl("farm");
-  if (truckImg) truckImg.src = getEquippedAssetUrl("truck");
-  if (cityImg) cityImg.src = getEquippedAssetUrl("city");
-}
-
-export function openShop() {
-  const modal = document.getElementById("shopModal");
-  if (!modal) return;
-  renderShopModal();
-  modal.classList.add("show");
-}
-
-export function closeShop() {
-  const modal = document.getElementById("shopModal");
-  if (modal) modal.classList.remove("show");
-}
-
-export function buyOrEquipShopItem(itemId) {
-  const item = SHOP_ITEMS.find((i) => i.id === itemId);
-  if (!item) return;
-
-  const isOwned = state.shopInventory.owned.includes(item.id);
-  if (isOwned) {
-    state.shopInventory.equipped[item.category] = item.id;
-    saveShopInventory();
-    applyEquippedWorldAssets();
-    callbacks.onAssetsChange();
-    renderShopModal();
-    callbacks.showToast(`✅ Đã trang bị ${item.name}!`);
-    return;
-  }
-
-  if (state.money < item.price) {
-    callbacks.showToast(`Không đủ tiền (cần ${item.price}$, hiện có ${state.money}$)!`);
-    return;
-  }
-
-  state.money -= item.price;
-  state.shopInventory.owned.push(item.id);
-  state.shopInventory.equipped[item.category] = item.id;
-  saveEconomyAndStreak();
-  saveShopInventory();
-  applyEquippedWorldAssets();
-
-  playCoinSound();
-  callbacks.onEconomyChange();
-  callbacks.onAssetsChange();
-  renderShopModal();
-  callbacks.showToast(`🎉 Đã mua & trang bị ${item.name}! (-${item.price}$)`);
-}
-
-function renderShopModal() {
-  const modal = document.getElementById("shopModal");
-  if (!modal) return;
-
-  modal.innerHTML = `
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="shopModalTitle">
-      <div class="modal-header">
-        <div id="shopModalTitle" class="modal-title">🛒 Cửa Hàng Nông Trại</div>
-        <button id="closeShopModalBtn" class="modal-close" type="button" aria-label="Đóng">✕</button>
-      </div>
-      <div class="streak-rule-box">
-        <div>Số dư hiện tại: <strong style="color:#fde047;">${state.money}$</strong></div>
-        <div style="color:var(--muted);font-size:0.78rem;">Chức năng Shop đang được phát triển.</div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById("closeShopModalBtn")?.addEventListener("click", closeShop);
+export function initShop(showToast) {
+  $("shopBtn")?.addEventListener("click", () => {
+    showToast("🛒 Chức năng Shop đang được thực hiện!", 2600);
+  });
 }

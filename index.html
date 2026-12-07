@@ -10,21 +10,26 @@
   <div id="bgLayer" class="bg-layer"></div>
 
   <div class="app">
-    <!-- TOP BAR: MONEY (MỞ SHOP) + STREAK -->
+    <!-- TOP BAR: MONEY + STREAK + SHOP -->
     <header class="economy-bar">
-      <button id="moneyPill" class="money-pill" type="button" title="Bấm vào tiền để mở Shop">
+      <div id="moneyPill" class="money-pill" title="Tổng tiền nông sản">
         <span>💰</span>
         <span id="moneyText">0$</span>
-      </button>
+      </div>
 
       <button id="streakBtn" class="streak-pill" type="button" title="Xem chi tiết hạng Streak">
         <span id="topStreakBadge" class="streak-badge-wrap">🥉</span>
         <span id="topStreakText">0 ngày</span>
         <span id="topStreakBonus" class="streak-bonus-tag" style="display:none;">+0%</span>
       </button>
+
+      <button id="shopBtn" class="shop-btn" type="button">
+        <span>🛒</span>
+        <span>Shop</span>
+      </button>
     </header>
 
-    <!-- Farm-to-City Progress Strip -->
+    <!-- Farm-to-City Progress Strip with 2-Layer Road & Centered Title -->
     <section class="progress-strip">
       <div class="progress-top-row">
         <div class="progress-meta">
@@ -32,26 +37,18 @@
           <span id="goldCountBadge" class="gold-counter" style="display:none;">⭐0</span>
         </div>
         <div class="brand-title-center">IPA Garden</div>
-        <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn" type="button">Đặt lại</button>
+        <button id="resetProgressBtn" class="btn btn-ghost progress-reset-btn">Đặt lại</button>
       </div>
 
       <div class="journey-track-wrap">
-        <!-- NÔNG TRẠI (Bấm để vào nông trại) -->
-        <button id="farmNode" class="journey-node clickable-node" type="button" title="Vào nông trại">
-          <img
-            id="farmStartImg"
-            src="./asset/farm/farm1.png"
-            alt="Farm"
-            style="display:none;"
-            onload="this.style.display='block'; this.nextElementSibling.style.display='none';"
-            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
-          />
+        <div class="journey-node" title="Làng quê vườn tược">
+          <img id="farmStartImg" alt="Farm" style="display:none;" />
           <span id="farmStartFallback" class="node-fallback">🏡</span>
-        </button>
+        </div>
 
-        <!-- CON ĐƯỜNG & XE TẢI -->
         <div class="road-lane">
           <div class="road-stack">
+            <!-- Layer 1: Con đường bình thường khi chưa chạy đến -->
             <div class="road-layer road-layer-base" id="roadBaseLayer">
               <img id="roadBaseImg" alt="Road Base" style="display:none;" />
               <svg id="roadBaseSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
@@ -60,11 +57,13 @@
               </svg>
             </div>
 
+            <!-- Layer 2: Con đường sau khi chạy qua — có cây xanh và hoa nở đè lên -->
             <div class="road-layer road-layer-bloom" id="roadBloomLayer">
               <img id="roadBloomImg" alt="Road Bloom" style="display:none;" />
               <svg id="roadBloomSvg" class="road-svg-fallback" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true">
                 <rect x="0" y="16" width="600" height="18" rx="9" fill="#1e3a2f" stroke="rgba(74,222,128,0.45)" stroke-width="1.2" />
                 <line x1="12" y1="25" x2="588" y2="25" stroke="#fde047" stroke-width="2" stroke-dasharray="10 10" opacity="0.85" />
+                <!-- Cây xanh dọc hai bên đường -->
                 <circle cx="32" cy="11" r="7.5" fill="#22c55e" />
                 <circle cx="78" cy="38" r="6.5" fill="#16a34a" />
                 <circle cx="132" cy="10" r="8" fill="#4ade80" />
@@ -75,6 +74,7 @@
                 <circle cx="418" cy="38" r="6.5" fill="#16a34a" />
                 <circle cx="476" cy="11" r="7.5" fill="#4ade80" />
                 <circle cx="534" cy="38" r="7" fill="#22c55e" />
+                <!-- Hoa nở dọc ven đường -->
                 <circle cx="54" cy="12" r="3.4" fill="#f472b6" />
                 <circle cx="106" cy="38" r="3.4" fill="#facc15" />
                 <circle cx="158" cy="12" r="3.4" fill="#fb7185" />
@@ -89,34 +89,18 @@
             </div>
           </div>
 
-          <!-- XE TẢI (Bấm để vào cảnh xe đang chạy) -->
-          <div id="truckMover" class="truck-mover clickable-node" role="button" tabindex="0" title="Vào cảnh xe đang chạy">
+          <div id="truckMover" class="truck-mover" title="Xe chở nông sản">
             <div class="truck-visual">
-              <img
-                id="truckMoverImg"
-                src="./asset/truck/truck1.png"
-                alt="Truck"
-                style="display:none;"
-                onload="this.style.display='block'; this.nextElementSibling.style.display='none';"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
-              />
+              <img id="truckMoverImg" alt="Truck" style="display:none;" />
               <span id="truckMoverFallback" class="truck-fallback">🚚</span>
             </div>
           </div>
         </div>
 
-        <!-- THÀNH PHỐ (Bấm để vào thành phố) -->
-        <button id="cityNode" class="journey-node clickable-node" type="button" title="Vào thành phố">
-          <img
-            id="cityEndImg"
-            src="./asset/city/city1.png"
-            alt="City"
-            style="display:none;"
-            onload="this.style.display='block'; this.nextElementSibling.style.display='none';"
-            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
-          />
+        <div class="journey-node" title="Thành phố">
+          <img id="cityEndImg" alt="City" style="display:none;" />
           <span id="cityEndFallback" class="node-fallback">🏙️</span>
-        </button>
+        </div>
       </div>
     </section>
 
@@ -126,20 +110,24 @@
       <section id="focusCard" class="focus-card">
         <div id="cardSwipeOverlay" class="fc-overlay"></div>
 
+        <!-- Top Row: Left hint | Center current IPA + crop | Right master pill -->
         <div class="focus-top">
           <span class="swipe-hint">Vuốt trái/phải đổi âm</span>
           <div id="focusTopIpa" class="focus-top-ipa">🌱 /iː/</div>
-          <button id="toggleMasterBtn" class="master-pill" type="button">○ Chưa đạt</button>
+          <button id="toggleMasterBtn" class="master-pill">○ Chưa đạt</button>
         </div>
 
+        <!-- Fixed 3-Button Level Selector -->
         <div class="level-tabs" id="levelTabs">
           <button class="level-tab-btn active" data-level="phoneme" type="button">Âm</button>
           <button class="level-tab-btn" data-level="word" type="button">Từ đơn</button>
           <button class="level-tab-btn" data-level="phrase" type="button">Câu</button>
         </div>
 
+        <!-- Current Selected Target Display -->
         <div class="stage-box" id="stageBox"></div>
 
+        <!-- Unified Record & Grading Zone -->
         <div class="record-zone">
           <div class="mode-switch" id="modeSwitch">
             <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
@@ -165,6 +153,7 @@
           </div>
         </div>
 
+        <!-- Result Box Inside Big Card -->
         <div id="resultCard" class="result-card">
           <div class="result-head">
             <div id="resultTitle" class="result-title"></div>
@@ -177,6 +166,7 @@
           </div>
         </div>
 
+        <!-- Card Footer Navigation -->
         <div class="card-nav">
           <button id="prevPhonemeBtn" class="nav-btn" type="button">← Âm trước</button>
           <span id="indexLabel" class="nav-center">1 / 44</span>
@@ -210,8 +200,8 @@
       </div>
 
       <div class="streak-rule-box">
-        <div id="streakModalCurrent" style="font-weight:800;color:#fde047;">🔥 Chuỗi hiện tại: 0 ngày</div>
-        <div id="streakModalStatus" style="color:#93c5fd;">Thu hoạch 5 nông sản mỗi ngày để giữ streak: 0/5</div>
+        <div><strong>Thu hoạch 5 nông sản mỗi ngày để giữ streak</strong></div>
+        <div id="streakModalStatus" style="color:#93c5fd;">Hiện tại: 0 ngày • Hôm nay: 0/5 nông sản</div>
       </div>
 
       <div id="streakTierList" class="streak-tier-list"></div>
@@ -237,12 +227,8 @@
     </div>
   </div>
 
-  <!-- MODAL: SHOP (Điều khiển hoàn toàn bởi js/shop.js) -->
-  <div id="shopModal" class="modal-backdrop"></div>
-
   <div id="toast" class="toast"></div>
 
-  <!-- Entry Point ES Module -->
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

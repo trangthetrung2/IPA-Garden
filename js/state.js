@@ -1,14 +1,8 @@
-import { STORAGE, FARM_CROPS, STREAK_TIERS, ASSET_FOLDERS, DEFAULT_EQUIPPED_ASSETS } from "./config.js";
+import { STORAGE, FARM_CROPS, STREAK_TIERS } from "./config.js";
 
-function loadSavedJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+export const resolvedStreakImages = {};
 
+// Tính ngày nông trại bắt đầu từ 07:00 sáng theo giờ địa phương
 export function getFarmDayKey(date = new Date()) {
   const shifted = new Date(date.getTime() - 7 * 60 * 60 * 1000);
   const y = shifted.getFullYear();
@@ -40,10 +34,7 @@ export function getStreakTier(streakVal) {
   return STREAK_TIERS.find((t) => s >= t.min && s <= t.max) || STREAK_TIERS[0];
 }
 
-export function getCropForPhoneme(id) {
-  return FARM_CROPS[(Math.max(1, Number(id) || 1) - 1) % FARM_CROPS.length] || "🌸";
-}
-
+// Random sẵn từ đơn và câu cho toàn bộ 44 âm mỗi lần mở/tải lại trang
 export function buildRandomSessionSelections(phonemes) {
   const wordMap = {};
   const phraseMap = {};
@@ -59,16 +50,21 @@ export function buildRandomSessionSelections(phonemes) {
   return { wordMap, phraseMap };
 }
 
-export const resolvedStreakImages = {};
-
-const savedInventory = loadSavedJson(STORAGE.shopInventory, null);
+export function loadSavedJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export const state = {
   phonemes: [],
   isLoadingData: true,
   loadError: null,
   selectedId: null,
-  practiceLevel: "phoneme",
+  practiceLevel: "phoneme", // Khóa tab khi đổi âm: "phoneme" | "word" | "phrase"
   activeWordIdx: {},
   activePhraseIdxByPhoneme: {},
   category: "all",
@@ -84,15 +80,9 @@ export const state = {
   streakLastQualifiedDay: localStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
   missedStreakOffer: loadSavedJson(STORAGE.missedStreakOffer, null),
   missedPromptShownDay: localStorage.getItem(STORAGE.missedPromptShownDay) || null,
-  shopInventory: {
-    owned: Array.isArray(savedInventory?.owned) ? savedInventory.owned : ["farm1", "truck1", "city1"],
-    equipped: {
-      ...DEFAULT_EQUIPPED_ASSETS,
-      ...(savedInventory?.equipped || {}),
-    },
-  },
   isHarvestReturning: false,
   justBloomedId: null,
+  cfHealth: { checked: false, available: false, configured: false, model: "" },
   isRecording: false,
   isSwiping: false,
   activeStream: null,
@@ -125,19 +115,14 @@ export const state = {
   preferredVoice: null,
 };
 
-export function getEquippedAssetUrl(type) {
-  const folder = ASSET_FOLDERS[type];
-  const assetKey = state.shopInventory?.equipped?.[type] || DEFAULT_EQUIPPED_ASSETS[type];
-  if (!folder || !assetKey) return "";
-  return `${folder}/${assetKey}.png`;
-}
+export const $ = (id) => document.getElementById(id);
 
-export function calculateHarvestPayout(masteredCount, goldCount, totalCount = 44, streakVal = state.streak) {
-  if (masteredCount <= 0) return 0;
-  const base = masteredCount + goldCount * 2;
-  const afterFullBonus = (totalCount > 0 && masteredCount >= totalCount) ? base * 1.5 : base;
-  const tier = getStreakTier(streakVal);
-  return Math.round(afterFullBonus * (1 + tier.bonusPct / 100));
+export function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 export function saveEconomyAndStreak() {
@@ -160,6 +145,16 @@ export function saveEconomyAndStreak() {
   }
 }
 
-export function saveShopInventory() {
-  localStorage.setItem(STORAGE.shopInventory, JSON.stringify(state.shopInventory));
+// Công thức tính tiền mùa vụ:
+// (Số âm hoàn thành + sao vàng * 2), đủ 44 âm bonus +50%, nhân thêm % thưởng Streak
+export function calculateHarvestPayout(masteredCount, goldCount, totalCount = 44, streakVal = state.streak) {
+  if (masteredCount <= 0) return 0;
+  const base = masteredCount + goldCount * 2;
+  const afterFullBonus = (totalCount > 0 && masteredCount >= totalCount) ? base * 1.5 : base;
+  const tier = getStreakTier(streakVal);
+  return Math.round(afterFullBonus * (1 + tier.bonusPct / 100));
+}
+
+export function getCropForPhoneme(id) {
+  return FARM_CROPS[(Math.max(1, Number(id) || 1) - 1) % FARM_CROPS.length] || "🌸";
 }
