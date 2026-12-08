@@ -21,6 +21,39 @@
     <div class="loading-text" id="gameLoadingText">Đang dọn dẹp nông trại...</div>
   </div>
   <script>
+    // Installed web app only: request microphone permission alongside game loading.
+    // Never retain the microphone, record, or upload audio during this preflight.
+    (() => {
+      const standalone = navigator.standalone === true ||
+        (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches);
+      if (!standalone || document.hidden || !navigator.mediaDevices?.getUserMedia) return;
+      const loadingText = document.getElementById("gameLoadingText");
+      const oldText = loadingText?.textContent;
+      const micText = "Đang tải game và chuẩn bị quyền microphone...";
+      if (loadingText) loadingText.textContent = micText;
+      const pending = (async () => {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          });
+          return true;
+        } catch {
+          // iOS may require a gesture or the user may deny access.
+          // Do not automatically retry; recording still has its normal permission flow.
+          return false;
+        } finally {
+          if (stream) stream.getTracks().forEach(track => {
+            try { track.stop(); } catch {}
+          });
+          if (loadingText?.textContent === micText) loadingText.textContent = oldText;
+        }
+      })();
+      window.ipaMicPermissionPending = pending;
+      pending.finally(() => {
+        if (window.ipaMicPermissionPending === pending) window.ipaMicPermissionPending = null;
+      });
+    })();
     // Giới hạn an toàn nếu lỗi mạng hoặc module không khởi động.
     window.gameLoadingTimeout = setTimeout(() => {
       const screen = document.getElementById("gameLoadingScreen");
