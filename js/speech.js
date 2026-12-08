@@ -612,12 +612,12 @@ function renderIsolatedDebug(result) {
   if (!result.debug) return "";
   const d = result.debug;
   const target = d.target || "";
-  const reference = d.referenceText || "—";
+  const reference = d.mode === "unscripted" ? "(trống — Unscripted)" : (d.referenceText || "—");
   const audio = d.audio || {};
   const note = result.phonemeContext ? "Đang chấm âm mục tiêu trong từ đầy đủ."
-    : SINGLE_SOUND_TTS[target]
-    ? "Âm mẫu dùng giọng en-US và cùng tham chiếu ngắn (nếu có giọng hỗ trợ)."
-    : "Âm mẫu TTS chỉ là gần đúng, không phải bản ghi âm vị chuẩn. Tham chiếu nội bộ không phải yêu cầu đọc cả từ.";
+    : d.mode === "unscripted"
+    ? "Unscripted: không ép Azure theo từ tham chiếu. Âm mẫu TTS có thể chỉ là gần đúng."
+    : "Âm mẫu TTS chỉ là gần đúng; điểm âm riêng mang tính thử nghiệm.";
   const raw = escapeHtml(JSON.stringify(d, null, 2));
   return `<div style="margin-top:8px;color:#94a3b8;font-size:.76rem;">${escapeHtml(note)}</div>
     <details style="margin-top:10px;padding:8px;border:1px solid rgba(148,163,184,.35);border-radius:8px;">
