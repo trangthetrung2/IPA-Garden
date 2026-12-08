@@ -1,7 +1,7 @@
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { STORAGE } from "./config.js";
 import { $, state, escapeHtml } from "./state.js";
-import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey } from "./progress-storage.js";
+import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey, readTransfer, writeTransfer, clearTransfer, withGuestTransferLock, resetTransferredGuest } from "./progress-storage.js";
 
 const keys = Object.values(STORAGE);
 const metrics = ["bestDailyEarned", "longestStreak"];
@@ -53,7 +53,7 @@ async function action(fn) {
   try { await fn(); } catch (e) { status(e?.message || "Không kết nối được Firebase."); }
   finally { busy = false; syncUI(); }
 }
-// Store account data in its own namespace; guest keys are never overwritten.
+// Store account data in its own namespace; guest is reset only on a confirmed first transfer.
 function useCloud(u, data, revision, preserveLocal = false) {
   validateSnapshot(data);
   const prior = readProgress(keys,u.uid);
@@ -68,22 +68,57 @@ async function enterAccount(u, explicit) {
   switching = true; syncUI(); if (explicit || activeScope !== u.uid) openAccount(); status("Đang tải tiến độ tài khoản...");
   try {
     const ref = privateRef(u);
-    let doc = await fs.getDocFromServer(ref);
-    if (auth?.currentUser?.uid !== u.uid) { switching = false; syncUI(); return; }
-    if (!doc.exists()) {
-      if (!explicit) throw Error("Tài khoản chưa có bản lưu cloud. Hãy đăng xuất rồi đăng nhập lại để khởi tạo.");
+    const doc = await withGuestTransferLock(async () => {
+      let current = await fs.getDocFromServer(ref);
+      if (auth?.currentUser?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
+      let pending = readTransfer();
+      if (pending && pending.uid === u.uid && current.exists() &&
+          current.data().revision === pending.revision && sameSnapshot(current.data().snapshot,pending.snapshot)) {
+        // A previous attempt reached the server but did not finish locally.
+        validateSnapshot(current.data().snapshot);
+        writeProgress(keys,current.data().snapshot,u.uid);
+        writeMeta(u.uid,current.data().revision,current.data().snapshot);
+        resetTransferredGuest(keys,pending);
+        return current;
+      }
+      if (current.exists()) {
+        // Existing account: never consume the guest save. An unresolved prior
+        // transfer is not discarded unless we know it did not create this doc.
+        if (pending?.uid === u.uid) throw Error("Có lần chuyển bản khách chưa xác minh được. Không tự xóa bản khách; hãy liên hệ hỗ trợ.");
+        return current;
+      }
+      if (!explicit && pending?.uid !== u.uid) throw Error("Tài khoản chưa có bản lưu cloud. Hãy đăng xuất rồi đăng nhập lại để khởi tạo.");
       if (!idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng nhập.");
-      const data = activeScope === u.uid ? snapshot() : readProgress(keys,"");
-      validateSnapshot(data);
-      const revision = crypto.randomUUID();
-      await fs.runTransaction(db, async tx => {
-        const current = await tx.get(ref);
+      if (pending && pending.uid !== u.uid) throw Error("Bản khách đang chờ xác nhận chuyển sang tài khoản khác. Hãy đăng nhập tài khoản đó trước.");
+      if (!pending) {
+        const data = readProgress(keys,"");
+        validateSnapshot(data);
+        pending = {uid:u.uid,revision:crypto.randomUUID(),snapshot:data};
+        writeTransfer(pending);
+      }
+      validateSnapshot(pending.snapshot);
+      const created = await fs.runTransaction(db, async tx => {
+        const existing = await tx.get(ref);
         if (auth?.currentUser?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
-        if (!current.exists()) tx.set(ref,{snapshot:data,revision,updatedAt:fs.serverTimestamp()});
+        if (existing.exists()) return existing.data().revision === pending.revision && sameSnapshot(existing.data().snapshot,pending.snapshot);
+        tx.set(ref,{snapshot:pending.snapshot,revision:pending.revision,updatedAt:fs.serverTimestamp()});
+        return true;
       });
-      doc = await fs.getDocFromServer(ref);
-      if (!doc.exists()) throw Error("Chưa tạo được bản lưu cloud.");
-    }
+      current = await fs.getDocFromServer(ref);
+      if (!current.exists()) throw Error("Chưa tạo được bản lưu cloud.");
+      if (auth?.currentUser?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
+      if (created && current.data().revision === pending.revision && sameSnapshot(current.data().snapshot,pending.snapshot)) {
+        writeProgress(keys,current.data().snapshot,u.uid);
+        writeMeta(u.uid,current.data().revision,current.data().snapshot);
+        resetTransferredGuest(keys,pending);
+      } else if (!created) {
+        // Another device created the account first; this attempt wrote nothing.
+        clearTransfer();
+      } else {
+        throw Error("Chưa xác minh được bản lưu vừa chuyển. Không xóa bản khách.");
+      }
+      return current;
+    });
     if (auth?.currentUser?.uid !== u.uid) { switching = false; syncUI(); return; }
     const cloud = doc.data(); validateSnapshot(cloud.snapshot);
     const local = readProgress(keys,u.uid), meta = readMeta(u.uid);
@@ -108,7 +143,7 @@ async function enterAccount(u, explicit) {
     if (activeScope !== u.uid && auth?.currentUser?.uid === u.uid) {
       // Never play under a Google identity using unscoped guest data after a failed switch.
       await au.signOut(auth).catch(() => {});
-      status("Chưa chuyển được bản lưu tài khoản. Bản khách vẫn nguyên vẹn. Hãy đăng nhập lại khi có mạng.");
+      status("Chưa chuyển được bản lưu tài khoản. Bản khách không bị xóa nếu chưa xác nhận cloud. Hãy đăng nhập lại khi có mạng.");
     }
   }
 }
