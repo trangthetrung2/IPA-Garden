@@ -341,6 +341,11 @@ export async function startRecording(contextual = false) {
   try {
     hooks.clearResult();
     if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
+    // Do not overlap a recording permission request with the loading preflight.
+    const pendingPermission = window.ipaMicPermissionPending;
+    if (pendingPermission && !(await pendingPermission)) {
+      throw new Error("Microphone chưa được cấp quyền. Hãy bấm ghi âm lại để cho phép.");
+    }
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: !target.isIsolatedPhoneme || target.phonemeContext === true,
