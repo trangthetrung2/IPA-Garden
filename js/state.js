@@ -162,7 +162,13 @@ export function awardGold(id, isPhrase) {
   if (isPhrase) state.tripleGoldStars.add(id);
   return before < (isPhrase ? 3 : 1);
 }
+export function todayEarnings(day = getFarmDayKey()) {
+  const earned = state.records.earned;
+  return state.records.day === day && Number.isSafeInteger(earned) && earned >= 0 ? earned : 0;
+}
 export function saveRecords() {
+  // Preserve the highest daily total, including existing saves.
+  state.records.bestDailyEarned = Math.max(0, Number(state.records.bestDailyEarned) || 0, Number(state.records.earned) || 0);
   state.records.longestStreak = Math.max(0, Number(state.records.longestStreak) || 0, state.streak, state.missedStreakOffer?.lostStreak || 0);
   progressStorage.setItem(STORAGE.records, JSON.stringify(state.records));
 }

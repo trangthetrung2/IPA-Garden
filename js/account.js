@@ -1,6 +1,6 @@
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { STORAGE, STREAK_TIERS } from "./config.js";
-import { $, state, escapeHtml, getStreakTier, resolvedStreakImages } from "./state.js";
+import { $, state, escapeHtml, getStreakTier, resolvedStreakImages, todayEarnings } from "./state.js";
 import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey, readTransfer, writeTransfer, clearTransfer, withGuestTransferLock, resetTransferredGuest } from "./progress-storage.js";
 
 const keys = Object.values(STORAGE);
@@ -40,6 +40,7 @@ const privateRef = u => fs.doc(db, "players", u.uid);
 const publicRef = u => fs.doc(db, "leaderboard", u.uid);
 function status(msg) { $("accountStatus").textContent = msg; }
 export function renderRecords() {
+  $("todayEarnValue").textContent = todayEarnings().toLocaleString("vi-VN") + "$";
   $("bestEarnValue").textContent = num(state.records.bestDailyEarned).toLocaleString("vi-VN") + "$";
   $("longestStreakValue").textContent = String(num(state.records.longestStreak));
   for (const [metric, id] of [[metrics[0],"bestEarnRank"],[metrics[1],"longestStreakRank"]]) {
