@@ -71,10 +71,12 @@ function pulseElement(el, className = "node-tap", duration = 260) {
   setTimeout(() => el.classList.remove(className), duration);
 }
 
+let currentLocationType = null;
 function openLocationModal(type) {
   const titleEl = $("locationModalTitle");
   const statusEl = $("locationModalStatus");
   if (!titleEl || !statusEl) return;
+  currentLocationType = type;
 
   // Ảnh lớn của vật phẩm đang trang bị, lấy từ danh mục.
   const preview = $("locationAssetPreview");
@@ -1342,6 +1344,33 @@ $("closeLocationModalBtn").addEventListener("click", () => {
 });
 $("locationModal").addEventListener("click", (e) => {
   if (e.target === $("locationModal")) $("locationModal").classList.remove("show");
+});
+
+// Open the location's future mini game by tapping its equipped image.
+function openMiniGame() {
+  const titles = {farm:"Farm",truck:"Truck",city:"City"};
+  const title = titles[currentLocationType];
+  if (!title) return;
+  $("miniGameTitle").textContent = title;
+  $("locationModal").classList.remove("show");
+  $("miniGameScreen").hidden = false;
+  $("miniGameBackBtn").focus();
+}
+function closeMiniGame() {
+  if ($("miniGameScreen").hidden) return;
+  $("miniGameScreen").hidden = true;
+  if (currentLocationType) {
+    openLocationModal(currentLocationType);
+    $("locationAssetPreview").focus();
+  }
+}
+$("locationAssetPreview").addEventListener("click", openMiniGame);
+$("miniGameBackBtn").addEventListener("click", closeMiniGame);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("miniGameScreen").hidden) {
+    e.preventDefault();
+    closeMiniGame();
+  }
 });
 
 // Periodic 07:00 AM rollover check

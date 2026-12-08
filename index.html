@@ -245,7 +245,7 @@
       </div>
 
       <div class="location-preview-wrap">
-        <div id="locationAssetPreview" class="location-asset-preview"></div>
+        <button id="locationAssetPreview" class="location-asset-preview" type="button" aria-label="Mở mini game"></button>
         <span class="location-equipped-label">● Đang sử dụng</span>
       </div>
       <div id="locationModalStatus" class="shop-balance-box"></div>
@@ -255,6 +255,15 @@
       </div>
     </div>
   </div>
+
+  <!-- Mini game placeholder: separate full-screen view, no gameplay yet. -->
+  <section id="miniGameScreen" class="mini-game-screen" role="dialog" aria-modal="true" aria-labelledby="miniGameTitle" hidden>
+    <header class="mini-game-header">
+      <button id="miniGameBackBtn" class="btn btn-ghost" type="button">← Quay lại</button>
+      <h2 id="miniGameTitle"></h2>
+    </header>
+    <div class="mini-game-placeholder">Tính năng đang phát triển</div>
+  </section>
 
   <!-- MODAL: STREAK TIERS & DAILY RULE -->
   <div id="streakModal" class="modal-backdrop">
