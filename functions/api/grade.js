@@ -610,10 +610,16 @@ function isolatedScore(n) {
 
 // Isolated recording only: a bounded linear gain, no synthesized phones or score adjustment.
 function isolatedAudioStats(samples, sampleRate) {
-  let peak = 0, sum = 0;
-  for (const x of samples || []) { peak = Math.max(peak, Math.abs(x)); sum += x * x; }
+  let peak = 0, sum = 0, nearFullScaleSamples = 0;
+  for (const x of samples || []) {
+    const abs = Math.abs(x);
+    peak = Math.max(peak, abs);
+    sum += x * x;
+    if (abs >= 0.999) nearFullScaleSamples++;
+  }
   return { sampleRate, durationMs: Math.round((samples?.length || 0) / sampleRate * 1000),
-    peak: Number(peak.toFixed(5)), rms: Number(Math.sqrt(sum / Math.max(1, samples?.length || 0)).toFixed(5)) };
+    peak: Number(peak.toFixed(5)), rms: Number(Math.sqrt(sum / Math.max(1, samples?.length || 0)).toFixed(5)),
+    nearFullScaleSamples, possibleClipping: nearFullScaleSamples > 0 };
 }
 
 function prepareIsolatedAudio(samples, sampleRate) {
@@ -622,7 +628,9 @@ function prepareIsolatedAudio(samples, sampleRate) {
   if (!samples?.length || sampleRate !== 16000 || raw.peak < 0.003) {
     return { raw, reason: "WEAK_AUDIO" };
   }
-  const gain = Math.max(1, Math.min(12, 0.5 / raw.peak));
+  // Limit boost to 6x and leave headroom by also attenuating loud input.
+  // Attenuation cannot restore a signal already clipped at the microphone.
+  const gain = Math.min(6, 0.5 / raw.peak);
   const adjusted = Float32Array.from(samples, x => Math.max(-1, Math.min(1, x * gain)));
   // Keep the entire recording to avoid cutting off weak consonants or bursts.
   const bytes = new Uint8Array(44 + adjusted.length * 2);
