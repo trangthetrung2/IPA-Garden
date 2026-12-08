@@ -924,7 +924,7 @@ async function gradeAndShow(blob, target, mode) {
     }
     const score = aiRes.score;
     const passed = aiRes.ok;
-    const goldEligible = mode === "ai";
+    const goldEligible = mode === "ai" || mode === "hybrid";
     const isGold = goldEligible && passed && score >= 90;
     if (passed) {
       if (target.isPhrase) hooks.markPhrasePassed(target.text);
