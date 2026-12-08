@@ -5,13 +5,17 @@ export const FARM_CROPS = ["🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑
 
 // 6 hạng Streak (hình đặt trong thư mục streak/)
 export const STREAK_TIERS = [
-  { key: "bronze",   name: "Huy hiệu Đồng",     min: 0,   max: 4,        rangeText: "0 – 4 ngày",   bonusPct: 0,  fallback: "🥉" },
-  { key: "silver",   name: "Huy hiệu Bạc",      min: 5,   max: 14,       rangeText: "5 – 14 ngày",  bonusPct: 3,  fallback: "🥈" },
-  { key: "gold",     name: "Huy hiệu Vàng",     min: 15,  max: 29,       rangeText: "15 – 29 ngày", bonusPct: 7,  fallback: "🥇" },
-  { key: "platinum", name: "Huy hiệu Bạch Kim", min: 30,  max: 59,       rangeText: "30 – 59 ngày", bonusPct: 12, fallback: "💠" },
-  { key: "emerald",  name: "Huy hiệu Lục Bảo",  min: 60,  max: 99,       rangeText: "60 – 99 ngày", bonusPct: 20, fallback: "❇️" },
-  { key: "diamond",  name: "Huy hiệu Kim Cương",min: 100, max: Infinity, rangeText: "100+ ngày",    bonusPct: 35, fallback: "💎" },
+  { key: "bronze",   name: "Huy hiệu Đồng",     min: 0, max: 3, rangeText: "0 – 3 ngày",   bonusPct: 0,  fallback: "🥉" },
+  { key: "silver",   name: "Huy hiệu Bạc",      min: 4, max: 7, rangeText: "4 – 7 ngày",  bonusPct: 3,  fallback: "🥈" },
+  { key: "gold",     name: "Huy hiệu Vàng",     min: 8, max: 15, rangeText: "8 – 15 ngày", bonusPct: 7,  fallback: "🥇" },
+  { key: "platinum", name: "Huy hiệu Bạch Kim", min: 16, max: 25, rangeText: "16 – 25 ngày", bonusPct: 12, fallback: "💠" },
+  { key: "emerald",  name: "Huy hiệu Lục Bảo",  min: 26, max: 40, rangeText: "26 – 40 ngày", bonusPct: 20, fallback: "❇️" },
+  { key: "diamond",  name: "Huy hiệu Kim Cương",min: 41, max: Infinity, rangeText: "41+ ngày",    bonusPct: 35, fallback: "💎" },
 ];
+
+export function streakRestoreCost(lostStreak, missedDays) {
+  return lostStreak * missedDays * 5;
+}
 
 // Mẹo khẩu hình mặc định cho đủ 44 âm IPA (dùng khi Google Sheet chưa có cột tip)
 export const DEFAULT_PHONEME_TIPS = {

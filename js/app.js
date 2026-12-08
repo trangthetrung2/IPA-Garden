@@ -1,6 +1,7 @@
 import {
   PHONEMES_JSON_URL,
   STREAK_TIERS,
+  streakRestoreCost,
   STORAGE,
   getFallbackTip,
 } from "./config.js";
@@ -269,7 +270,7 @@ function checkNewFarmDayRollover() {
     if (gapFromQualified >= 2) {
       const missedDays = gapFromQualified - 1;
       const lostStreak = state.streak;
-      const cost = 10 * lostStreak * missedDays;
+      const cost = streakRestoreCost(lostStreak, missedDays);
       state.streak = 0;
       state.missedStreakOffer = {
         lostStreak,
@@ -308,7 +309,7 @@ function openMissedStreakModal(offer) {
   $("missedStreakBody").innerHTML = `
     Bạn đã bỏ lỡ streak <strong>${offer.lostStreak} ngày</strong> (${offer.missedDays} ngày chưa đủ 5 nông sản).<br/>
     Đồng ý tiêu hao <strong>${offer.cost}$</strong> để khôi phục streak?<br/>
-    <span style="font-size:0.78rem;color:var(--muted);">(Phí khôi phục = 10 × ${offer.lostStreak} streak × ${offer.missedDays} ngày bỏ lỡ • Số dư hiện tại: ${state.money}$)</span>
+    <span style="font-size:0.78rem;color:var(--muted);">(Phí khôi phục = 5 × ${offer.lostStreak} streak × ${offer.missedDays} ngày bỏ lỡ • Số dư hiện tại: ${state.money}$)</span>
   `;
   const confirmBtn = $("confirmRestoreStreakBtn");
   confirmBtn.textContent = `Đồng ý (-${offer.cost}$)`;
@@ -393,7 +394,6 @@ function renderTopBar() {
   } else {
     badgeEl.textContent = tier.fallback;
   }
-  $("topStreakText").textContent = `${state.streak} ngày`;
 
   const bonusEl = $("topStreakBonus");
   if (tier.bonusPct > 0) {

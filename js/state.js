@@ -1,4 +1,4 @@
-import { STORAGE, FARM_CROPS, STREAK_TIERS } from "./config.js";
+import { STORAGE, FARM_CROPS, STREAK_TIERS, streakRestoreCost } from "./config.js";
 
 export const resolvedStreakImages = {};
 
@@ -67,6 +67,13 @@ function createDefaultOwnedSet(storageKey, defaultId) {
   return set;
 }
 
+// Reprice existing recovery offers from older versions without resetting progress.
+function loadMissedStreakOffer() {
+  const offer = loadSavedJson(STORAGE.missedStreakOffer, null);
+  if (!offer) return null;
+  return { ...offer, cost: streakRestoreCost(offer.lostStreak, offer.missedDays) };
+}
+
 const ownedFarmsSet = createDefaultOwnedSet(STORAGE.ownedFarms, "farm1");
 const ownedTrucksSet = createDefaultOwnedSet(STORAGE.ownedTrucks, "truck1");
 const ownedCitiesSet = createDefaultOwnedSet(STORAGE.ownedCities, "city1");
@@ -90,7 +97,7 @@ export const state = {
   dailyHarvestCount: Math.max(0, Number(localStorage.getItem(STORAGE.dailyHarvestCount)) || 0),
   streak: Math.max(0, Number(localStorage.getItem(STORAGE.streak)) || 0),
   streakLastQualifiedDay: localStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
-  missedStreakOffer: loadSavedJson(STORAGE.missedStreakOffer, null),
+  missedStreakOffer: loadMissedStreakOffer(),
   missedPromptShownDay: localStorage.getItem(STORAGE.missedPromptShownDay) || null,
   ownedFarms: ownedFarmsSet,
   ownedTrucks: ownedTrucksSet,

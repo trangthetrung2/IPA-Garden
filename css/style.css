@@ -886,12 +886,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   gap: 4px;
   flex-wrap: wrap;
 }
-.streak-days-text {
-  font-size: 0.75rem;
-  font-weight: 850;
-  line-height: 1.1;
-  white-space: nowrap;
-}
 .streak-bonus-tag {
   font-size: 0.64rem;
   font-weight: 800;
