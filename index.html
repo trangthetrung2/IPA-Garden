@@ -18,7 +18,7 @@
     <div class="loading-logo" aria-hidden="true">🌱</div>
     <div class="loading-title">IPA Garden</div>
     <div class="loading-spinner" aria-hidden="true"></div>
-    <div class="loading-text" id="gameLoadingText">Đang chuẩn bị nông trại...</div>
+    <div class="loading-text" id="gameLoadingText">Đang dọn dẹp nông trại...</div>
   </div>
   <script>
     // Giới hạn an toàn nếu lỗi mạng hoặc module không khởi động.
@@ -287,10 +287,29 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    if ("serviceWorker" in navigator && window.isSecureContext) {
-      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
-        .catch(err => console.warn("[SW] Đăng ký thất bại:", err));
-    }
+    // Gỡ worker IPA Garden cũ; không đăng ký worker mới.
+    // Chỉ xóa cache của IPA Garden, không đụng localStorage.
+    (async () => {
+      if ("serviceWorker" in navigator) {
+        try {
+          const scope = new URL("./", document.baseURI).href;
+          const swUrl = new URL("./sw.js", document.baseURI).href;
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const reg of regs) {
+            const workers = [reg.active, reg.waiting, reg.installing];
+            if (reg.scope === scope && workers.some(w => w && w.scriptURL === swUrl)) {
+              await reg.unregister();
+            }
+          }
+        } catch (err) { console.warn("[SW cleanup]", err); }
+      }
+      if ("caches" in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter(k => k.startsWith("ipa-garden-")).map(k => caches.delete(k)));
+        } catch (err) { console.warn("[Cache cleanup]", err); }
+      }
+    })();
   </script>
   <script type="module" src="./js/app.js"></script>
 </body>

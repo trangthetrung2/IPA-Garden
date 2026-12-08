@@ -73,28 +73,15 @@ export function getSelectedItem(type) {
   return owned.find(it => it.id === normalizeId(state[META[type].selected])) || owned.find(it => it.index === 1) || null;
 }
 
-// Đợi ảnh tải và giải mã. Ảnh hỏng sẽ dùng fallback, không khóa loading.
+// Không đặt timeout cho từng ảnh. Mạng chậm không đồng nghĩa ảnh hỏng.
+// Giới hạn của màn hình loading nằm riêng trong index.html.
 const imageTasks = new Map();
-const loadedImages = new Set();
 function preloadAsset(src) {
   if (imageTasks.has(src)) return imageTasks.get(src);
   const task = new Promise(resolve => {
     const img = new Image();
-    let done = false;
-    const finish = ok => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      img.onload = img.onerror = null;
-      if (ok) loadedImages.add(src);
-      resolve(ok);
-    };
-    const timer = setTimeout(() => finish(false), 8000);
-    img.onload = async () => {
-      try { if (img.decode) await img.decode(); } catch {}
-      finish(img.naturalWidth > 0);
-    };
-    img.onerror = () => finish(false);
+    img.onload = () => resolve(img.naturalWidth > 0);
+    img.onerror = () => resolve(false);
     img.src = src;
   });
   imageTasks.set(src, task);
@@ -102,7 +89,8 @@ function preloadAsset(src) {
   return task;
 }
 
-// Chỉ thử các tên tương thích cũ của BG, road và streak, không quét shop.
+// Chỉ dùng tên tương thích cũ cho background, road và streak.
+// Không quét danh mục vật phẩm trong shop.
 export async function probeOptionalImage(candidates, onFound, onNotFound = () => {}) {
   for (const src of candidates) {
     if (await preloadAsset(src)) {
@@ -111,41 +99,51 @@ export async function probeOptionalImage(candidates, onFound, onNotFound = () =>
     }
   }
   await onNotFound();
+  console.warn("[Assets] Không tải được ảnh:", candidates);
   return null;
 }
-const paintVersions = { farm: 0, truck: 0, city: 0 };
-async function applySelectedAsset(type) {
-  const meta = META[type], item = getSelectedItem(type);
-  if (!meta || !item) return;
-  const img = $(meta.img), fallback = $(meta.fallback), node = $(meta.node);
-  if (!img || !fallback || !node) return;
-  const version = ++paintVersions[type];
-  const ok = await preloadAsset(item.src);
-  if (version !== paintVersions[type]) return;
-  const show = success => {
-    if (version !== paintVersions[type]) return;
-    img.style.display = success ? "block" : "none";
-    fallback.style.display = success ? "none" : "";
-    node.classList.toggle("has-img", success);
-  };
-  if (!ok) { show(false); return; }
-  await new Promise(resolve => {
+
+// Đặt src trực tiếp vào ảnh trên giao diện. Nếu chọn vật phẩm khác
+// trong khi ảnh đang tải, tác vụ cũ không được ghi đè ảnh mới.
+const activePaints = new WeakMap();
+function paintImage(img, src, onResult) {
+  activePaints.get(img)?.cancel();
+  return new Promise(resolve => {
     let done = false;
-    const finish = ok => {
+    const finish = (ok, cancelled = false) => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
-      show(ok);
-      resolve();
+      img.removeEventListener("load", onLoad);
+      img.removeEventListener("error", onError);
+      if (activePaints.get(img) === task) activePaints.delete(img);
+      if (!cancelled) onResult(ok);
+      resolve(ok);
     };
-    const timer = setTimeout(() => finish(false), 8000);
-    img.onload = async () => {
+    const onLoad = async () => {
+      // Không coi lỗi decode riêng lẻ là lỗi tải nếu ảnh vẫn hợp lệ.
       try { if (img.decode) await img.decode(); } catch {}
       finish(img.naturalWidth > 0);
     };
-    img.onerror = () => finish(false);
-    img.src = item.src;
-    if (img.complete && img.naturalWidth > 0) img.onload();
+    const onError = () => finish(false);
+    const task = { cancel: () => finish(false, true) };
+    activePaints.set(img, task);
+    img.addEventListener("load", onLoad);
+    img.addEventListener("error", onError);
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) void onLoad();
+  });
+}
+
+function applySelectedAsset(type) {
+  const meta = META[type], item = getSelectedItem(type);
+  if (!meta || !item) return Promise.resolve(false);
+  const img = $(meta.img), fallback = $(meta.fallback), node = $(meta.node);
+  if (!img || !fallback || !node) return Promise.resolve(false);
+  return paintImage(img, item.src, ok => {
+    img.style.display = ok ? "block" : "none";
+    fallback.style.display = ok ? "none" : "";
+    node.classList.toggle("has-img", ok);
+    if (!ok) console.warn("[Assets] Không tải được:", item.src);
   });
 }
 
@@ -177,34 +175,27 @@ export function buyUnownedItem(type, id, onAfterChange = () => {}) {
   return { ok: true, alreadyOwned, item };
 }
 
-function warmWorkerCache() {
-  if (!("serviceWorker" in navigator)) return;
-  // Lần mở đầu có thể chưa được SW kiểm soát: lưu lại các ảnh đã tải.
-  navigator.serviceWorker.ready.then(reg => {
-    reg.active?.postMessage({ type: "WARM_IMAGES", urls: [...loadedImages].map(src => new URL(src, document.baseURI).href) });
-  }).catch(() => {});
-}
-async function preloadMany(items) {
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const item = items[next++];
-      await preloadAsset(item.src);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(5, items.length) }, worker));
-}
-
 export async function initCustomVisualAssets(onStreakBadgeLoaded = () => {}, onAssetsScanned = () => {}) {
+  // Ảnh mặc định được yêu cầu ngay nếu người chơi đang trang bị cấp 1.
+  // Nếu đã trang bị cấp cao hơn, đợi danh mục để biết đúng tên file.
+  const starterLoads = new Map();
+  for (const type of TYPES) {
+    const selected = normalizeId(state[META[type].selected]);
+    if (!selected || selected === `${type}1`) starterLoads.set(type, applySelectedAsset(type));
+  }
+  const catalogReady = loadCatalog();
   const optional = [
     probeOptionalImage(["bg.png", "bg.jpg", "bg.webp", "bg.jpeg"], src => {
       const el = $("bgLayer");
       if (el) { el.style.backgroundImage = `url("${src}")`; el.classList.add("active"); }
     }),
-    ...[ ["road-base", "roadBaseImg", "roadBaseSvg"], ["road-bloom", "roadBloomImg", "roadBloomSvg"] ].map(([name, imgId, svgId]) =>
+    ...[["road-base", "roadBaseImg", "roadBaseSvg"], ["road-bloom", "roadBloomImg", "roadBloomSvg"]].map(([name, imgId, svgId]) =>
       probeOptionalImage([`asset/road/${name}.png`, `asset/${name}.png`, `${name}.png`, `${name}.webp`, `${name}.jpg`], src => {
         const img = $(imgId), svg = $(svgId);
-        if (img && svg) { img.src = src; img.style.display = "block"; svg.style.display = "none"; }
+        if (img && svg) return paintImage(img, src, ok => {
+          img.style.display = ok ? "block" : "none";
+          svg.style.display = ok ? "none" : "";
+        });
       })),
     ...STREAK_TIERS.map(tier => probeOptionalImage([`streak/${tier.key}.png`, `streak/${tier.key}.webp`, `streak/${tier.key}.jpg`, `streak/${tier.key}.svg`], src => {
       resolvedStreakImages[tier.key] = src;
@@ -212,13 +203,17 @@ export async function initCustomVisualAssets(onStreakBadgeLoaded = () => {}, onA
     })),
   ];
   const optionalReady = Promise.allSettled(optional);
-  await loadCatalog();
-  // Trang bị hiện tại ưu tiên trước, rồi tải các ảnh còn lại (tối đa 5 ảnh đồng thời).
-  await Promise.allSettled(TYPES.map(applySelectedAsset));
+  await catalogReady;
+  const selectedLoads = TYPES.map(type => {
+    const item = getSelectedItem(type);
+    return item?.index === 1 && starterLoads.has(type)
+      ? starterLoads.get(type) : applySelectedAsset(type);
+  });
   if ($("shopModal")?.classList.contains("show")) openShopModal(shopAfterChange);
   onAssetsScanned(scannedAssets);
-  await Promise.allSettled([optionalReady, preloadMany(TYPES.flatMap(type => scannedAssets[type]))]);
-  warmWorkerCache();
+  // Không tải trước toàn bộ vật phẩm nâng cấp. Chúng tải khi mở popup.
+  // Ảnh vẫn tiếp tục tải kể cả khi màn hình loading đã hết thời gian chờ.
+  await Promise.allSettled([optionalReady, ...selectedLoads]);
 }
 
 function renderBagCategoryGrid(type) {
