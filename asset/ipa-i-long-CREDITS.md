@@ -1,0 +1,3 @@
+# /iː/ sample
+
+Local file: asset/ipa-i-long.mp3. Source: [Schwa ii.mp3](https://github.com/Nico-Sanchez/schwa/blob/main/site/audio/ii.mp3), source Git blob eef27e37e41e81eab2340900635ae2f40dedb33d. A trimmed/level-adjusted MP3 of [Close front unrounded vowel](https://commons.wikimedia.org/wiki/File:Close_front_unrounded_vowel.ogg), recorded by Denelson83 (as credited in the source). License: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Copied without further file modification. A cardinal [i] demonstration, not a dialect-specific English reference. Only used for listening; DSP reference and scoring unchanged.

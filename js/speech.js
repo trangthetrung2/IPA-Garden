@@ -37,11 +37,48 @@ export function initVoices() {
   window.speechSynthesis.onvoiceschanged = load;
 }
 
+let iLongSample = null;
+function stopILongSample() {
+  if (iLongSample) {
+    const old = iLongSample;
+    iLongSample = null;
+    try { old.pause(); } catch {}
+  }
+}
+
+function playILongSample(rate) {
+  stopILongSample();
+  try { window.speechSynthesis?.cancel(); } catch {}
+  try {
+    const audio = new Audio(new URL("../asset/ipa-i-long.mp3", import.meta.url).href);
+    iLongSample = audio;
+    audio.playbackRate = rate <= 0.5 ? 0.65 : 1;
+    audio.preservesPitch = true;
+    if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = true;
+    const failed = () => {
+      if (iLongSample !== audio) return;
+      stopILongSample();
+      hooks.showResult("error", "Không phát được âm mẫu /iː/", "Âm mẫu", "Hãy kiểm tra mạng rồi bấm Nghe lại.", false);
+    };
+    audio.addEventListener("error", failed, { once: true });
+    audio.play().catch(failed);
+  } catch {
+    hooks.showResult("error", "Không phát được âm mẫu /iː/", "Âm mẫu", "Hãy bấm Nghe lại.", false);
+  }
+}
+
 export function speakText(text, rate = 1.0) {
+  const target = hooks.getCurrentTarget();
+  const isolatedKey = String(target?.phoneme?.ipa || "").replace(/^\/+|\/+$/g, "").trim().replace(/:/g, "ː");
+  // Only /iː/ uses a fixed local sample. Never substitute a word or TTS for it.
+  if (target?.isIsolatedPhoneme && isolatedKey === "iː") {
+    playILongSample(rate);
+    return;
+  }
+  stopILongSample();
   if (!text || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();
-    const target = hooks.getCurrentTarget();
     const isolated = Boolean(target?.isIsolatedPhoneme && text === target.speakText);
     const key = String(target?.phoneme?.ipa || "").replace(/^\/+|\/+$/g, "").trim();
     // Use the same one-sound reference where possible; other legacy TTS samples remain approximations.
@@ -281,6 +318,48 @@ export function updateRecordButton(recording) {
 }
 
 let activeSession = null;
+let openingSession = null;
+
+function deadline(promise, ms, message) {
+  let timer;
+  return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  })]).finally(() => clearTimeout(timer));
+}
+
+// A backgrounded iOS standalone app may retain a live-looking but unusable stream.
+// Discard interrupted takes without scoring and require a fresh user gesture.
+function abortCapture(message) {
+  const opening = openingSession, session = activeSession;
+  if (!opening && !session) return;
+  openingSession = null;
+  activeSession = null;
+  state.isRecording = false;
+  state.recordingPending = false;
+  const bar = $("meterBar");
+  if (bar) bar.style.width = "0%";
+  if (opening) {
+    opening.cancelled = true;
+    void releaseRecording(opening, true);
+  }
+  if (session && session !== opening) {
+    session.cancelled = true;
+    session.chunks.length = 0;
+    void releaseRecording(session, true);
+  }
+  updateRecordButton(false);
+  if (message) hooks.showResult("error", "Micro chưa nhận âm", "Micro", escapeHtml(message), false);
+}
+
+function onCaptureBackground() {
+  stopILongSample();
+  try { window.speechSynthesis?.cancel(); } catch {}
+  abortCapture("Phiên ghi âm đã bị gián đoạn. Hãy bấm ghi âm lại.");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) onCaptureBackground();
+});
+window.addEventListener("pagehide", onCaptureBackground);
 
 function speechBusy() {
   return state.isRecording || state.recordingPending || state.processingRecording ||
@@ -300,7 +379,8 @@ export function clearRecordedAudio() {
   state.lastRecordedTarget = null;
 }
 
-async function releaseRecording({ stream, ctx, source, processor, recognition }, abort = false) {
+async function releaseRecording({ stream, ctx, source, processor, recognition, watchdog }, abort = false) {
+  if (watchdog) clearInterval(watchdog);
   if (processor) processor.onaudioprocess = null;
   try { processor?.disconnect(); } catch {}
   try { source?.disconnect(); } catch {}
@@ -320,7 +400,7 @@ async function releaseRecording({ stream, ctx, source, processor, recognition },
     }
   }
   try { stream?.getTracks().forEach((t) => t.stop()); } catch {}
-  try { if (ctx && ctx.state !== "closed") await ctx.close(); } catch {}
+  try { if (ctx && ctx.state !== "closed") await deadline(ctx.close(), 1000, "AudioContext close timeout"); } catch {}
   await recognitionDone;
   if (recognition) {
     recognition.onresult = recognition.onerror = recognition.onend = null;
@@ -338,15 +418,31 @@ export async function startRecording(contextual = false) {
   state.recordingPending = true;
   updateRecordButton(false);
   let stream = null, ctx = null, source = null, processor = null, recognition = null;
+  const attempt = { cancelled: false };
+  openingSession = attempt;
+  const ensureCurrent = () => {
+    if (attempt.cancelled || openingSession !== attempt || document.hidden) throw new Error("Phiên ghi âm đã bị gián đoạn.");
+  };
   const mode = state.mode;
   try {
     hooks.clearResult();
     if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
+    stopILongSample();
+    try { window.speechSynthesis?.cancel(); } catch {}
+    // Open/resume Web Audio inside the click gesture, BEFORE any permission await.
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error("Trình duyệt không hỗ trợ AudioContext.");
+    ctx = new AudioCtx();
+    attempt.ctx = ctx;
+    if (ctx.state !== "running") {
+      try { Promise.resolve(ctx.resume()).catch(() => {}); } catch {}
+    }
     // Do not overlap a recording permission request with the loading preflight.
     const pendingPermission = window.ipaMicPermissionPending;
     if (pendingPermission && !(await pendingPermission)) {
       throw new Error("Microphone chưa được cấp quyền. Hãy bấm ghi âm lại để cho phép.");
     }
+    ensureCurrent();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: !target.isIsolatedPhoneme || target.phonemeContext === true,
@@ -354,16 +450,23 @@ export async function startRecording(contextual = false) {
         autoGainControl: !target.isIsolatedPhoneme,
       },
     });
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) throw new Error("Trình duyệt không hỗ trợ AudioContext.");
-    ctx = new AudioCtx();
-    if (ctx.state === "suspended") await ctx.resume();
+    attempt.stream = stream;
+    ensureCurrent();
+    const track = stream.getAudioTracks()[0];
+    if (!track || track.readyState !== "live") throw new Error("Micro không có luồng âm thanh hoạt động. Hãy bấm ghi âm lại.");
+    // Permission sheets and iOS audio interruptions may suspend the context again.
+    if (ctx.state !== "running") await deadline(ctx.resume(), 2500, "Micro đã có quyền nhưng AudioContext chưa chạy. Hãy bấm ghi âm lại.");
+    ensureCurrent();
+    if (ctx.state !== "running") throw new Error("AudioContext chưa hoạt động. Hãy bấm ghi âm lại.");
     source = ctx.createMediaStreamSource(stream);
+    attempt.source = source;
     processor = ctx.createScriptProcessor(4096, 1, 1);
+    attempt.processor = processor;
     const chunks = [];
     let speechDetected = false;
     let lastLoudTime = performance.now();
     const startTime = performance.now();
+    let lastFrameAt = startTime, lastSignalAt = startTime;
     const silenceLimitMs = target.silenceMs || 1000;
     const maxDurationMs = target.isPhrase ? 12000 : 6500;
 
@@ -391,8 +494,10 @@ export async function startRecording(contextual = false) {
       }
     }
 
+    attempt.recognition = recognition;
     processor.onaudioprocess = (e) => {
-      if (!state.isRecording) return;
+      if (!state.isRecording || activeSession !== session) return;
+      lastFrameAt = performance.now();
       const input = e.inputBuffer.getChannelData(0);
       chunks.push(new Float32Array(input));
 
@@ -402,6 +507,7 @@ export async function startRecording(contextual = false) {
         peak = Math.max(peak, Math.abs(input[i]));
       }
       const rms = Math.sqrt(sumSq / input.length);
+      if (peak > 1e-7) lastSignalAt = lastFrameAt;
       // A logarithmic meter makes quiet sounds visible without pegging normal speech.
       // This is display-only; neither recorded samples nor VAD thresholds are changed.
       const rmsDb = 20 * Math.log10(Math.max(rms, 1e-10));
@@ -426,7 +532,7 @@ export async function startRecording(contextual = false) {
     source.connect(processor);
     processor.connect(ctx.destination);
 
-    activeSession = {
+    const session = {
       stream,
       ctx,
       source,
@@ -437,19 +543,39 @@ export async function startRecording(contextual = false) {
       mode,
       getTranscript: () => browserTranscript,
     };
-
+    activeSession = session;
+    openingSession = null;
     state.isRecording = true;
+    // Independent of onaudioprocess: catches zero callbacks, muted tracks, or digital silence.
+    session.watchdog = setInterval(() => {
+      if (activeSession !== session || !state.isRecording) return;
+      const now = performance.now();
+      if (document.hidden || track.readyState !== "live") {
+        abortCapture("Micro bị ngắt. Hãy bấm ghi âm lại.");
+      } else if (now - lastFrameAt > 2500 || now - lastSignalAt > 2500 ||
+                 ((track.muted || ctx.state !== "running") && now - lastFrameAt > 1000)) {
+        abortCapture("Đã cấp quyền nhưng không nhận được tín hiệu micro. Hãy bấm ghi âm lại.");
+      } else if (now - startTime >= maxDurationMs) {
+        void stopRecording(false);
+      }
+    }, 250);
     if (target.phonemeContext) hooks.showResult("neutral", "Đang ghi âm từ mẫu", "Chấm âm trong từ",
       `Hãy đọc cả từ <strong>${escapeHtml(target.targetWord)}</strong>. Chỉ âm mục tiêu được tính điểm.`, false);
   } catch (err) {
-    activeSession = null;
-    state.isRecording = false;
+    // An older permission request may finish after the app was backgrounded.
+    // Release only that attempt's resources; never overwrite a newer session.
+    const stale = attempt.cancelled || openingSession !== attempt;
     await releaseRecording({ stream, ctx, source, processor, recognition }, true);
-    hooks.showResult("error", "Không mở được micro", "Micro",
-      escapeHtml(err?.message || "Vui lòng cấp quyền micro cho trình duyệt."), false);
+    if (!stale && openingSession === attempt) {
+      hooks.showResult("error", "Không mở được micro", "Micro",
+        escapeHtml(err?.message || "Vui lòng cấp quyền micro cho trình duyệt."), false);
+    }
   } finally {
-    state.recordingPending = false;
-    updateRecordButton(state.isRecording);
+    if (openingSession === attempt) openingSession = null;
+    if (!attempt.cancelled) {
+      state.recordingPending = false;
+      updateRecordButton(state.isRecording);
+    }
   }
 }
 
@@ -514,6 +640,9 @@ export async function stopRecording() {
     }
 
     session.chunks.length = 0;
+    if (!merged.some(sample => Math.abs(sample) > 1e-7)) {
+      throw new Error("Micro không gửi tín hiệu âm thanh. Hãy bấm ghi âm lại.");
+    }
     const downsampled = downsampleTo16k(merged, inputRate);
     const trimmed = session.target.isIsolatedPhoneme ? downsampled : trimSilenceVad(downsampled, 16000);
     const wavBlob = encodeWav16BitMono(trimmed, 16000);
