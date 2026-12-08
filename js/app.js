@@ -1370,9 +1370,9 @@ const visualReady = initCustomVisualAssets(renderTopBar, () => {
 });
 initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
 initVoices();
-initAccount();
+const accountReady = initAccount();
 const dataReady = loadPhonemesFromJson();
-Promise.allSettled([visualReady, dataReady]).then(() => {
+Promise.allSettled([visualReady, dataReady, accountReady]).then(() => {
   clearTimeout(window.gameLoadingTimeout);
   const screen = $("gameLoadingScreen");
   if (!screen) return;

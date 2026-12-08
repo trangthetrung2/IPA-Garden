@@ -7,6 +7,17 @@ const keys = Object.values(STORAGE);
 const metrics = ["bestDailyEarned", "longestStreak"];
 let auth, db, fs, au, user = null, busy = false, selected = metrics[0], rankEpoch = 0;
 let ranks = {};
+let accountReloadPending = false, loadingTemplate = null;
+function reloadAccountView() { accountReloadPending = true; location.reload(); }
+function beginAccountLoading() {
+  if ($("gameLoadingScreen") || !loadingTemplate) return () => {};
+  const screen = loadingTemplate.cloneNode(true);
+  screen.classList.remove("finished");
+  document.body.prepend(screen);
+  const finish = () => { if (!screen.isConnected) return; screen.classList.add("finished"); setTimeout(() => screen.remove(),500); };
+  const fallback = setTimeout(finish,15000);
+  return () => { if (!accountReloadPending) { clearTimeout(fallback); finish(); } };
+}
 let nickname = "", rankDoc = null, rankLoaded = false, rankEnabled = false, rankInFlight = null;
 const rankConsentKey = uid => "ipa44_auto_rank_consent_v1:" + uid;
 const nicknameKey = uid => "ipa44_nickname_v1:" + uid;
@@ -69,7 +80,7 @@ function useCloud(u, data, revision, preserveLocal = false) {
   writeProgress(keys,data,u.uid);
   writeMeta(u.uid,revision,data);
   selectScope(u.uid);
-  location.reload();
+  reloadAccountView();
 }
 async function enterAccount(u, explicit) {
   if (switching || auth?.currentUser?.uid !== u.uid) return;
@@ -133,7 +144,7 @@ async function enterAccount(u, explicit) {
     if (activeScope !== u.uid) {
       // Recover local changes after an offline sign-out only if the cloud baseline still matches.
       if (meta?.revision === cloud.revision && !sameSnapshot(local,meta.snapshot)) {
-        selectScope(u.uid); location.reload(); return;
+        selectScope(u.uid); reloadAccountView(); return;
       }
       useCloud(u,cloud.snapshot,cloud.revision,!!meta && !sameSnapshot(local,meta.snapshot)); return;
     }
@@ -326,6 +337,7 @@ async function openRank(metric) {
   } catch(e) { if (request === queryEpoch) s.textContent = "Không tải được bảng hạng. " + (e.message || ""); }
 }
 export function initAccount() {
+  loadingTemplate = $("gameLoadingScreen")?.cloneNode(true) || null;
   $("accountBtn").onclick = openAccount;
   $("closeAccountBtn").onclick = () => { if (!switching && !loginInProgress) $("accountModal").classList.remove("show"); };
   $("closeRankBtn").onclick = () => { queryEpoch++; $("rankModal").classList.remove("show"); };
@@ -348,7 +360,7 @@ export function initAccount() {
       if (!confirm("Chưa đồng bộ được tiến độ tài khoản lên cloud. Bản tài khoản vẫn lưu riêng trên thiết bị. Bạn có muốn đăng xuất và quay về bản khách không?")) throw e;
     }
     await au.signOut(auth);
-    selectScope(""); location.reload();
+    selectScope(""); reloadAccountView();
   });
   $("termsConsent").onchange = syncUI;
   $("accountConsent").onchange = syncUI;
@@ -356,14 +368,17 @@ export function initAccount() {
     if (!auth || !$("termsConsent").checked || !$("accountConsent").checked) return;
     if (!idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng nhập.");
     loginInProgress = true;
+    let finishLoading = () => {};
     try {
     const result = await au.signInWithPopup(auth,new au.GoogleAuthProvider());
+    finishLoading = beginAccountLoading();
     // Local evidence only; production needs a durable consent record.
     try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-08-v1.1",at:new Date().toISOString()})); } catch {}
     user = result.user;
     if ($("rankConsent").checked) localStorage.setItem(rankConsentKey(user.uid),"pending");
     await enterAccount(result.user,true);
-    } finally { loginInProgress = false; }
+    if (accountReady() && !accountReloadPending) await loadRankProfile(result.user);
+    } finally { loginInProgress = false; finishLoading(); }
   });
   $("deleteAccountBtn").onclick = () => action(async () => {
     const u = user;
@@ -387,12 +402,16 @@ export function initAccount() {
     writeProgress(keys,Object.fromEntries(keys.map(k=>[k,null])),u.uid);
     localStorage.removeItem(metaKey(u.uid)); localStorage.removeItem(backupKey(u.uid));
     localStorage.removeItem(rankConsentKey(u.uid)); localStorage.removeItem(nicknameKey(u.uid));
-    selectScope(""); location.reload();
+    selectScope(""); reloadAccountView();
   });
   syncUI();
-  if (!configured) { if (activeScope) { selectScope(""); location.reload(); return; } status("Chưa cấu hình Firebase. Bạn vẫn chơi được với tư cách khách."); return; }
+  if (!configured) { if (activeScope) { selectScope(""); reloadAccountView(); return; } status("Chưa cấu hình Firebase. Bạn vẫn chơi được với tư cách khách."); return; }
   status("Đang kết nối Firebase...");
-  void (async () => {
+  // Resolve startup only after Firebase has delivered the initial auth state and account progress.
+  return new Promise(resolve => {
+    let settled = false;
+    const finishStartup = () => { if (!settled && !accountReloadPending) { settled = true; resolve(); } };
+    void (async () => {
     try {
       const base = "https://www.gstatic.com/firebasejs/13.4.0/";
       const [core,authSDK,firestoreSDK] = await Promise.all([import(base+"firebase-app.js"),import(base+"firebase-auth.js"),import(base+"firebase-firestore.js")]);
@@ -400,9 +419,10 @@ export function initAccount() {
       const app = core.initializeApp(FIREBASE_CONFIG);
       auth = au.getAuth(app); db = fs.getFirestore(app);
       au.onAuthStateChanged(auth,async u => {
+        try {
         user = u; rankEpoch++; queryEpoch++; ranks = {}; nickname = ""; rankDoc = null; rankEnabled = false; rankLoaded = false; $("rankRows").replaceChildren();
         if (!u) {
-          if (activeScope && !switching) { selectScope(""); location.reload(); return; }
+          if (activeScope && !switching) { selectScope(""); reloadAccountView(); return; }
           status("Chưa đăng nhập."); syncUI(); return;
         }
         if (loginInProgress || switching) { syncUI(); return; }
@@ -411,10 +431,12 @@ export function initAccount() {
         syncUI();
         if (u) try { await loadRankProfile(u); }
         catch(e) { status("Đăng nhập được nhưng chưa tải được bảng xếp hạng: " + (e?.message || "")); }
-      });
+        } finally { finishStartup(); }
+      }, e => { status("Không kiểm tra được phiên Google: " + (e?.message || "")); finishStartup(); });
       syncUI();
       setInterval(autosave,15000);
       document.addEventListener("visibilitychange",() => { if (document.hidden) autosave(); });
-    } catch(e) { status("Không khởi tạo được Firebase: " + e.message); }
-  })();
+    } catch(e) { status("Không khởi tạo được Firebase: " + e.message); finishStartup(); }
+    })();
+  });
 }
