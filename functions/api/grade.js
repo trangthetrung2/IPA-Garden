@@ -16,15 +16,50 @@ const AZURE_TIMEOUT_MS = 8500;
 
 // Experimental references for isolated phonemes; never require reading them.
 const ISOLATED_REFERENCES = {
-  "iː": "ee", "ɪ": "it", "uː": "ooh", "ʊ": "put",
-  "ɛ": "eh", "ə": "about", "ɜːr": "err", "ɔː": "awe",
-  "æ": "at", "ʌ": "up", "ɑː": "ah", "ɒ": "hot",
-  "eɪ": "ay", "aɪ": "eye", "ɔɪ": "oy", "oʊ": "oh",
-  "aʊ": "ow", "ɪr": "ear", "ɛr": "air", "ʊr": "tour",
-  "p": "p", "b": "b", "t": "t", "d": "d", "k": "k", "ɡ": "go",
-  "tʃ": "ch", "dʒ": "j", "f": "f", "v": "v", "θ": "thin", "ð": "the",
-  "s": "s", "z": "z", "ʃ": "sh", "ʒ": "beige", "h": "ha", "m": "m",
-  "n": "n", "ŋ": "sing", "l": "l", "r": "red", "w": "we", "j": "you"
+  "iː": "E",
+  "ɪ": "it",
+  "uː": "ooh",
+  "ʊ": "put",
+  "ɛ": "bet",
+  "ə": "about",
+  "ɜːr": "err",
+  "ɔː": "awe",
+  "æ": "at",
+  "ʌ": "up",
+  "ɑː": "ah",
+  "ɒ": "hot",
+  "eɪ": "A",
+  "aɪ": "eye",
+  "ɔɪ": "oy",
+  "oʊ": "O",
+  "aʊ": "ow",
+  "ɪr": "ear",
+  "ɛr": "air",
+  "ʊr": "tour",
+  "p": "pea",
+  "b": "bee",
+  "t": "tea",
+  "d": "day",
+  "k": "key",
+  "ɡ": "go",
+  "tʃ": "chew",
+  "dʒ": "jay",
+  "f": "fee",
+  "v": "vie",
+  "θ": "thin",
+  "ð": "they",
+  "s": "see",
+  "z": "zoo",
+  "ʃ": "shoe",
+  "ʒ": "beige",
+  "h": "he",
+  "m": "me",
+  "n": "no",
+  "ŋ": "sing",
+  "l": "lee",
+  "r": "ray",
+  "w": "we",
+  "j": "you"
 };
 
 
@@ -553,6 +588,106 @@ async function callAzurePronunciation({ configs, referenceText, wavBytes, sample
   throw new Error(lastError);
 }
 
+
+// Separate normalization: never merge acoustically different target sounds.
+function isolatedCanonical(sym) {
+  const p = normalizeAzureDisplayIpa(String(sym || "").trim());
+  return ({ "e": "ɛ", "əʊ": "oʊ", "er": "ɛr" })[p] || p;
+}
+
+const ISOLATED_SPLITS = {
+  "ɪr": [["ɪ", "r"]], "ɛr": [["ɛ", "r"]],
+  "ʊr": [["ʊ", "r"]], "ɜːr": [["ɜː", "r"]],
+  "tʃ": [["t", "ʃ"]], "dʒ": [["d", "ʒ"]],
+  "eɪ": [["ɛ", "ɪ"]], "aɪ": [["a", "ɪ"]],
+  "ɔɪ": [["ɔː", "ɪ"]], "oʊ": [["o", "ʊ"]], "aʊ": [["a", "ʊ"]],
+};
+
+function isolatedScore(n) {
+  const v = toFiniteNumber(n);
+  return v !== null && v >= 0 && v <= 100 ? v : null;
+}
+
+function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleRate }) {
+  const best = azureData.NBest?.[0];
+  const status = String(azureData.RecognitionStatus || "NoMatch");
+  const heard = String(best?.Display || azureData.DisplayText || best?.Lexical || "").trim();
+  const words = Array.isArray(best?.Words) ? best.Words : [];
+  let peak = 0, sum = 0;
+  for (const x of samples || []) { peak = Math.max(peak, Math.abs(x)); sum += x * x; }
+  const debug = {
+    version: "isolated-debug-v2", locale: "en-US", target: isolatedKey, referenceText,
+    recognitionStatus: status, heard,
+    audio: { sampleRate, durationMs: Math.round((samples?.length || 0) / sampleRate * 1000),
+      peak: Number(peak.toFixed(5)), rms: Number(Math.sqrt(sum / Math.max(1, samples?.length || 0)).toFixed(5)) },
+    // Raw recognition fields only; no credentials, request headers or recorded audio.
+    azure: { RecognitionStatus: status, DisplayText: azureData.DisplayText, NBest: azureData.NBest },
+    decisions: [],
+  };
+  const common = { experimental: true, referenceText, heard: "", via: "Azure Speech", modelUsed: "Azure Speech",
+    accuracyScore: null, fluencyScore: null, completenessScore: null, prosodyScore: null, stressInfo: null, debug };
+  const inconclusive = (code, tip) => {
+    debug.reason = code;
+    return { ...common, outcome: "inconclusive", ok: false, score: null, phonemes: [], tip };
+  };
+  if (status !== "Success" || !best) return inconclusive("NO_RECOGNITION", `Azure chưa nhận diện được âm (${status}). Hãy đọc lại riêng /${isolatedKey}/.`);
+  if (!words.length) return inconclusive("NO_WORDS", "Azure không trả về dữ liệu âm vị.");
+  const wordKey = text => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
+  const sequences = [[isolatedKey], ...(ISOLATED_SPLITS[isolatedKey] || [])];
+  const candidates = [];
+  const spokenWords = words.filter(w => String(w.PronunciationAssessment?.ErrorType || w.ErrorType || "").toLowerCase() !== "omission");
+  for (const w of words) {
+    const err = String(w.PronunciationAssessment?.ErrorType || w.ErrorType || "").toLowerCase();
+    if (err === "omission" || err === "insertion") { debug.decisions.push({word: w.Word, reject: err}); continue; }
+    const parts = (Array.isArray(w.Phonemes) ? w.Phonemes : []).map(p => {
+      const rawNBest = p.NBestPhonemes || p.PronunciationAssessment?.NBestPhonemes || [];
+      const nbest = (Array.isArray(rawNBest) ? rawNBest : []).map(n => ({
+        phoneme: isolatedCanonical(n.Phoneme), score: isolatedScore(n.Score ?? n.AccuracyScore)
+      })).filter(n => n.phoneme && n.score !== null).sort((a,b) => b.score - a.score);
+      return { phoneme: isolatedCanonical(p.Phoneme), score: isolatedScore(p.PronunciationAssessment?.AccuracyScore ?? p.AccuracyScore),
+        duration: toFiniteNumber(p.Duration), nbest };
+    });
+    const refMatch = wordKey(w.Word) === wordKey(referenceText);
+    for (const seq of sequences) for (let i = 0; i <= parts.length - seq.length; i++) {
+      const group = parts.slice(i, i + seq.length);
+      if (!seq.every((sym,j) => group[j].phoneme === sym)) continue;
+      const reasons = [];
+      if (group.some(p => p.score === null || (p.duration !== null && p.duration <= 0))) reasons.push("missing-score-or-zero-duration");
+      // Unknown timing is allowed only if there is explicit phoneme evidence.
+      if (group.some(p => p.duration === null && !p.nbest.length)) reasons.push("missing-timing-and-nbest");
+      // Do not take a high score from an incidental phone in a different word.
+      const isolatedAlternative = spokenWords.length === 1 && parts.length === seq.length &&
+        group.every(p => p.nbest[0]?.phoneme === p.phoneme);
+      if (!refMatch && !isolatedAlternative) reasons.push("unrelated-word-or-ambiguous-alignment");
+      debug.decisions.push({word:w.Word, sequence:seq, parts:group, referenceMatched:refMatch, reasons});
+      if (reasons.length) continue;
+      const disagreement = group.some(p => {
+        const top = p.nbest[0], expected = p.nbest.find(n => n.phoneme === p.phoneme);
+        return top && top.phoneme !== p.phoneme && top.score >= 65 &&
+          (!expected || top.score - expected.score >= 15);
+      });
+      candidates.push({group, seq, refMatch, disagreement, score:Math.round(Math.min(...group.map(p=>p.score)))});
+    }
+  }
+  if (!candidates.length) return inconclusive("NO_TARGET_ALIGNMENT", isolatedKey === "ɒ"
+    ? "Azure en-US có thể không phân biệt /ɒ/ với /ɑː/. Không gán điểm khi thiếu âm mục tiêu."
+    : `Chưa tìm được đoạn âm /${isolatedKey}/ đủ dữ liệu để chấm. Xem Debug Azure.`);
+  // Prefer a matching reference and direct phone; no cherry-picking highest score.
+  const matching = candidates.filter(c => c.refMatch);
+  const pool = matching.length ? matching : candidates;
+  const direct = pool.filter(c => c.seq.length === 1);
+  const chosen = direct.length ? direct : pool;
+  if (chosen.length !== 1) return inconclusive("AMBIGUOUS_TARGET", "Azure trả về nhiều đoạn âm mục tiêu, chưa xác định được đoạn cần chấm.");
+  const c = chosen[0];
+  debug.selected = c;
+  if (c.disagreement) return inconclusive("NBEST_DISAGREEMENT", "Điểm âm và ứng viên âm vị Azure không nhất quán. Chưa kết luận bạn phát âm sai.");
+  const score = c.score;
+  debug.reason = "SCORED_EXPERIMENTAL";
+  return { ...common, outcome:"scored", ok:score >= 80, score,
+    tip: `Điểm thử nghiệm /${isolatedKey}/: ${score}/100. Không phải kết quả chấm âm riêng đã được kiểm định.`,
+    phonemes:[{word:"", phoneme:isolatedKey, score, isWordFinal:true}] };
+}
+
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
@@ -596,11 +731,17 @@ export async function onRequestPost({ request, env }) {
     } = body || {};
 
     const rawTarget = String(text || word || "").trim();
-    const isolatedKey = normalizeAzureDisplayIpa(targetPhoneme);
+    const isolatedKey = isolatedCanonical(targetPhoneme);
     const referenceText = isIsolatedPhoneme
       ? ISOLATED_REFERENCES[isolatedKey]
       : rawTarget;
 
+    if (isIsolatedPhoneme && !referenceText) {
+      return new Response(JSON.stringify({ outcome:"inconclusive", ok:false, score:null, experimental:true,
+        tip:"Âm mục tiêu chưa có cấu hình tham chiếu.", phonemes:[],
+        debug:{version:"isolated-debug-v2", reason:"UNKNOWN_TARGET", target:String(targetPhoneme || ""), normalized:isolatedKey} }),
+        {status:200, headers:JSON_HEADERS});
+    }
     if (!referenceText || !audioBase64) {
       return new Response(
         JSON.stringify({ error: "Thiếu dữ liệu âm thanh hoặc từ/câu mục tiêu." }),
@@ -638,16 +779,18 @@ export async function onRequestPost({ request, env }) {
       isIsolatedPhoneme,
     });
 
+    if (isIsolatedPhoneme) {
+      const result = gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleRate });
+      return new Response(JSON.stringify(result), {status:200, headers:JSON_HEADERS});
+    }
+
     const status = String(azureData.RecognitionStatus || "");
     const best = azureData.NBest?.[0];
 
     if (status !== "Success" || !best) {
-      const isoHint = isIsolatedPhoneme
-        ? ` Hãy thử đọc lại riêng âm ${formatPhonemeLabel(targetPhoneme)}.`
-        : "";
       return new Response(
         JSON.stringify({
-          error: `Chưa nhận diện được giọng đọc (${status || "NoMatch"}). Hãy đọc rõ gần micro hơn.${isoHint}`,
+          error: `Chưa nhận diện được giọng đọc (${status || "NoMatch"}). Hãy đọc rõ gần micro hơn.`,
         }),
         { status: 422, headers: JSON_HEADERS }
       );
@@ -656,56 +799,6 @@ export async function onRequestPost({ request, env }) {
     const heard = String(best.Display || azureData.DisplayText || "").trim();
     const pron = { ...best, ...(best.PronunciationAssessment || {}) };
     const words = Array.isArray(best.Words) ? best.Words : [];
-
-    // Isolated phonemes: score only the exact target, never the carrier word.
-    if (isIsolatedPhoneme) {
-      const canonical = sym => {
-        const p = normalizeAzureDisplayIpa(sym);
-        return ({ "e": "ɛ", "əʊ": "oʊ" })[p] || p;
-      };
-      const wordKey = text => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
-      const matches = [];
-
-      for (const w of words) {
-        const error = w.PronunciationAssessment?.ErrorType || w.ErrorType;
-        if (error === "Omission" || error === "Insertion") continue;
-        if (wordKey(w.Word) !== wordKey(referenceText)) continue;
-
-        for (const p of w.Phonemes || []) {
-          if (canonical(p.Phoneme) !== canonical(targetPhoneme)) continue;
-          const value = toFiniteNumber(p.PronunciationAssessment?.AccuracyScore ?? p.AccuracyScore);
-          if (value === null || value < 0 || value > 100 || !(Number(p.Duration) > 0)) continue;
-          matches.push(Math.round(value));
-        }
-      }
-
-      if (!matches.length) {
-        return new Response(JSON.stringify({
-          error: `Azure chưa đủ dữ liệu để chấm riêng âm ${formatPhonemeLabel(targetPhoneme)}. Hãy thử đọc lại âm này.`
-        }), { status: 422, headers: JSON_HEADERS });
-      }
-
-      const score = Math.min(...matches);
-      return new Response(JSON.stringify({
-        ok: score >= 80,
-        score,
-        heard: "",
-        tip: score >= 80
-          ? `Âm ${formatPhonemeLabel(targetPhoneme)} đạt ${score}/100 (chấm thử nghiệm).`
-          : `Âm ${formatPhonemeLabel(targetPhoneme)} đạt ${score}/100. ${lookupPhonemeTip(targetPhoneme)}`,
-        phonemes: [{ word: "", phoneme: isolatedKey, score, isWordFinal: true }],
-        accuracyScore: null,
-        fluencyScore: null,
-        completenessScore: null,
-        prosodyScore: null,
-        stressInfo: null,
-        referenceText,
-        experimental: true,
-        via: "Azure Speech",
-        modelUsed: "Azure Speech"
-      }), { status: 200, headers: JSON_HEADERS });
-    }
-
 
     const phonemeDetails = [];
     const substitutions = [];
@@ -897,10 +990,6 @@ export async function onRequestPost({ request, env }) {
           ? "Phát âm rõ ràng, đúng nhịp điệu và ngữ điệu câu rất tự nhiên!"
           : "Phát âm chuẩn xác, rõ âm tiết và đúng trọng âm!";
       }
-    } else if (isIsolatedPhoneme) {
-      tip = targetPhonemeMatch
-        ? `Âm trọng tâm ${formatPhonemeLabel(targetPhonemeMatch.phoneme)} trong "${referenceText}" mới đạt ${targetPhonemeMatch.score}/100. ${lookupPhonemeTip(targetPhonemeMatch.phoneme, targetPhonemeMatch.isWordFinal)}`
-        : `Để đo chuẩn âm ${formatPhonemeLabel(targetPhoneme)}, bạn hãy đọc từ mẫu "${referenceText}" nhé.`;
     } else if (omittedWords.length > 0) {
       tip = `Bạn bị đọc thiếu hoặc nuốt mất từ: "${omittedWords.join(", ")}". Hãy đọc chậm lại và đủ tất cả các từ.`;
     } else if (isPhrase && prosodyScore !== null && prosodyScore < 65) {

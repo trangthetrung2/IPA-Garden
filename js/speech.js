@@ -2,6 +2,17 @@ import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
 
 const GRADE_API_URL = "/api/grade";
+const SINGLE_SOUND_TTS = {
+  "iː": "E",
+  "uː": "ooh",
+  "ɔː": "awe",
+  "ɑː": "ah",
+  "eɪ": "A",
+  "aɪ": "eye",
+  "ɔɪ": "oy",
+  "oʊ": "O",
+  "aʊ": "ow"
+};
 
 let hooks = {
   getCurrentTarget: () => null,
@@ -29,14 +40,20 @@ export function speakText(text, rate = 1.0) {
   if (!text || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+    const target = hooks.getCurrentTarget();
+    const isolated = Boolean(target?.isIsolatedPhoneme && text === target.speakText);
+    const key = String(target?.phoneme?.ipa || "").replace(/^\/+|\/+$/g, "").trim();
+    // Use the same one-sound reference where possible; other legacy TTS samples remain approximations.
+    const utter = new SpeechSynthesisUtterance(isolated ? (SINGLE_SOUND_TTS[key] || text) : text);
     const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => /en[-_]GB/i.test(v.lang) && /female|daniel|serena|kate|google/i.test(v.name)) ||
+    const preferred = isolated
+      ? (voices.find(v => /en[-_]US/i.test(v.lang) && /google|samantha|female/i.test(v.name)) ||
+         voices.find(v => /en[-_]US/i.test(v.lang)))
+      : voices.find((v) => /en[-_]GB/i.test(v.lang) && /female|daniel|serena|kate|google/i.test(v.name)) ||
       voices.find((v) => /en[-_]GB/i.test(v.lang)) ||
       voices.find((v) => /^en/i.test(v.lang));
     if (preferred) utter.voice = preferred;
-    utter.lang = preferred?.lang || "en-GB";
+    utter.lang = preferred?.lang || (isolated ? "en-US" : "en-GB");
     utter.rate = rate;
     window.speechSynthesis.speak(utter);
   } catch {
@@ -323,9 +340,9 @@ export async function startRecording() {
     if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
+        echoCancellation: !target.isIsolatedPhoneme,
+        noiseSuppression: !target.isIsolatedPhoneme,
+        autoGainControl: !target.isIsolatedPhoneme,
       },
     });
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -370,9 +387,10 @@ export async function startRecording() {
       const input = e.inputBuffer.getChannelData(0);
       chunks.push(new Float32Array(input));
 
-      let sumSq = 0;
+      let sumSq = 0, peak = 0;
       for (let i = 0; i < input.length; i++) {
         sumSq += input[i] * input[i];
+        peak = Math.max(peak, Math.abs(input[i]));
       }
       const rms = Math.sqrt(sumSq / input.length);
       const meterPct = Math.min(100, Math.round(rms * 520));
@@ -380,7 +398,7 @@ export async function startRecording() {
       if (bar) bar.style.width = `${meterPct}%`;
 
       const now = performance.now();
-      if (rms >= 0.016) {
+      if (target.isIsolatedPhoneme ? (rms >= 0.005 || peak >= 0.025) : rms >= 0.016) {
         speechDetected = true;
         lastLoudTime = now;
       }
@@ -448,7 +466,7 @@ export async function stopRecording() {
 
     session.chunks.length = 0;
     const downsampled = downsampleTo16k(merged, inputRate);
-    const trimmed = trimSilenceVad(downsampled, 16000);
+    const trimmed = session.target.isIsolatedPhoneme ? downsampled : trimSilenceVad(downsampled, 16000);
     const wavBlob = encodeWav16BitMono(trimmed, 16000);
     state.lastBlob = wavBlob;
     state.lastRecordedTarget = session.target;
@@ -585,6 +603,26 @@ function renderAzureDetails(result) {
   return `<div style="margin-top:9px;padding-top:8px;border-top:1px solid rgba(148,163,184,.2);"><strong>Điểm từng âm IPA</strong>${rows || '<div style="color:#94a3b8;">Azure chưa trả dữ liệu điểm từng âm cho bản ghi này.</div>'}${metrics ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:9px;font-size:.75rem;">${metrics}</div>` : ""}${stress}</div>`;
 }
 
+function renderIsolatedDebug(result) {
+  if (!result.debug) return "";
+  const d = result.debug;
+  const target = d.target || "";
+  const reference = d.referenceText || "—";
+  const audio = d.audio || {};
+  const note = SINGLE_SOUND_TTS[target]
+    ? "Âm mẫu dùng giọng en-US và cùng tham chiếu ngắn (nếu có giọng hỗ trợ)."
+    : "Âm mẫu TTS chỉ là gần đúng, không phải bản ghi âm vị chuẩn. Tham chiếu nội bộ không phải yêu cầu đọc cả từ.";
+  const raw = escapeHtml(JSON.stringify(d, null, 2));
+  return `<div style="margin-top:8px;color:#94a3b8;font-size:.76rem;">${escapeHtml(note)}</div>
+    <details style="margin-top:10px;padding:8px;border:1px solid rgba(148,163,184,.35);border-radius:8px;">
+      <summary style="cursor:pointer;font-weight:700;color:#93c5fd;">Debug Azure • ${escapeHtml(d.reason || "—")}</summary>
+      <div style="margin-top:6px;">Âm: /${escapeHtml(target)}/ • Tham chiếu: ${escapeHtml(reference)} • Giọng: ${escapeHtml(d.locale || "en-US")}</div>
+      <div>Nhận diện: ${escapeHtml(d.recognitionStatus || "—")} • Máy nghe: ${escapeHtml(d.heard || "—")}</div>
+      <div>Ghi âm: ${escapeHtml(String(audio.durationMs ?? "—"))} ms • Peak: ${escapeHtml(String(audio.peak ?? "—"))} • RMS: ${escapeHtml(String(audio.rms ?? "—"))}</div>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:.72rem;">${raw}</pre>
+    </details>`;
+}
+
 // Both direct grading and the retry button use exactly the same Azure result.
 async function gradeAndShow(blob, target, retry = false) {
   state.gradingInFlight = true;
@@ -593,6 +631,11 @@ async function gradeAndShow(blob, target, retry = false) {
     hooks.showResult("neutral", "⏳ AI đang phân tích phát âm...", "Azure Speech",
       "Đang chấm phát âm của bạn...", false);
     const aiRes = await gradeWithAI(blob, target);
+    if (target.isIsolatedPhoneme && aiRes.outcome === "inconclusive") {
+      hooks.showResult("neutral", "Chưa đủ dữ liệu để chấm", "Azure • Thử nghiệm",
+        `${escapeHtml(aiRes.tip || "Hãy thử đọc lại âm này.")}${renderIsolatedDebug(aiRes)}`, true);
+      return;
+    }
     if (typeof aiRes.ok !== "boolean" || !Number.isFinite(aiRes.score)) {
       throw new Error("Máy chủ trả về kết quả chấm điểm không hợp lệ.");
     }
@@ -609,9 +652,9 @@ async function gradeAndShow(blob, target, retry = false) {
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
       isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
-        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
-      "Azure Speech",
-      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}`,
+        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : target.isIsolatedPhoneme ? `Điểm thử nghiệm: ${score}/100` : `Chưa đạt (${score}/100)`,
+      target.isIsolatedPhoneme ? "Azure • Thử nghiệm" : "Azure Speech",
+      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}${target.isIsolatedPhoneme ? renderIsolatedDebug(aiRes) : ""}`,
       false
     );
   } finally {
