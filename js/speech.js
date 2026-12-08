@@ -1,5 +1,7 @@
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
+import { STORAGE } from "./config.js";
+import { progressStorage } from "./progress-storage.js";
 
 const GRADE_API_URL = "/api/grade";
 // Fixed recordings; loaded only when the user presses Listen. No phoneme TTS fallback.
@@ -805,7 +807,6 @@ export async function stopRecording() {
 
     if (effectiveMode === "browser") {
       const evalRes = evaluateBrowserTranscript(transcript, target);
-      const isGold = evalRes.passed && evalRes.score >= 90;
       if (evalRes.passed) {
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
         hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true, isPhrase: target.isPhrase });
@@ -814,12 +815,8 @@ export async function stopRecording() {
       }
 
       hooks.showResult(
-        isGold ? "gold" : evalRes.passed ? "pass" : "fail",
-        isGold
-          ? `${target.isPhrase ? "⭐×3" : "⭐"} Đạt chuẩn (${evalRes.score}/100)`
-          : evalRes.passed
-            ? `✓ Đạt (${evalRes.score}/100)`
-            : `Chưa đạt (${evalRes.score}/100)`,
+        evalRes.passed ? "pass" : "fail",
+        evalRes.passed ? `✓ Đạt (${evalRes.score}/100)` : `Chưa đạt (${evalRes.score}/100)`,
         "Chấm nhanh",
         transcript
           ? `Máy nghe được: <strong>"${escapeHtml(transcript)}"</strong>`
@@ -832,12 +829,11 @@ export async function stopRecording() {
     if (effectiveMode === "hybrid") {
       const quick = evaluateBrowserTranscript(transcript, target);
       if (quick.passed && quick.score >= 82) {
-        const isGold = quick.score >= 90;
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
         hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true, isPhrase: target.isPhrase });
         hooks.showResult(
-          isGold ? "gold" : "pass",
-          isGold ? `${target.isPhrase ? "⭐×3" : "⭐"} Đạt chuẩn (${quick.score}/100)` : `✓ Đạt (${quick.score}/100)`,
+          "pass",
+          `✓ Đạt (${quick.score}/100)`,
           "Hybrid • Nhanh",
           `Nhận diện khớp: <strong>"${escapeHtml(transcript)}"</strong>`,
           true
@@ -847,15 +843,14 @@ export async function stopRecording() {
     }
 
     try {
-      await gradeAndShow(wavBlob, target);
+      await gradeAndShow(wavBlob, target, effectiveMode);
     } catch (err) {
       const fallback = evaluateBrowserTranscript(transcript, target);
       if (fallback.passed) {
-        const isGold = fallback.score >= 90;
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
         hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true, isPhrase: target.isPhrase });
         hooks.showResult(
-          isGold ? "gold" : "pass",
+          "pass",
           `✓ Đạt (${fallback.score}/100)`,
           "Dự phòng",
           `AI tạm bận, chấm nhanh ghi nhận: <strong>"${escapeHtml(transcript)}"</strong>`,
@@ -917,7 +912,7 @@ function renderAzureDetails(result) {
 }
 
 // Both direct grading and the retry button use exactly the same Azure result.
-async function gradeAndShow(blob, target, retry = false) {
+async function gradeAndShow(blob, target, mode) {
   state.gradingInFlight = true;
   updateRecordButton(false);
   try {
@@ -929,21 +924,22 @@ async function gradeAndShow(blob, target, retry = false) {
     }
     const score = aiRes.score;
     const passed = aiRes.ok;
-    const isGold = passed && score >= 90;
+    const goldEligible = mode === "ai";
+    const isGold = goldEligible && passed && score >= 90;
     if (passed) {
       if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score, withFx: true, isPhrase: target.isPhrase });
+      hooks.markMastered(target.phoneme.id, true, { score, withFx: true, isPhrase: target.isPhrase, goldEligible });
     } else {
       triggerWeedFailFx();
     }
-    const prefix = retry ? "AI soi kỹ" : "AI chấm";
+    const prefix = mode === "ai" ? "Chấm AI" : "Hybrid • AI";
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
       isGold ? `${target.isPhrase ? "⭐×3" : "⭐"} ${prefix}: Đạt chuẩn (${score}/100)`
         : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
       "Azure Speech",
       `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}`,
-      false
+      mode !== "ai"
     );
   } finally {
     state.gradingInFlight = false;
@@ -959,8 +955,11 @@ export async function retryLastRecording() {
   if (!current || current.phoneme.id !== target.phoneme.id ||
       current.level !== target.level || current.text !== target.text ||
       current.targetWord !== target.targetWord) return;
+  state.mode = "ai";
+  progressStorage.setItem(STORAGE.mode, state.mode);
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach(btn => btn.classList.toggle("active",btn.dataset.mode === state.mode));
   try {
-    await gradeAndShow(state.lastBlob, target, true);
+    await gradeAndShow(state.lastBlob, target, "ai");
   } catch (err) {
     hooks.showResult("error", "Không gọi được AI", "Lỗi",
       escapeHtml(err?.message || "Lỗi kết nối máy chủ."), true);

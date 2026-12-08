@@ -1024,13 +1024,13 @@ function renderAll() {
 
 function markMastered(id, value = true, options = {}) {
   if (state.isHarvestReturning) return;
-  const { score = null, withFx = false, isPhrase = false } = options;
+  const { score = null, withFx = false, isPhrase = false, goldEligible = false } = options;
   const wasMastered = state.mastered.has(id);
   let upgradedToGold = false;
 
   if (value) {
     state.mastered.add(id);
-    if (typeof score === "number" && score >= 90) {
+    if (goldEligible && typeof score === "number" && score >= 90) {
       upgradedToGold = awardGold(id, isPhrase);
     }
     if (!wasMastered || upgradedToGold) {
@@ -1062,7 +1062,7 @@ function markMastered(id, value = true, options = {}) {
   progressStorage.setItem(STORAGE.tripleGoldStars, JSON.stringify([...state.tripleGoldStars]));
 
   if (value && withFx) {
-    const isGoldNow = state.goldStars.has(id);
+    const isGoldNow = goldEligible && typeof score === "number" && score >= 90 && state.goldStars.has(id);
     triggerFarmHarvestFx(getCropForPhoneme(id), isGoldNow);
   }
 
