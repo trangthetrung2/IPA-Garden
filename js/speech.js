@@ -474,15 +474,17 @@ function showDspResult(samples, target) {
       + '<div>F1: <strong>' + m.f1 + ' Hz</strong> • F2: <strong>' + m.f2 + ' Hz</strong></div>'
       + '<div>Đoạn hữu thanh: ' + m.durationMs + ' ms</div>'
       + '<div style="margin-top:6px;">Âm gần nhất trong dữ liệu: <strong>/' + escapeHtml(nearest.ipa) + '/</strong></div>'
+      + '<div style="margin-top:6px;">Âm cạnh tranh gần nhất: <strong>/' + escapeHtml(result.scoring.nearestRival) + '/</strong></div>'
       + '<div style="margin-top:5px;">' + (nearest.ipa === result.target ? 'Đặc điểm F1/F2 gần với âm mục tiêu.' : 'F1/F2 gần một âm khác hơn; chưa đủ để kết luận đọc sai.') + '</div>'
+      + '<div style="font-size:.78rem;color:#94a3b8;">Điểm phân biệt âm: ' + result.scoring.contrastScore + '/100 • Giới hạn phù hợp âm học: ' + result.scoring.fitCap + '/100</div>'
       + '<div style="font-size:.78rem;color:#94a3b8;">Khoảng cách thống kê (nhỏ hơn = gần hơn, không phải %): âm mục tiêu ' + requested.distance.toFixed(2) + ' • âm gần nhất ' + nearest.distance.toFixed(2) + '</div>';
   } else {
     body = escapeHtml(reasons[result.reason] || "Chưa đủ dữ liệu để phân tích.");
   }
-  body += '<div style="margin-top:8px;font-size:.78rem;color:#94a3b8;">DSP thử nghiệm • Hillenbrand 1995 (Anh Mỹ, nguyên âm trong h-V-d). Chưa hiệu chuẩn cho âm riêng; không chấm điểm 0–100, không cộng/trừ tiến độ.</div>'
+  body += '<div style="margin-top:8px;font-size:.78rem;color:#94a3b8;">DSP V2 • Điểm phù hợp âm học thử nghiệm (0–100), hiệu chuẩn từ Hillenbrand 1995 bằng kiểm định chéo theo người nói. Dữ liệu Anh Mỹ trong h-V-d, chưa kiểm chứng với âm đứng riêng; chưa cộng/trừ tiến độ.</div>'
     + '<details style="margin-top:8px;"><summary>Debug DSP</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:.72rem;">' + escapeHtml(JSON.stringify(result,null,2)) + '</pre></details>'
     + renderContextOption(target);
-  hooks.showResult("neutral", result.status === "measured" ? "Đã phân tích âm" : "DSP chưa kết luận", "DSP • Offline", body, true);
+  hooks.showResult("neutral", result.status === "measured" ? "Điểm DSP: " + result.score + "/100" : "DSP chưa kết luận", "DSP V2 • Offline", body, true);
   bindContextOption();
 }
 
