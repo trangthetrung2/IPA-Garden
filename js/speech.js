@@ -1,19 +1,202 @@
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
-import { analyzeVowel } from "./dsp.js";
+import { analyzeVowel, dspVowelKey } from "./dsp.js";
 
 const GRADE_API_URL = "/api/grade";
-const SINGLE_SOUND_TTS = {
-  "iː": "E",
-  "uː": "ooh",
-  "ɔː": "awe",
-  "ɑː": "ah",
-  "eɪ": "A",
-  "aɪ": "eye",
-  "ɔɪ": "oy",
-  "oʊ": "O",
-  "aʊ": "ow"
+// Fixed recordings; loaded only when the user presses Listen. No phoneme TTS fallback.
+const PHONEME_SAMPLES = {
+  "iː": {
+    "url": "../asset/ipa-i-long.mp3",
+    "source": "Wikimedia / Schwa",
+    "local": true
+  },
+  "ɪ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ih.mp3",
+    "source": "Vocamax"
+  },
+  "uː": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/uw.mp3",
+    "source": "Vocamax"
+  },
+  "ʊ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/uh.mp3",
+    "source": "Vocamax"
+  },
+  "ɛ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/eh.mp3",
+    "source": "Vocamax"
+  },
+  "ə": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ax.mp3",
+    "source": "Vocamax"
+  },
+  "ɜːr": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/er.mp3",
+    "source": "Vocamax"
+  },
+  "ɔː": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ao.mp3",
+    "source": "Vocamax"
+  },
+  "æ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ae.mp3",
+    "source": "Vocamax"
+  },
+  "ʌ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ah.mp3",
+    "source": "Vocamax"
+  },
+  "ɑː": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/aa.mp3",
+    "source": "Vocamax"
+  },
+  "eɪ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ey.mp3",
+    "source": "Vocamax"
+  },
+  "aɪ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ay.mp3",
+    "source": "Vocamax"
+  },
+  "ɔɪ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/oy.mp3",
+    "source": "Vocamax"
+  },
+  "oʊ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ow.mp3",
+    "source": "Vocamax"
+  },
+  "aʊ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/aw.mp3",
+    "source": "Vocamax"
+  },
+  "p": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/p.mp3",
+    "source": "Vocamax"
+  },
+  "b": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/b.mp3",
+    "source": "Vocamax"
+  },
+  "t": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/t.mp3",
+    "source": "Vocamax"
+  },
+  "d": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/d.mp3",
+    "source": "Vocamax"
+  },
+  "k": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/k.mp3",
+    "source": "Vocamax"
+  },
+  "ɡ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/g.mp3",
+    "source": "Vocamax"
+  },
+  "tʃ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ch.mp3",
+    "source": "Vocamax"
+  },
+  "dʒ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/jh.mp3",
+    "source": "Vocamax"
+  },
+  "f": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/f.mp3",
+    "source": "Vocamax"
+  },
+  "v": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/v.mp3",
+    "source": "Vocamax"
+  },
+  "θ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/th.mp3",
+    "source": "Vocamax"
+  },
+  "ð": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/dh.mp3",
+    "source": "Vocamax"
+  },
+  "s": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/s.mp3",
+    "source": "Vocamax"
+  },
+  "z": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/z.mp3",
+    "source": "Vocamax"
+  },
+  "ʃ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/sh.mp3",
+    "source": "Vocamax"
+  },
+  "ʒ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/zh.mp3",
+    "source": "Vocamax"
+  },
+  "h": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/hh.mp3",
+    "source": "Vocamax"
+  },
+  "m": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/m.mp3",
+    "source": "Vocamax"
+  },
+  "n": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/n.mp3",
+    "source": "Vocamax"
+  },
+  "ŋ": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/ng.mp3",
+    "source": "Vocamax"
+  },
+  "l": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/l.mp3",
+    "source": "Vocamax"
+  },
+  "r": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/r.mp3",
+    "source": "Vocamax"
+  },
+  "w": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/w.mp3",
+    "source": "Vocamax"
+  },
+  "j": {
+    "url": "https://raw.githubusercontent.com/vocamax/ipa-audios/0026575221451ac589c9c1f2c6e284e9eae17cf2/sounds/y.mp3",
+    "source": "Vocamax"
+  },
+  "ɒ": {
+    "url": "https://raw.githubusercontent.com/Nico-Sanchez/schwa/720907443ddd1811756dc4a73b686c774fc277d7/site/audio/o.mp3",
+    "source": "Wikimedia / Schwa"
+  },
+  "ɪr": {
+    "url": "https://englishexplorations.check.uni-hamburg.de/wp-content/uploads/2019/04/hear.mp3",
+    "source": "Universität Hamburg",
+    "example": "hear"
+  },
+  "ɛr": {
+    "url": "https://englishexplorations.check.uni-hamburg.de/wp-content/uploads/2019/04/bear.mp3",
+    "source": "Universität Hamburg",
+    "example": "bear"
+  },
+  "ʊr": {
+    "url": "https://englishexplorations.check.uni-hamburg.de/wp-content/uploads/2019/04/allure.mp3",
+    "source": "Universität Hamburg",
+    "example": "allure"
+  }
 };
+const DSP_VOWELS = new Set(["iː","ɪ","uː","ʊ","ɛ","ɔː","æ","ʌ","ɑː"]);
+const SOUND_PASS_SCORE = 80;
+export function requiresContextForSound(target) {
+  return Boolean(target?.isIsolatedPhoneme && !DSP_VOWELS.has(dspVowelKey(target.phoneme?.ipa)));
+}
+function sampleKey(ipa) {
+  return String(ipa || "").trim().replace(/^\/+|\/+$/g,"").replace(/:/g,"ː").replace(/^g$/,"ɡ");
+}
+export function soundSampleInfo(ipa) {
+  return PHONEME_SAMPLES[sampleKey(ipa)] || null;
+}
 
 let hooks = {
   getCurrentTarget: () => null,
@@ -37,66 +220,58 @@ export function initVoices() {
   window.speechSynthesis.onvoiceschanged = load;
 }
 
-let iLongSample = null;
-function stopILongSample() {
-  if (iLongSample) {
-    const old = iLongSample;
-    iLongSample = null;
+let soundSample = null;
+function stopSoundSample() {
+  if (soundSample) {
+    const old = soundSample;
+    soundSample = null;
     try { old.pause(); } catch {}
   }
 }
 
-function playILongSample(rate) {
-  stopILongSample();
+function playSoundSample(ipa, rate) {
+  stopSoundSample();
   try { window.speechSynthesis?.cancel(); } catch {}
+  const sample = soundSampleInfo(ipa);
+  const title = "Không phát được âm mẫu /" + sampleKey(ipa) + "/";
+  const fail = () => hooks.showResult("error", escapeHtml(title), "Âm mẫu", "Hãy kiểm tra mạng rồi bấm Nghe lại.", false);
+  if (!sample) { fail(); return; }
   try {
-    const audio = new Audio(new URL("../asset/ipa-i-long.mp3", import.meta.url).href);
-    iLongSample = audio;
+    const audio = new Audio(new URL(sample.url, import.meta.url).href);
+    soundSample = audio;
     audio.playbackRate = rate <= 0.5 ? 0.65 : 1;
     audio.preservesPitch = true;
     if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = true;
     const failed = () => {
-      if (iLongSample !== audio) return;
-      stopILongSample();
-      hooks.showResult("error", "Không phát được âm mẫu /iː/", "Âm mẫu", "Hãy kiểm tra mạng rồi bấm Nghe lại.", false);
+      if (soundSample !== audio) return;
+      stopSoundSample();
+      fail();
     };
     audio.addEventListener("error", failed, { once: true });
     audio.play().catch(failed);
-  } catch {
-    hooks.showResult("error", "Không phát được âm mẫu /iː/", "Âm mẫu", "Hãy bấm Nghe lại.", false);
-  }
+  } catch { fail(); }
 }
 
 export function speakText(text, rate = 1.0) {
   const target = hooks.getCurrentTarget();
-  const isolatedKey = String(target?.phoneme?.ipa || "").replace(/^\/+|\/+$/g, "").trim().replace(/:/g, "ː");
-  // Only /iː/ uses a fixed local sample. Never substitute a word or TTS for it.
-  if (target?.isIsolatedPhoneme && isolatedKey === "iː") {
-    playILongSample(rate);
+  if (target?.isIsolatedPhoneme) {
+    playSoundSample(target.phoneme?.ipa, rate);
     return;
   }
-  stopILongSample();
+  stopSoundSample();
   if (!text || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();
-    const isolated = Boolean(target?.isIsolatedPhoneme && text === target.speakText);
-    const key = String(target?.phoneme?.ipa || "").replace(/^\/+|\/+$/g, "").trim();
-    // Use the same one-sound reference where possible; other legacy TTS samples remain approximations.
-    const utter = new SpeechSynthesisUtterance(isolated ? (SINGLE_SOUND_TTS[key] || text) : text);
+    const utter = new SpeechSynthesisUtterance(text);
     const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
-    const preferred = isolated
-      ? (voices.find(v => /en[-_]US/i.test(v.lang) && /google|samantha|female/i.test(v.name)) ||
-         voices.find(v => /en[-_]US/i.test(v.lang)))
-      : voices.find((v) => /en[-_]GB/i.test(v.lang) && /female|daniel|serena|kate|google/i.test(v.name)) ||
+    const preferred = voices.find((v) => /en[-_]GB/i.test(v.lang) && /female|daniel|serena|kate|google/i.test(v.name)) ||
       voices.find((v) => /en[-_]GB/i.test(v.lang)) ||
       voices.find((v) => /^en/i.test(v.lang));
     if (preferred) utter.voice = preferred;
-    utter.lang = preferred?.lang || (isolated ? "en-US" : "en-GB");
+    utter.lang = preferred?.lang || "en-GB";
     utter.rate = rate;
     window.speechSynthesis.speak(utter);
-  } catch {
-    // Ignore speech synthesis errors
-  }
+  } catch {}
 }
 
 export function normalizeForMatch(str) {
@@ -312,7 +487,7 @@ export function updateRecordButton(recording) {
   btn.disabled = !target || (!recording && Boolean(busy || state.isHarvestReturning || state.isSwiping));
   label.textContent = recording ? "Dừng & chấm"
     : state.recordingPending ? "Đang mở micro..."
-    : busy ? "Đang chấm điểm..." : "Ấn để đọc";
+    : busy ? "Đang chấm điểm..." : requiresContextForSound(target) ? "Đọc từ mẫu (AI)" : "Ấn để đọc";
   const askBtn = $("askAiBtn");
   if (askBtn) askBtn.disabled = Boolean(busy || recording || state.isHarvestReturning);
 }
@@ -352,7 +527,7 @@ function abortCapture(message) {
 }
 
 function onCaptureBackground() {
-  stopILongSample();
+  stopSoundSample();
   try { window.speechSynthesis?.cancel(); } catch {}
   abortCapture("Phiên ghi âm đã bị gián đoạn. Hãy bấm ghi âm lại.");
 }
@@ -412,7 +587,8 @@ export async function startRecording(contextual = false) {
   if (speechBusy()) return;
   const current = hooks.getCurrentTarget();
   if (!current) return;
-  const target = contextual === true && current.isIsolatedPhoneme && current.targetWord
+  // Non-DSP sounds are assessed in a clearly labelled reference word, not guessed from an isolated phone.
+  const target = (contextual === true || requiresContextForSound(current)) && current.isIsolatedPhoneme && current.targetWord
     ? { ...current, phonemeContext: true } : current;
 
   state.recordingPending = true;
@@ -427,7 +603,7 @@ export async function startRecording(contextual = false) {
   try {
     hooks.clearResult();
     if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
-    stopILongSample();
+    stopSoundSample();
     try { window.speechSynthesis?.cancel(); } catch {}
     // Open/resume Web Audio inside the click gesture, BEFORE any permission await.
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -437,11 +613,7 @@ export async function startRecording(contextual = false) {
     if (ctx.state !== "running") {
       try { Promise.resolve(ctx.resume()).catch(() => {}); } catch {}
     }
-    // Do not overlap a recording permission request with the loading preflight.
-    const pendingPermission = window.ipaMicPermissionPending;
-    if (pendingPermission && !(await pendingPermission)) {
-      throw new Error("Microphone chưa được cấp quyền. Hãy bấm ghi âm lại để cho phép.");
-    }
+    // Only a recording-button gesture requests microphone permission.
     ensureCurrent();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -582,35 +754,34 @@ export async function startRecording(contextual = false) {
 function showDspResult(samples, target) {
   const result = analyzeVowel(samples, 16000, target.phoneme?.ipa);
   const reasons = {
-    unsupported: "Âm này chưa có dữ liệu DSP phù hợp. Có thể thử AI hoặc chấm âm trong từ.",
-    invalid_audio: "Bản ghi không hợp lệ.",
+    unsupported: "Hãy đọc từ mẫu để chấm âm này.",
+    invalid_audio: "Bản ghi không hợp lệ. Hãy thu lại.",
     quiet: "Tín hiệu quá yếu. Hãy đọc gần microphone hơn.",
     possible_clipping: "Tín hiệu có nguy cơ bão hòa. Hãy lùi xa microphone.",
-    too_short: "Bản ghi quá ngắn.",
-    no_stable_voicing: "Chưa tìm thấy đoạn nguyên âm hữu thanh đủ ổn định.",
-    multiple_voiced_segments: "Có nhiều đoạn hữu thanh. Hãy đọc một âm riêng.",
-    formants_unreliable: "Chưa đo được F1/F2 đáng tin cậy.",
-    unstable_formants: "Formant biến đổi nhiều. Hãy thử đọc một nguyên âm ổn định."
+    too_short: "Bản ghi quá ngắn. Hãy thu lại.",
+    no_stable_voicing: "Không thu được nguyên âm hữu thanh ổn định. Hãy đọc lại.",
+    multiple_voiced_segments: "Hãy chỉ đọc một âm riêng.",
+    formants_unreliable: "Không đo được F1/F2. Hãy thu lại.",
+    unstable_formants: "Hãy đọc nguyên âm ổn định rồi thử lại."
   };
-  let body = "";
-  if (result.status === "measured") {
+  const scored = result.status === "measured" && Number.isFinite(result.score);
+  const score = scored ? Math.round(Math.max(0, Math.min(100, result.score))) : null;
+  const passed = scored && score >= SOUND_PASS_SCORE;
+  let body;
+  if (scored) {
     const m = result.measured, nearest = result.candidates[0];
-    const requested = result.candidates.find(c => c.ipa === result.target);
     body = '<div>Âm mục tiêu: <strong>/' + escapeHtml(result.target) + '/</strong></div>'
-      + '<div>F1: <strong>' + m.f1 + ' Hz</strong> • F2: <strong>' + m.f2 + ' Hz</strong></div>'
-      + '<div>Đoạn hữu thanh: ' + m.durationMs + ' ms</div>'
-      + '<div style="margin-top:6px;">Âm gần nhất trong dữ liệu: <strong>/' + escapeHtml(nearest.ipa) + '/</strong></div>'
-      + '<div style="margin-top:6px;">Âm cạnh tranh gần nhất: <strong>/' + escapeHtml(result.scoring.nearestRival) + '/</strong></div>'
-      + '<div style="margin-top:5px;">' + (nearest.ipa === result.target ? 'Đặc điểm F1/F2 gần với âm mục tiêu.' : 'F1/F2 gần một âm khác hơn; chưa đủ để kết luận đọc sai.') + '</div>'
-      + '<div style="font-size:.78rem;color:#94a3b8;">Điểm phân biệt âm: ' + result.scoring.contrastScore + '/100 • Giới hạn phù hợp âm học: ' + result.scoring.fitCap + '/100</div>'
-      + '<div style="font-size:.78rem;color:#94a3b8;">Khoảng cách thống kê (nhỏ hơn = gần hơn, không phải %): âm mục tiêu ' + requested.distance.toFixed(2) + ' • âm gần nhất ' + nearest.distance.toFixed(2) + '</div>';
+      + '<div>Âm gần nhất: <strong>/' + escapeHtml(nearest.ipa) + '/</strong></div>'
+      + '<div>F1: ' + m.f1 + ' Hz • F2: ' + m.f2 + ' Hz</div>'
+      + '<div style="margin-top:5px;">Ngưỡng đạt: ' + SOUND_PASS_SCORE + '/100</div>';
   } else {
-    body = escapeHtml(reasons[result.reason] || "Chưa đủ dữ liệu để phân tích.");
+    body = escapeHtml(reasons[result.reason] || "Bản ghi không đủ chất lượng. Hãy thu lại.");
   }
-  body += '<div style="margin-top:8px;font-size:.78rem;color:#94a3b8;">DSP V2 • Điểm phù hợp âm học thử nghiệm (0–100), hiệu chuẩn từ Hillenbrand 1995 bằng kiểm định chéo theo người nói. Dữ liệu Anh Mỹ trong h-V-d, chưa kiểm chứng với âm đứng riêng; chưa cộng/trừ tiến độ.</div>'
-    + '<details style="margin-top:8px;"><summary>Debug DSP</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:.72rem;">' + escapeHtml(JSON.stringify(result,null,2)) + '</pre></details>'
+  body += '<details style="margin-top:8px;"><summary>Debug DSP</summary><div style="font-size:.78rem;">Điểm phù hợp âm học thử nghiệm, dữ liệu Hillenbrand 1995 trong h-V-d. Chưa kiểm định âm đứng riêng; không tự cộng/trừ tiến độ.</div><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:.72rem;">' + escapeHtml(JSON.stringify(result,null,2)) + '</pre></details>'
     + renderContextOption(target);
-  hooks.showResult("neutral", result.status === "measured" ? "Điểm DSP: " + result.score + "/100" : "DSP chưa kết luận", "DSP V2 • Offline", body, true);
+  hooks.showResult(scored ? (passed ? (score >= 90 ? "gold" : "pass") : "fail") : "error",
+    scored ? (passed ? "✓ Đạt (" : "✗ Chưa đạt (") + score + "/100)" : "Thu âm lại",
+    "DSP • Offline • Thử nghiệm", body, true);
   bindContextOption();
 }
 
@@ -828,7 +999,7 @@ async function gradeAndShow(blob, target, retry = false) {
       "Đang chấm phát âm của bạn...", false);
     const aiRes = await gradeWithAI(blob, target);
     if (target.isIsolatedPhoneme && aiRes.outcome === "inconclusive") {
-      hooks.showResult("neutral", "Chưa đủ dữ liệu để chấm", aiRes.phonemeContext ? "Azure • Trong từ" : "Azure • Thử nghiệm",
+      hooks.showResult("error", "Thu âm lại", aiRes.phonemeContext ? "Azure • Trong từ" : "Azure • Thử nghiệm",
         `${escapeHtml(aiRes.tip || "Hãy thử đọc lại âm này.")}${renderContextOption(target)}${renderIsolatedDebug(aiRes)}`, true);
       bindContextOption();
       return;
@@ -849,7 +1020,7 @@ async function gradeAndShow(blob, target, retry = false) {
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
       isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
-        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : target.isIsolatedPhoneme && !aiRes.phonemeContext ? `Điểm thử nghiệm: ${score}/100` : `Chưa đạt (${score}/100)`,
+        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
       target.isIsolatedPhoneme ? (aiRes.phonemeContext ? "Azure • Trong từ" : "Azure • Thử nghiệm") : "Azure Speech",
       `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}${target.isIsolatedPhoneme ? renderContextOption(target) + renderIsolatedDebug(aiRes) : ""}`,
       false

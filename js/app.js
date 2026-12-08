@@ -1,7 +1,6 @@
 import {
   PHONEMES_JSON_URL,
   STREAK_TIERS,
-  PHONEME_TTS_MAP,
   STORAGE,
   getFallbackTip,
 } from "./config.js";
@@ -27,6 +26,8 @@ import {
 import {
   initVoices,
   speakText,
+  requiresContextForSound,
+  soundSampleInfo,
   normalizeForMatch,
   retryLastRecording,
   clearRecordedAudio,
@@ -678,7 +679,7 @@ function getCurrentTarget() {
     isPhrase: false,
     phraseIdx: null,
     text: phoneme.ipa,
-    speakText: PHONEME_TTS_MAP[phoneme.ipa] || wordObj.w,
+    speakText: phoneme.ipa,
     ipa: phoneme.ipa,
     vi: "",
     targetWord: wordObj.w,
@@ -875,6 +876,8 @@ function renderBigCard() {
         ${p.ukNote ? `<span class="tag">${escapeHtml(p.ukNote)}</span>` : ""}
       </div>
       ${p.tip ? `<div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>` : ""}
+      ${requiresContextForSound(getCurrentTarget()) ? `<div class="tip-inline"><strong>Chấm âm trong từ (Azure):</strong> đọc <strong>${escapeHtml(wObj.w)}</strong> khi bấm micro. Cần mạng; dùng API hiện có.</div>` : ""}
+      ${soundSampleInfo(p.ipa)?.example ? `<div class="tip-inline">Mẫu thu âm: ${escapeHtml(soundSampleInfo(p.ipa).example)} (nguồn từ mẫu)</div>` : ""}
       <div class="stage-controls">
         <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
         <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
