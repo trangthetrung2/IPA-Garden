@@ -5,6 +5,12 @@ import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeM
 
 const keys = Object.values(STORAGE);
 const metrics = ["bestDailyEarned", "longestStreak"];
+// Fictional sample profiles: display-only, not authenticated accounts or Firestore records.
+// Fixed sample badges deliberately do not derive from the historical streak records.
+const demoPlayers = [
+  {id:"demo:hardworking", nickname:"Ông già chăm chỉ", bestDailyEarned:565, longestStreak:120, badgeTier:"gold", demo:true},
+  {id:"demo:nep", nickname:"Nếp nẹt bô", bestDailyEarned:728, longestStreak:65, badgeTier:"platinum", demo:true}
+];
 let auth, db, fs, au, user = null, busy = false, selected = metrics[0], rankEpoch = 0;
 let ranks = {};
 let accountReloadPending = false, loadingTemplate = null;
@@ -313,7 +319,7 @@ async function refreshRanks() {
   const pairs = await Promise.all(metrics.map(async m => {
     const value = num(mine.data()[m]);
     const higher = (await fs.getCountFromServer(fs.query(col,fs.where(m,">",value)))).data().count;
-    return [m,{value,rank:higher+1,total}];
+    return [m,{value,rank:higher+demoPlayers.filter(p=>p[m]>value).length+1,total:total+demoPlayers.length}];
   }));
   if (epoch === rankEpoch && user?.uid === u.uid) { ranks = Object.fromEntries(pairs); renderRecords(); }
 }
@@ -333,16 +339,18 @@ async function openRank(metric) {
     const u = user;
     const docs = await fs.getDocsFromServer(fs.query(fs.collection(db,"leaderboard"),fs.orderBy(m,"desc"),fs.limit(50)));
     if (request !== queryEpoch || user?.uid !== u.uid) return;
+    const entries = [...docs.docs.map(d=>({...d.data(),id:d.id,demo:false})), ...demoPlayers]
+      .sort((a,b)=>num(b[m])-num(a[m]) || String(a.id).localeCompare(String(b.id))).slice(0,50);
     let last = null, rank = 0;
-    docs.docs.forEach((d,i) => {
-      const v = num(d.data()[m]);
+    entries.forEach((d,i) => {
+      const v = num(d[m]);
       if (v !== last) rank = i+1;
       last = v;
       const row = document.createElement("div"); row.className = "rank-entry" + (d.id === u.uid ? " mine" : "");
       const name = document.createElement("span"); name.className = "rank-player-name";
-      const nameText = document.createElement("span"); nameText.textContent = "#" + rank + " · " + d.data().nickname;
+      const nameText = document.createElement("span"); nameText.textContent = "#" + rank + " · " + d.nickname;
       name.append(nameText);
-      const tier = STREAK_TIERS.find(t => t.key === d.data().badgeTier);
+      const tier = STREAK_TIERS.find(t => t.key === d.badgeTier);
       if (tier) {
         const medal = document.createElement("img"); medal.className = "rank-mini-medal";
         medal.alt = tier.name; medal.title = tier.name; medal.width = 22; medal.height = 22;
@@ -350,10 +358,11 @@ async function openRank(metric) {
         medal.onerror = () => { const fallback = document.createElement("span"); fallback.className = "rank-mini-medal"; fallback.textContent = tier.fallback; fallback.title = tier.name; medal.replaceWith(fallback); };
         name.append(medal);
       }
+      if (d.demo) { const tag = document.createElement("small"); tag.className = "rank-demo-label"; tag.textContent = "Mẫu"; tag.title = "Nhân vật mẫu, không phải tài khoản người chơi thật"; name.append(tag); }
       const score = document.createElement("strong"); score.textContent = v.toLocaleString("vi-VN") + (m===metrics[0]?"$":" ngày");
       row.append(name,score); $("rankRows").append(row);
     });
-    s.textContent = docs.empty ? "Chưa có người tham gia." : "";
+    s.textContent = "";
     await refreshRanks();
   } catch(e) { if (request === queryEpoch) s.textContent = "Không tải được bảng hạng. " + (e.message || ""); }
 }
