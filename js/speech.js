@@ -1,5 +1,6 @@
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
+import { analyzeVowel } from "./dsp.js";
 
 const GRADE_API_URL = "/api/grade";
 const SINGLE_SOUND_TTS = {
@@ -452,6 +453,39 @@ export async function startRecording(contextual = false) {
   }
 }
 
+function showDspResult(samples, target) {
+  const result = analyzeVowel(samples, 16000, target.phoneme?.ipa);
+  const reasons = {
+    unsupported: "Âm này chưa có dữ liệu DSP phù hợp. Có thể thử AI hoặc chấm âm trong từ.",
+    invalid_audio: "Bản ghi không hợp lệ.",
+    quiet: "Tín hiệu quá yếu. Hãy đọc gần microphone hơn.",
+    possible_clipping: "Tín hiệu có nguy cơ bão hòa. Hãy lùi xa microphone.",
+    too_short: "Bản ghi quá ngắn.",
+    no_stable_voicing: "Chưa tìm thấy đoạn nguyên âm hữu thanh đủ ổn định.",
+    multiple_voiced_segments: "Có nhiều đoạn hữu thanh. Hãy đọc một âm riêng.",
+    formants_unreliable: "Chưa đo được F1/F2 đáng tin cậy.",
+    unstable_formants: "Formant biến đổi nhiều. Hãy thử đọc một nguyên âm ổn định."
+  };
+  let body = "";
+  if (result.status === "measured") {
+    const m = result.measured, nearest = result.candidates[0];
+    const requested = result.candidates.find(c => c.ipa === result.target);
+    body = '<div>Âm mục tiêu: <strong>/' + escapeHtml(result.target) + '/</strong></div>'
+      + '<div>F1: <strong>' + m.f1 + ' Hz</strong> • F2: <strong>' + m.f2 + ' Hz</strong></div>'
+      + '<div>Đoạn hữu thanh: ' + m.durationMs + ' ms</div>'
+      + '<div style="margin-top:6px;">Âm gần nhất trong dữ liệu: <strong>/' + escapeHtml(nearest.ipa) + '/</strong></div>'
+      + '<div style="margin-top:5px;">' + (nearest.ipa === result.target ? 'Đặc điểm F1/F2 gần với âm mục tiêu.' : 'F1/F2 gần một âm khác hơn; chưa đủ để kết luận đọc sai.') + '</div>'
+      + '<div style="font-size:.78rem;color:#94a3b8;">Khoảng cách thống kê (nhỏ hơn = gần hơn, không phải %): âm mục tiêu ' + requested.distance.toFixed(2) + ' • âm gần nhất ' + nearest.distance.toFixed(2) + '</div>';
+  } else {
+    body = escapeHtml(reasons[result.reason] || "Chưa đủ dữ liệu để phân tích.");
+  }
+  body += '<div style="margin-top:8px;font-size:.78rem;color:#94a3b8;">DSP thử nghiệm • Hillenbrand 1995 (Anh Mỹ, nguyên âm trong h-V-d). Chưa hiệu chuẩn cho âm riêng; không chấm điểm 0–100, không cộng/trừ tiến độ.</div>'
+    + '<details style="margin-top:8px;"><summary>Debug DSP</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:.72rem;">' + escapeHtml(JSON.stringify(result,null,2)) + '</pre></details>'
+    + renderContextOption(target);
+  hooks.showResult("neutral", result.status === "measured" ? "Đã phân tích âm" : "DSP chưa kết luận", "DSP • Offline", body, true);
+  bindContextOption();
+}
+
 export async function stopRecording() {
   if (!state.isRecording || !activeSession) return;
   state.processingRecording = true;
@@ -495,7 +529,12 @@ export async function stopRecording() {
     const target = session.target;
     const transcript = session.getTranscript();
 
-    // Isolated phoneme level always uses AI grading if available
+    // Local DSP only for stand-alone sounds; AI retry and in-word mode remain explicit.
+    if (target.isIsolatedPhoneme && !target.phonemeContext) {
+      showDspResult(downsampled, target);
+      return;
+    }
+
     const effectiveMode = target.isIsolatedPhoneme && session.mode === "browser" ? "hybrid" : session.mode;
 
     if (effectiveMode === "browser") {
