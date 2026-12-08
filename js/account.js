@@ -1,6 +1,6 @@
 import { FIREBASE_CONFIG } from "./firebase-config.js";
-import { STORAGE } from "./config.js";
-import { $, state, escapeHtml } from "./state.js";
+import { STORAGE, STREAK_TIERS } from "./config.js";
+import { $, state, escapeHtml, getStreakTier, resolvedStreakImages } from "./state.js";
 import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey, readTransfer, writeTransfer, clearTransfer, withGuestTransferLock, resetTransferredGuest } from "./progress-storage.js";
 
 const keys = Object.values(STORAGE);
@@ -19,6 +19,7 @@ function beginAccountLoading() {
   return () => { if (!accountReloadPending) { clearTimeout(fallback); finish(); } };
 }
 let nickname = "", rankDoc = null, rankLoaded = false, rankEnabled = false, rankInFlight = null;
+let badgeWritesSupported = true;
 const rankConsentKey = uid => "ipa44_auto_rank_consent_v1:" + uid;
 const nicknameKey = uid => "ipa44_nickname_v1:" + uid;
 const anonymousName = u => "Player " + u.uid.slice(-8);
@@ -212,18 +213,28 @@ async function syncRank({allowCreate=false}={}) {
   const u = user;
   const desired = safeNickname(nickname) ? nickname : anonymousName(u);
   const earned = num(state.records.bestDailyEarned), streak = num(state.records.longestStreak);
-  if (rankDoc && rankDoc.nickname === desired && num(rankDoc.bestDailyEarned) >= earned && num(rankDoc.longestStreak) >= streak) return;
+  const badgeTier = getStreakTier(state.streak).key;
+  if (rankDoc && rankDoc.nickname === desired && num(rankDoc.bestDailyEarned) >= earned && num(rankDoc.longestStreak) >= streak && (!badgeWritesSupported || rankDoc.badgeTier === badgeTier)) return;
   const work = (async () => {
-    const result = await fs.runTransaction(db, async tx => {
+    const writeRank = includeBadge => fs.runTransaction(db, async tx => {
       const ref = publicRef(u), doc = await tx.get(ref);
       if (auth?.currentUser?.uid !== u.uid || !rankEnabled) throw Error("Tài khoản hoặc lựa chọn bảng hạng đã thay đổi.");
       if (!doc.exists() && !allowCreate) return null;
       const old = doc.exists() ? doc.data() : {};
       const next = {nickname:desired,bestDailyEarned:Math.max(num(old.bestDailyEarned),earned),longestStreak:Math.max(num(old.longestStreak),streak)};
-      if (!doc.exists() || next.nickname !== old.nickname || next.bestDailyEarned !== old.bestDailyEarned || next.longestStreak !== old.longestStreak)
+      if (includeBadge) next.badgeTier = badgeTier;
+      if (!doc.exists() || next.nickname !== old.nickname || next.bestDailyEarned !== old.bestDailyEarned || next.longestStreak !== old.longestStreak || (includeBadge && next.badgeTier !== old.badgeTier))
         tx.set(ref,{...next,updatedAt:fs.serverTimestamp()});
       return next;
     });
+    let result;
+    try { result = await writeRank(badgeWritesSupported); }
+    catch(e) {
+      if (!badgeWritesSupported || e?.code !== "permission-denied") throw e;
+      // Backwards compatible until the operator publishes updated Firestore rules.
+      badgeWritesSupported = false;
+      result = await writeRank(false);
+    }
     if (user?.uid !== u.uid) return;
     rankDoc = result;
     if (!result) { rankEnabled = false; localStorage.setItem(rankConsentKey(u.uid),"no"); }
@@ -328,11 +339,21 @@ async function openRank(metric) {
       if (v !== last) rank = i+1;
       last = v;
       const row = document.createElement("div"); row.className = "rank-entry" + (d.id === u.uid ? " mine" : "");
-      const name = document.createElement("span"); name.textContent = "#" + rank + " · " + d.data().nickname;
+      const name = document.createElement("span"); name.className = "rank-player-name";
+      const nameText = document.createElement("span"); nameText.textContent = "#" + rank + " · " + d.data().nickname;
+      name.append(nameText);
+      const tier = STREAK_TIERS.find(t => t.key === d.data().badgeTier);
+      if (tier) {
+        const medal = document.createElement("img"); medal.className = "rank-mini-medal";
+        medal.alt = tier.name; medal.title = tier.name; medal.width = 22; medal.height = 22;
+        medal.src = resolvedStreakImages[tier.key] || "./streak/" + tier.key + ".png";
+        medal.onerror = () => { const fallback = document.createElement("span"); fallback.className = "rank-mini-medal"; fallback.textContent = tier.fallback; fallback.title = tier.name; medal.replaceWith(fallback); };
+        name.append(medal);
+      }
       const score = document.createElement("strong"); score.textContent = v.toLocaleString("vi-VN") + (m===metrics[0]?"$":" ngày");
       row.append(name,score); $("rankRows").append(row);
     });
-    s.textContent = docs.empty ? "Chưa có người tham gia." : "Top 50 · Điểm bằng nhau đồng hạng · Thành tích thử nghiệm chưa xác minh.";
+    s.textContent = docs.empty ? "Chưa có người tham gia." : "";
     await refreshRanks();
   } catch(e) { if (request === queryEpoch) s.textContent = "Không tải được bảng hạng. " + (e.message || ""); }
 }
