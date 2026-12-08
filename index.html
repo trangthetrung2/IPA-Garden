@@ -118,7 +118,7 @@
 
         <!-- Compact Top Row: Auto-stop checkbox | Master status -->
         <div class="focus-top">
-          <label class="auto-stop-top">
+          <label id="autoStopTop" class="auto-stop-top" style="display:none;">
             <input type="checkbox" id="autoStopCheck" checked />
             <span id="autoStopLabel">Tự ngắt sau 1s im lặng cuối</span>
           </label>
@@ -140,7 +140,7 @@
         <!-- Unified Box: Mode + Record + Volume Bar on Left | Extra-Large Streak Medal on Right -->
         <div class="record-zone">
           <div class="record-unified-box">
-            <div class="record-controls-col">
+            <div id="recordControlsCol" class="record-controls-col" style="display:none;">
               <div class="mode-switch" id="modeSwitch">
                 <button class="mode-btn active" data-mode="hybrid" type="button">Hybrid</button>
                 <button class="mode-btn" data-mode="ai" type="button">Chấm AI</button>

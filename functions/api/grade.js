@@ -14,55 +14,6 @@ const JSON_HEADERS = {
 
 const AZURE_TIMEOUT_MS = 8500;
 
-// Legacy reference map: keys validate the existing IPA inventory; isolated mode sends no reference.
-const ISOLATED_REFERENCES = {
-  "iː": "E",
-  "ɪ": "it",
-  "uː": "ooh",
-  "ʊ": "put",
-  "ɛ": "bet",
-  "ə": "about",
-  "ɜːr": "err",
-  "ɔː": "awe",
-  "æ": "at",
-  "ʌ": "up",
-  "ɑː": "ah",
-  "ɒ": "hot",
-  "eɪ": "A",
-  "aɪ": "eye",
-  "ɔɪ": "oy",
-  "oʊ": "O",
-  "aʊ": "ow",
-  "ɪr": "ear",
-  "ɛr": "air",
-  "ʊr": "tour",
-  "p": "pea",
-  "b": "bee",
-  "t": "tea",
-  "d": "day",
-  "k": "key",
-  "ɡ": "go",
-  "tʃ": "chew",
-  "dʒ": "jay",
-  "f": "fee",
-  "v": "vie",
-  "θ": "thin",
-  "ð": "they",
-  "s": "see",
-  "z": "zoo",
-  "ʃ": "shoe",
-  "ʒ": "beige",
-  "h": "he",
-  "m": "me",
-  "n": "no",
-  "ŋ": "sing",
-  "l": "lee",
-  "r": "ray",
-  "w": "we",
-  "j": "you"
-};
-
-
 const AZURE_DISPLAY_MAP = {
   "i": "iː",
   "u": "uː",
@@ -527,13 +478,13 @@ function findTargetPhonemeMatch(phonemeDetails, targetPhoneme) {
 // =========================================================
 // 3. Gọi Azure Speech (Scripted + NBestPhonemeCount: 5)
 // =========================================================
-async function callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase, isIsolatedPhoneme = false }) {
+async function callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase }) {
   const assessmentConfig = {
     ReferenceText: referenceText,
     GradingSystem: "HundredMark",
     Granularity: "Phoneme",
     Dimension: "Comprehensive",
-    EnableMiscue: !isIsolatedPhoneme,
+    EnableMiscue: true,
     PhonemeAlphabet: "IPA",
     NBestPhonemeCount: 5,
     EnableProsodyAssessment: Boolean(isPhrase),
@@ -589,165 +540,6 @@ async function callAzurePronunciation({ configs, referenceText, wavBytes, sample
 }
 
 
-// Separate normalization: never merge acoustically different target sounds.
-function isolatedCanonical(sym) {
-  const p = normalizeAzureDisplayIpa(String(sym || "").trim());
-  return ({ "e": "ɛ", "əʊ": "oʊ", "er": "ɛr" })[p] || p;
-}
-
-const ISOLATED_SPLITS = {
-  "ɪr": [["ɪ", "r"]], "ɛr": [["ɛ", "r"]],
-  "ʊr": [["ʊ", "r"]], "ɜːr": [["ɜː", "r"]],
-  "tʃ": [["t", "ʃ"]], "dʒ": [["d", "ʒ"]],
-  "eɪ": [["ɛ", "ɪ"]], "aɪ": [["a", "ɪ"]],
-  "ɔɪ": [["ɔː", "ɪ"]], "oʊ": [["o", "ʊ"]], "aʊ": [["a", "ʊ"]],
-};
-
-function isolatedScore(n) {
-  const v = toFiniteNumber(n);
-  return v !== null && v >= 0 && v <= 100 ? v : null;
-}
-
-// Isolated recording only: a bounded linear gain, no synthesized phones or score adjustment.
-function isolatedAudioStats(samples, sampleRate) {
-  let peak = 0, sum = 0, nearFullScaleSamples = 0;
-  for (const x of samples || []) {
-    const abs = Math.abs(x);
-    peak = Math.max(peak, abs);
-    sum += x * x;
-    if (abs >= 0.999) nearFullScaleSamples++;
-  }
-  return { sampleRate, durationMs: Math.round((samples?.length || 0) / sampleRate * 1000),
-    peak: Number(peak.toFixed(5)), rms: Number(Math.sqrt(sum / Math.max(1, samples?.length || 0)).toFixed(5)),
-    nearFullScaleSamples, possibleClipping: nearFullScaleSamples > 0 };
-}
-
-function prepareIsolatedAudio(samples, sampleRate) {
-  const raw = isolatedAudioStats(samples, sampleRate);
-  // Reject digital silence/very weak recordings rather than amplifying them without limit.
-  if (!samples?.length || sampleRate !== 16000 || raw.peak < 0.003) {
-    return { raw, reason: "WEAK_AUDIO" };
-  }
-  // Restore up to 12x for quiet recordings, without exceeding the 0.5 peak target.
-  // Attenuation cannot restore a signal already clipped at the microphone.
-  const gain = Math.min(12, 0.5 / raw.peak);
-  const adjusted = Float32Array.from(samples, x => Math.max(-1, Math.min(1, x * gain)));
-  // Keep the entire recording to avoid cutting off weak consonants or bursts.
-  const bytes = new Uint8Array(44 + adjusted.length * 2);
-  const view = new DataView(bytes.buffer);
-  const put = (offset, text) => { for (let i = 0; i < text.length; i++) bytes[offset+i] = text.charCodeAt(i); };
-  put(0,"RIFF"); view.setUint32(4,bytes.length-8,true); put(8,"WAVE"); put(12,"fmt ");
-  view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
-  view.setUint32(24,sampleRate,true); view.setUint32(28,sampleRate*2,true);
-  view.setUint16(32,2,true); view.setUint16(34,16,true); put(36,"data");
-  view.setUint32(40,adjusted.length*2,true);
-  for (let i=0;i<adjusted.length;i++) view.setInt16(44+i*2,Math.round(adjusted[i]*(adjusted[i]<0?32768:32767)),true);
-  return { raw, gain, samples:adjusted, bytes, processed:isolatedAudioStats(adjusted,sampleRate) };
-}
-
-function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleRate, audioPrep, phonemeContext = false }) {
-  const best = azureData.NBest?.[0];
-  const status = String(azureData.RecognitionStatus || "NoMatch");
-  const heard = String(best?.Display || azureData.DisplayText || best?.Lexical || "").trim();
-  const words = Array.isArray(best?.Words) ? best.Words : [];
-  const debug = {
-    version: phonemeContext ? "isolated-debug-v3" : "isolated-unscripted-v1", locale: "en-US", target: isolatedKey, referenceText,
-    mode: phonemeContext ? "in-word" : "unscripted",
-    recognitionStatus: status, heard,
-    audio: isolatedAudioStats(samples, sampleRate),
-    audioRaw: audioPrep?.raw || null, gain: audioPrep?.gain ?? 1,
-    // Raw recognition fields only; no credentials, request headers or recorded audio.
-    azure: { RecognitionStatus: status, DisplayText: azureData.DisplayText, NBest: azureData.NBest },
-    decisions: [],
-  };
-  const common = { experimental: !phonemeContext, phonemeContext, referenceText, heard, via: "Azure Speech", modelUsed: "Azure Speech",
-    accuracyScore: null, fluencyScore: null, completenessScore: null, prosodyScore: null, stressInfo: null, debug };
-  const inconclusive = (code, tip) => {
-    debug.reason = code;
-    return { ...common, outcome: "inconclusive", ok: false, score: null, phonemes: [], tip };
-  };
-  if (audioPrep?.reason) return inconclusive(audioPrep.reason, "Tín hiệu quá yếu hoặc không đúng định dạng. Hãy đọc gần micro hơn.");
-  if (status !== "Success" || !best) return inconclusive("NO_RECOGNITION", phonemeContext
-    ? `Azure chưa nhận diện được từ ${referenceText}. Hãy đọc lại cả từ.`
-    : `Azure chưa nhận diện được âm (${status}). Hãy đọc lại riêng /${isolatedKey}/.`);
-  if (!words.length) return inconclusive("NO_WORDS", "Azure không trả về dữ liệu âm vị.");
-  const wordKey = text => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
-  const sequences = [[isolatedKey], ...(ISOLATED_SPLITS[isolatedKey] || [])];
-  const candidates = [];
-  const spokenWords = words.filter(w => String(w.PronunciationAssessment?.ErrorType || w.ErrorType || "").toLowerCase() !== "omission");
-  for (const w of words) {
-    const err = String(w.PronunciationAssessment?.ErrorType || w.ErrorType || "").toLowerCase();
-    if (err === "omission" || err === "insertion") { debug.decisions.push({word: w.Word, reject: err}); continue; }
-    const parts = (Array.isArray(w.Phonemes) ? w.Phonemes : []).map(p => {
-      const rawNBest = p.NBestPhonemes || p.PronunciationAssessment?.NBestPhonemes || [];
-      const nbest = (Array.isArray(rawNBest) ? rawNBest : []).map(n => ({
-        phoneme: isolatedCanonical(n.Phoneme), score: isolatedScore(n.Score ?? n.AccuracyScore)
-      })).filter(n => n.phoneme && n.score !== null).sort((a,b) => b.score - a.score);
-      return { phoneme: isolatedCanonical(p.Phoneme), score: isolatedScore(p.PronunciationAssessment?.AccuracyScore ?? p.AccuracyScore),
-        duration: toFiniteNumber(p.Duration), nbest };
-    });
-    const refMatch = phonemeContext && wordKey(w.Word) === wordKey(referenceText);
-    if (!phonemeContext) {
-      (debug.recognizedPhonemes ||= []).push({word:w.Word, parts});
-    }
-    for (const seq of sequences) for (let i = 0; i <= parts.length - seq.length; i++) {
-      const group = parts.slice(i, i + seq.length);
-      if (!seq.every((sym,j) => group[j].phoneme === sym)) continue;
-      const reasons = [];
-      if (group.some(p => p.score === null || (p.duration !== null && p.duration <= 0))) reasons.push("missing-score-or-zero-duration");
-      // Unknown timing is allowed only if there is explicit phoneme evidence.
-      if (group.some(p => p.duration === null && !p.nbest.length)) reasons.push("missing-timing-and-nbest");
-      // In unscripted mode the recognized word is not a reference. Only a full
-      // recognized phone sequence matching the target counts as an isolated sound.
-      const isolatedAlternative = spokenWords.length === 1 && parts.length === seq.length;
-      if (phonemeContext ? !refMatch : !isolatedAlternative) reasons.push("unrelated-word-or-ambiguous-alignment");
-      debug.decisions.push({word:w.Word, sequence:seq, parts:group, referenceMatched:refMatch, reasons});
-      if (reasons.length) continue;
-      const disagreement = group.some(p => {
-        const top = p.nbest[0], expected = p.nbest.find(n => n.phoneme === p.phoneme);
-        return top && top.phoneme !== p.phoneme && top.score >= 65 &&
-          (!expected || top.score - expected.score >= 15);
-      });
-      const otherPhones = parts.filter((_, index) => index < i || index >= i + seq.length);
-      candidates.push({group, seq, refMatch, disagreement, otherPhones,
-        score:Math.round(Math.min(...group.map(p=>p.score)))});
-    }
-  }
-  if (!candidates.length && !phonemeContext) {
-    const detected = (debug.recognizedPhonemes || []).flatMap(w => w.parts.map(p => p.phoneme)).filter(Boolean);
-    return inconclusive("UNSCRIPTED_NO_TARGET_MATCH", detected.length
-      ? `Azure tự nhận diện: /${detected.join(" ")}/. Chưa đủ căn cứ chấm riêng /${isolatedKey}/. Xem Debug Azure.`
-      : `Azure không trả âm vị có thể dùng để chấm /${isolatedKey}/. Xem Debug Azure.`);
-  }
-  if (!candidates.length) return inconclusive("NO_TARGET_ALIGNMENT", isolatedKey === "ɒ"
-    ? "Azure en-US có thể không phân biệt /ɒ/ với /ɑː/. Không gán điểm khi thiếu âm mục tiêu."
-    : `Chưa tìm được đoạn âm /${isolatedKey}/ đủ dữ liệu để chấm. Xem Debug Azure.`);
-  // Prefer a matching reference and direct phone; no cherry-picking highest score.
-  const matching = candidates.filter(c => c.refMatch);
-  const pool = matching.length ? matching : candidates;
-  const direct = pool.filter(c => c.seq.length === 1);
-  const chosen = direct.length ? direct : pool;
-  if (chosen.length !== 1) return inconclusive("AMBIGUOUS_TARGET", "Azure trả về nhiều đoạn âm mục tiêu, chưa xác định được đoạn cần chấm.");
-  const c = chosen[0];
-  debug.selected = c;
-  // A scripted alignment to a multi-phone word is not evidence of a stand-alone sound.
-  // Preserve Azure's original scores in debug, but do not use them for game scoring.
-  if (!phonemeContext && (c.otherPhones.length || spokenWords.length !== 1)) {
-    return inconclusive("MULTI_PHONE_REFERENCE", `Azure đang căn chỉnh âm riêng vào từ ${referenceText} có nhiều âm vị. Không thể dùng điểm đó để kết luận phát âm đúng/sai. Có thể chấm riêng âm mục tiêu trong từ mẫu.`);
-  }
-  // Unscripted experiment: retain the returned AccuracyScore and expose the
-  // NBest disagreement in debug, without inventing a confidence-to-score formula.
-  if (phonemeContext && (spokenWords.length !== 1 || c.otherPhones.some(p => p.score === null || p.duration === null || p.duration <= 0 || p.score < 45))) {
-    return inconclusive("CONTEXT_INCOMPLETE", `Chưa đủ bằng chứng bạn đã đọc trọn từ ${referenceText}. Hãy đọc cả từ; chỉ âm mục tiêu được tính điểm.`);
-  }
-  const score = c.score;
-  debug.reason = phonemeContext ? "SCORED_IN_WORD" : "SCORED_UNSCRIPTED_EXPERIMENTAL";
-  return { ...common, outcome:"scored", ok:score >= 80, score,
-    tip: phonemeContext ? `Âm /${isolatedKey}/ trong từ ${referenceText}: ${score}/100. Chỉ tính điểm âm mục tiêu.`
-      : `Unscripted /${isolatedKey}/: ${score}/100. Điểm âm vị Azure${c.seq.length > 1 ? " (thấp nhất trong chuỗi âm vị)" : ""}; chưa được kiểm định cho âm riêng.`,
-    phonemes:[{word:phonemeContext ? referenceText : "", phoneme:isolatedKey, score, isWordFinal:true}] };
-}
-
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
@@ -782,30 +574,18 @@ export async function onRequestPost({ request, env }) {
     const {
       text = "",
       word = "",
-      targetWord = "",
       ipa = "",
       targetPhoneme = "",
-      isIsolatedPhoneme = false,
-      phonemeContext = false,
       isPhrase = false,
       audioBase64 = "",
     } = body || {};
 
-    const rawTarget = String(text || word || "").trim();
-    const isolatedKey = isolatedCanonical(targetPhoneme);
-    const inWord = isIsolatedPhoneme && phonemeContext === true;
-    const contextWord = String(targetWord || "").trim();
-    const referenceText = isIsolatedPhoneme
-      ? (inWord ? (/^[a-z]+(?:['’-][a-z]+)*$/i.test(contextWord) && contextWord.length <= 60 ? contextWord : "") : "")
-      : rawTarget;
-
-    if (isIsolatedPhoneme && ((inWord && !referenceText) || !Object.prototype.hasOwnProperty.call(ISOLATED_REFERENCES, isolatedKey))) {
-      return new Response(JSON.stringify({ outcome:"inconclusive", ok:false, score:null, experimental:true,
-        tip:"Âm mục tiêu chưa có cấu hình tham chiếu.", phonemes:[],
-        debug:{version:"isolated-debug-v3", reason:"UNKNOWN_TARGET", target:String(targetPhoneme || ""), normalized:isolatedKey} }),
-        {status:200, headers:JSON_HEADERS});
+    const referenceText = String(text || word || "").trim();
+    // Reject obsolete clients' stand-alone sound requests; word and sentence clients remain compatible.
+    if (body?.level === "phoneme" || body?.isIsolatedPhoneme === true) {
+      return new Response(JSON.stringify({ error: "Chỉ hỗ trợ chấm từ đơn và câu." }), { status: 400, headers: JSON_HEADERS });
     }
-    if ((!referenceText && (!isIsolatedPhoneme || inWord)) || !audioBase64) {
+    if (!referenceText || !audioBase64) {
       return new Response(
         JSON.stringify({ error: "Thiếu dữ liệu âm thanh hoặc từ/câu mục tiêu." }),
         { status: 400, headers: JSON_HEADERS }
@@ -833,20 +613,13 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const audioPrep = isIsolatedPhoneme ? prepareIsolatedAudio(samples, sampleRate) : null;
-    const azureData = audioPrep?.reason ? {} : await callAzurePronunciation({
+    const azureData = await callAzurePronunciation({
       configs,
       referenceText,
-      wavBytes: audioPrep?.bytes || wavBytes,
+      wavBytes,
       sampleRate,
       isPhrase,
-      isIsolatedPhoneme: isIsolatedPhoneme && !inWord,
     });
-
-    if (isIsolatedPhoneme) {
-      const result = gradeIsolated({ azureData, referenceText, isolatedKey, samples: audioPrep.samples || samples, sampleRate, audioPrep, phonemeContext: inWord });
-      return new Response(JSON.stringify(result), {status:200, headers:JSON_HEADERS});
-    }
 
     const status = String(azureData.RecognitionStatus || "");
     const best = azureData.NBest?.[0];
@@ -939,9 +712,7 @@ export async function onRequestPost({ request, env }) {
         : null;
 
     let rawScore = null;
-    if (isIsolatedPhoneme && targetPhonemeMatch) {
-      rawScore = targetPhonemeMatch.score;
-    } else if (!isPhrase) {
+    if (!isPhrase) {
       rawScore = firstWordAccuracy ?? toFiniteNumber(pron.AccuracyScore) ?? toFiniteNumber(pron.PronScore) ?? avgPhoneme;
     } else if (avgWordScore !== null) {
       const pVal = prosodyScore ?? avgWordScore;
@@ -965,7 +736,7 @@ export async function onRequestPost({ request, env }) {
     const isUnstressedVowel = (sym) => ["ə", "ər"].includes(cleanIpa(sym));
 
     // 2. Khóa trần theo âm trọng tâm & tỷ lệ lỗi thực tế
-    if (!isIsolatedPhoneme && avgPhoneme !== null) {
+    if (avgPhoneme !== null) {
       score = Math.min(score, isPhrase ? avgPhoneme + 4 : avgPhoneme);
 
       if (targetPhonemeMatch && targetPhonemeMatch.score < 70) {
@@ -1013,7 +784,7 @@ export async function onRequestPost({ request, env }) {
 
     // 5. Bộ đo trọng âm từ đơn trên sóng WAV
     let stressInfo = null;
-    if (!isPhrase && !isIsolatedPhoneme) {
+    if (!isPhrase) {
       stressInfo = analyzeWordStress({ ipa, phonemeDetails, samples, sampleRate });
       if (stressInfo && !stressInfo.ok) {
         score = Math.max(0, Math.min(score - 16, 74));

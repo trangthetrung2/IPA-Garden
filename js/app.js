@@ -26,7 +26,7 @@ import {
 import {
   initVoices,
   speakText,
-  requiresContextForSound,
+  playSoundSample,
   soundSampleInfo,
   normalizeForMatch,
   retryLastRecording,
@@ -640,7 +640,6 @@ function getCurrentTarget() {
     const [en, pIpa, vi] = phrases[safeIdx];
     return {
       level: "phrase",
-      isIsolatedPhoneme: false,
       isPhrase: true,
       phraseIdx: safeIdx,
       text: en,
@@ -658,7 +657,6 @@ function getCurrentTarget() {
   if (state.practiceLevel === "word") {
     return {
       level: "word",
-      isIsolatedPhoneme: false,
       isPhrase: false,
       phraseIdx: null,
       text: wordObj.w,
@@ -673,21 +671,7 @@ function getCurrentTarget() {
     };
   }
 
-  return {
-    level: "phoneme",
-    isIsolatedPhoneme: true,
-    isPhrase: false,
-    phraseIdx: null,
-    text: phoneme.ipa,
-    speakText: phoneme.ipa,
-    ipa: phoneme.ipa,
-    vi: "",
-    targetWord: wordObj.w,
-    homophones: [],
-    phoneme,
-    wordObj,
-    silenceMs: 1000,
-  };
+  return null;
 }
 
 function setPracticeLevel(level, phraseIdx = null) {
@@ -805,7 +789,10 @@ function highlightTargetWord(phrase, targetWord) {
 function renderBigCard() {
   const p = getSelectedPhoneme();
   const hasData = Boolean(p && !state.isLoadingData && !state.loadError);
-  $("recordBtn").disabled = !hasData;
+  const canRead = hasData && Boolean(getCurrentTarget());
+  $("recordControlsCol").style.display = canRead ? "" : "none";
+  $("autoStopTop").style.display = canRead ? "" : "none";
+  $("recordBtn").disabled = !canRead;
   $("prevPhonemeBtn").disabled = !hasData;
   $("nextPhonemeBtn").disabled = !hasData;
   $("toggleMasterBtn").disabled = !hasData;
@@ -876,21 +863,14 @@ function renderBigCard() {
         ${p.ukNote ? `<span class="tag">${escapeHtml(p.ukNote)}</span>` : ""}
       </div>
       ${p.tip ? `<div class="tip-inline"><strong>Khẩu hình:</strong> ${escapeHtml(p.tip)}</div>` : ""}
-      ${requiresContextForSound(getCurrentTarget()) ? `<div class="tip-inline"><strong>Chấm âm trong từ (Azure):</strong> đọc <strong>${escapeHtml(wObj.w)}</strong> khi bấm micro. Cần mạng; dùng API hiện có.</div>` : ""}
       ${soundSampleInfo(p.ipa)?.example ? `<div class="tip-inline">Mẫu thu âm: ${escapeHtml(soundSampleInfo(p.ipa).example)} (nguồn từ mẫu)</div>` : ""}
       <div class="stage-controls">
         <button id="listenNormalBtn" class="btn" type="button">Nghe</button>
         <button id="listenSlowBtn" class="btn" type="button">Nghe chậm</button>
       </div>
     `;
-    $("listenNormalBtn").addEventListener("click", () => {
-      const t = getCurrentTarget();
-      speakText(t.speakText, 0.9);
-    });
-    $("listenSlowBtn").addEventListener("click", () => {
-      const t = getCurrentTarget();
-      speakText(t.speakText, 0.4);
-    });
+    $("listenNormalBtn").addEventListener("click", () => playSoundSample(p.ipa, 0.9));
+    $("listenSlowBtn").addEventListener("click", () => playSoundSample(p.ipa, 0.4));
   } else if (state.practiceLevel === "word") {
     const wordPillsHtml = p.words.map((item, idx) => {
       const isAct = idx === wordIdx;
