@@ -12,3 +12,5 @@
 - Test isolated guest/account scopes, automatic first copy, returning-account cloud load, sign-out restores guest, 15-second autosave, conflicts, reload and shared/multiple tabs. Browser shutdown is best effort. No live tests run yet.
 
 - Test one-time guest transfer: reset only after matching server revision and snapshot, network failure, retry same account, another account attempting while pending, another device winning the create transaction, changed guest data, old guest tabs and reload. Client-only controls do not prevent manual localStorage tampering. Web Locks availability varies; journal fallback is best effort.
+
+- Test automatic leaderboard opt-in, anonymous default, custom nickname, opt-out checkbox, no email in public doc, no writes for unchanged scores, auth changes and conflict-only recovery. Policy v1.1 discloses automatic updates; server-side consent evidence is still outstanding.
