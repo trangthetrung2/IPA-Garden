@@ -358,8 +358,24 @@ function blobToBase64(blob) {
   });
 }
 
+// Request consent only at the first recording, not as a persistent practice-screen checkbox.
+const VOICE_CONSENT_KEY = "ipa_voice_consent_v1";
+const VOICE_POLICY_VERSION = "2026-12-08-v1.1";
+let voiceConsentSession = false;
+function hasVoiceConsent() {
+  if (voiceConsentSession) return true;
+  try { return JSON.parse(localStorage.getItem(VOICE_CONSENT_KEY) || "null")?.version === VOICE_POLICY_VERSION; } catch { return false; }
+}
+function requestVoiceConsent() {
+  if (hasVoiceConsent()) return true;
+  if (!confirm("IPA Garden dùng giọng nói của bạn để chấm phát âm. Âm thanh có thể được xử lý bởi dịch vụ trình duyệt hoặc Microsoft Azure qua Cloudflare, kể cả ngoài Việt Nam. Xem Chính sách quyền riêng tư ở cuối trang. Bạn xác nhận đủ 18 tuổi và đồng ý xử lý giọng nói cho mục đích này?")) return false;
+  voiceConsentSession = true;
+  try { localStorage.setItem(VOICE_CONSENT_KEY,JSON.stringify({version:VOICE_POLICY_VERSION,at:new Date().toISOString()})); } catch {}
+  return true;
+}
+
 export async function gradeWithAI(audioBlob, target) {
-  if (!$("voiceConsent")?.checked) throw Error("Bạn chưa đồng ý xử lý giọng nói.");
+  if (!hasVoiceConsent()) throw Error("Bạn chưa đồng ý xử lý giọng nói.");
   const audioBase64 = await blobToBase64(audioBlob);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -573,9 +589,9 @@ async function releaseRecording({ stream, ctx, source, processor, recognition, w
 
 export async function startRecording() {
   if (speechBusy()) return;
-  if (!$("voiceConsent")?.checked) { alert("Vui lòng đọc thông báo và tự chọn đồng ý xử lý giọng nói trước khi ghi âm."); return; }
   const target = hooks.getCurrentTarget();
   if (!target || !["word", "phrase"].includes(target.level)) return;
+  if (!requestVoiceConsent()) return;
 
   state.recordingPending = true;
   updateRecordButton(false);
@@ -583,7 +599,7 @@ export async function startRecording() {
   const attempt = { cancelled: false };
   openingSession = attempt;
   const ensureCurrent = () => {
-    if (attempt.cancelled || openingSession !== attempt || document.hidden || !$("voiceConsent")?.checked) throw new Error("Phiên ghi âm đã bị gián đoạn.");
+    if (attempt.cancelled || openingSession !== attempt || document.hidden || !hasVoiceConsent()) throw new Error("Phiên ghi âm đã bị gián đoạn.");
   };
   const mode = state.mode;
   try {
@@ -750,7 +766,7 @@ export async function stopRecording() {
   try {
     const inputRate = session.ctx.sampleRate || 48000;
     await releaseRecording(session);
-    if (!$("voiceConsent")?.checked) { session.chunks.length = 0; clearRecordedAudio(); return; }
+    if (!hasVoiceConsent()) { session.chunks.length = 0; clearRecordedAudio(); return; }
 
     const totalLen = session.chunks.reduce((acc, c) => acc + c.length, 0);
     if (!totalLen) throw new Error("Chưa thu được âm thanh. Hãy thử đọc lại.");
@@ -933,7 +949,7 @@ async function gradeAndShow(blob, target, retry = false) {
 }
 
 export async function retryLastRecording() {
-  if (!$("voiceConsent")?.checked) { alert("Bạn chưa đồng ý xử lý giọng nói."); return; }
+  if (!hasVoiceConsent()) { alert("Bạn chưa đồng ý xử lý giọng nói."); return; }
   if (speechBusy() || !state.lastBlob || !state.lastRecordedTarget) return;
   const target = state.lastRecordedTarget;
   const current = hooks.getCurrentTarget();
@@ -948,12 +964,17 @@ export async function retryLastRecording() {
   }
 }
 
-// Withdraw consent for subsequent processing; a request already sent cannot be recalled.
-document.getElementById("voiceConsent")?.addEventListener("change", () => {
-  if ($("voiceConsent")?.checked) {
-    try { localStorage.setItem("ipa_voice_consent_v1", JSON.stringify({version:"2026-12-08-v1.0",at:new Date().toISOString()})); } catch {}
-  } else {
-    try { localStorage.removeItem("ipa_voice_consent_v1"); } catch {}
+// Withdraw consent for subsequent processing; already-sent requests cannot be recalled.
+document.getElementById("revokeVoiceConsentBtn")?.addEventListener("click", () => {
+  voiceConsentSession = false;
+  try { localStorage.removeItem(VOICE_CONSENT_KEY); } catch {}
+  if (state.isRecording) void stopRecording();
+  else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
+  alert("Đã thu hồi sự đồng ý xử lý giọng nói trên thiết bị này.");
+});
+window.addEventListener("storage", e => {
+  if (e.key === VOICE_CONSENT_KEY && !e.newValue) {
+    voiceConsentSession = false;
     if (state.isRecording) void stopRecording();
     else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
   }

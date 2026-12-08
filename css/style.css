@@ -1319,3 +1319,11 @@ audio.playback { height: 30px; max-width: 190px; }
 .rank-entry span { overflow-wrap:anywhere; }
 .rank-entry strong { flex-shrink:0; color:#fde047; }
 .rank-entry.mine { outline:1px solid var(--primary); }
+
+/* Unframed medal in word/phrase practice, matching the listen-only tab. */
+.record-unified-box:not(.streak-only) .streak-card-btn,
+.record-unified-box:not(.streak-only) .streak-card-btn:hover {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}

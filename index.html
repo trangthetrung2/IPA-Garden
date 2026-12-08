@@ -130,7 +130,7 @@
           <button class="level-tab-btn active" data-level="phoneme" type="button">
             <span id="phonemeTabLabel">🌱 /iː/</span>
           </button>
-          <button class="level-tab-btn" data-level="word" type="button">Từ đơn</button>
+          <button class="level-tab-btn" data-level="word" type="button">Từ</button>
           <button class="level-tab-btn" data-level="phrase" type="button">Câu</button>
         </div>
 
@@ -147,7 +147,7 @@
                 <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
               </div>
 
-              <label style="font-size:.75rem;display:block;margin:4px 0;line-height:1.35;"><input id="voiceConsent" type="checkbox" autocomplete="off"> Tôi đủ 18 tuổi và đồng ý xử lý giọng nói để chấm phát âm, có thể gửi đến dịch vụ của trình duyệt hoặc Microsoft Azure qua Cloudflare, kể cả ngoài Việt Nam. <a href="./privacy.html" target="_blank" rel="noopener">Chi tiết quyền riêng tư</a>.</label>
+              
               <button id="recordBtn" class="record-btn" type="button">
                 <span id="recordLabel">Ấn để đọc</span>
               </button>
@@ -321,7 +321,7 @@
       <button id="rankAccountBtn" class="btn btn-ghost" type="button">Tài khoản / đồng bộ</button>
     </div>
   </div>
-  <div style="text-align:center;padding:8px;font-size:.75rem;"><a href="./terms.html">Điều khoản</a> · <a href="./privacy.html">Quyền riêng tư</a></div>
+  <div style="text-align:center;padding:8px;font-size:.75rem;"><a href="./terms.html">Điều khoản</a> · <a href="./privacy.html">Quyền riêng tư</a> · <button id="revokeVoiceConsentBtn" type="button" style="background:transparent;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;">Thu hồi quyền xử lý giọng nói</button></div>
   <div id="toast" class="toast"></div>
 
   <script>

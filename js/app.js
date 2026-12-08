@@ -915,7 +915,7 @@ function renderBigCard() {
         Chưa có câu ví dụ (cột <strong>en</strong>) cho từ <strong>${escapeHtml(wObj.w || p.ipa)}</strong>.
       </div>
       <div class="stage-controls">
-        <button id="switchToWordBtn" class="btn" type="button">Chuyển sang Từ đơn</button>
+        <button id="switchToWordBtn" class="btn" type="button">Chuyển sang Từ</button>
       </div>
     `;
     $("switchToWordBtn").addEventListener("click", () => setPracticeLevel("word"));
