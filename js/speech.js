@@ -358,7 +358,7 @@ function blobToBase64(blob) {
   });
 }
 
-// Request consent only at the first recording, not as a persistent practice-screen checkbox.
+// First-use consent is part of the recording button itself; no extra popup.
 const VOICE_CONSENT_KEY = "ipa_voice_consent_v1";
 const VOICE_POLICY_VERSION = "2026-12-08-v1.1";
 let voiceConsentSession = false;
@@ -368,7 +368,7 @@ function hasVoiceConsent() {
 }
 function requestVoiceConsent() {
   if (hasVoiceConsent()) return true;
-  if (!confirm("IPA Garden dùng giọng nói của bạn để chấm phát âm. Âm thanh có thể được xử lý bởi dịch vụ trình duyệt hoặc Microsoft Azure qua Cloudflare, kể cả ngoài Việt Nam. Xem Chính sách quyền riêng tư ở cuối trang. Bạn xác nhận đủ 18 tuổi và đồng ý xử lý giọng nói cho mục đích này?")) return false;
+  // The initial recording button explicitly describes the consent and is activated by the user.
   voiceConsentSession = true;
   try { localStorage.setItem(VOICE_CONSENT_KEY,JSON.stringify({version:VOICE_POLICY_VERSION,at:new Date().toISOString()})); } catch {}
   return true;
@@ -491,7 +491,10 @@ export function updateRecordButton(recording) {
   btn.disabled = !target || (!recording && Boolean(busy || state.isHarvestReturning || state.isSwiping));
   label.textContent = recording ? "Dừng & chấm"
     : state.recordingPending ? "Đang mở micro..."
-    : busy ? "Đang chấm điểm..." : "Ấn để đọc";
+    : busy ? "Đang chấm điểm..." : hasVoiceConsent() ? "Ấn để đọc" : "18+ · Đồng ý chấm giọng nói & đọc";
+  const detail = $("recordConsentDetail");
+  if (detail) detail.hidden = hasVoiceConsent() || recording || Boolean(busy);
+  btn.classList.toggle("first-record-consent",!hasVoiceConsent() && !recording && !busy);
   const askBtn = $("askAiBtn");
   if (askBtn) askBtn.disabled = Boolean(busy || recording || state.isHarvestReturning);
 }
@@ -949,7 +952,7 @@ async function gradeAndShow(blob, target, retry = false) {
 }
 
 export async function retryLastRecording() {
-  if (!hasVoiceConsent()) { alert("Bạn chưa đồng ý xử lý giọng nói."); return; }
+  if (!hasVoiceConsent()) return;
   if (speechBusy() || !state.lastBlob || !state.lastRecordedTarget) return;
   const target = state.lastRecordedTarget;
   const current = hooks.getCurrentTarget();
@@ -970,12 +973,13 @@ document.getElementById("revokeVoiceConsentBtn")?.addEventListener("click", () =
   try { localStorage.removeItem(VOICE_CONSENT_KEY); } catch {}
   if (state.isRecording) void stopRecording();
   else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
-  alert("Đã thu hồi sự đồng ý xử lý giọng nói trên thiết bị này.");
+  updateRecordButton(false);
 });
 window.addEventListener("storage", e => {
   if (e.key === VOICE_CONSENT_KEY && !e.newValue) {
     voiceConsentSession = false;
     if (state.isRecording) void stopRecording();
     else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
+    updateRecordButton(false);
   }
 });
