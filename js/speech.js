@@ -345,7 +345,7 @@ export async function startRecording(contextual = false) {
       audio: {
         echoCancellation: !target.isIsolatedPhoneme || target.phonemeContext === true,
         noiseSuppression: !target.isIsolatedPhoneme || target.phonemeContext === true,
-        autoGainControl: true,
+        autoGainControl: !target.isIsolatedPhoneme,
       },
     });
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -396,7 +396,7 @@ export async function startRecording(contextual = false) {
         peak = Math.max(peak, Math.abs(input[i]));
       }
       const rms = Math.sqrt(sumSq / input.length);
-      const meterPct = Math.min(100, Math.round(rms * 520));
+      const meterPct = Math.min(100, Math.round(rms * (target.isIsolatedPhoneme ? 200 : 520)));
       const bar = $("meterBar");
       if (bar) bar.style.width = `${meterPct}%`;
 
@@ -626,6 +626,7 @@ function renderIsolatedDebug(result) {
       <div>Nhận diện: ${escapeHtml(d.recognitionStatus || "—")} • Máy nghe: ${escapeHtml(d.heard || "—")}</div>
       <div>Ghi âm: ${escapeHtml(String(audio.durationMs ?? "—"))} ms • Peak: ${escapeHtml(String(audio.peak ?? "—"))} • RMS: ${escapeHtml(String(audio.rms ?? "—"))}</div>
       <div>Peak gốc: ${escapeHtml(String(d.audioRaw?.peak ?? "—"))} • RMS gốc: ${escapeHtml(String(d.audioRaw?.rms ?? "—"))} • Gain: ${escapeHtml(String(d.gain ?? "—"))}×</div>
+      ${d.audioRaw?.possibleClipping ? `<div style="color:#fbbf24;">Cảnh báo: tín hiệu gốc có ${escapeHtml(String(d.audioRaw.nearFullScaleSamples))} mẫu gần ngưỡng bão hòa (|x| ≥ 0,999). Có khả năng clipping; giảm âm lượng đầu vào hoặc lùi xa micro. Hạ gain sau thu không khôi phục được tín hiệu đã méo.</div>` : ""}
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:.72rem;">${raw}</pre>
     </details>`;
 }
