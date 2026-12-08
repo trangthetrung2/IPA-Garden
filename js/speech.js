@@ -175,6 +175,7 @@ export async function gradeWithAI(audioBlob, target) {
         level: target.level,
         isPhrase: Boolean(target.isPhrase),
         isIsolatedPhoneme: Boolean(target.isIsolatedPhoneme),
+        phonemeContext: target.phonemeContext === true,
       }),
     });
 
@@ -326,10 +327,12 @@ async function releaseRecording({ stream, ctx, source, processor, recognition },
 }
 
 
-export async function startRecording() {
+export async function startRecording(contextual = false) {
   if (speechBusy()) return;
-  const target = hooks.getCurrentTarget();
-  if (!target) return;
+  const current = hooks.getCurrentTarget();
+  if (!current) return;
+  const target = contextual === true && current.isIsolatedPhoneme && current.targetWord
+    ? { ...current, phonemeContext: true } : current;
 
   state.recordingPending = true;
   updateRecordButton(false);
@@ -340,9 +343,9 @@ export async function startRecording() {
     if (state.lastBlob || state.lastBlobUrl) clearRecordedAudio();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: !target.isIsolatedPhoneme,
-        noiseSuppression: !target.isIsolatedPhoneme,
-        autoGainControl: !target.isIsolatedPhoneme,
+        echoCancellation: !target.isIsolatedPhoneme || target.phonemeContext === true,
+        noiseSuppression: !target.isIsolatedPhoneme || target.phonemeContext === true,
+        autoGainControl: true,
       },
     });
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -427,6 +430,8 @@ export async function startRecording() {
     };
 
     state.isRecording = true;
+    if (target.phonemeContext) hooks.showResult("neutral", "Đang ghi âm từ mẫu", "Chấm âm trong từ",
+      `Hãy đọc cả từ <strong>${escapeHtml(target.targetWord)}</strong>. Chỉ âm mục tiêu được tính điểm.`, false);
   } catch (err) {
     activeSession = null;
     state.isRecording = false;
@@ -609,7 +614,8 @@ function renderIsolatedDebug(result) {
   const target = d.target || "";
   const reference = d.referenceText || "—";
   const audio = d.audio || {};
-  const note = SINGLE_SOUND_TTS[target]
+  const note = result.phonemeContext ? "Đang chấm âm mục tiêu trong từ đầy đủ."
+    : SINGLE_SOUND_TTS[target]
     ? "Âm mẫu dùng giọng en-US và cùng tham chiếu ngắn (nếu có giọng hỗ trợ)."
     : "Âm mẫu TTS chỉ là gần đúng, không phải bản ghi âm vị chuẩn. Tham chiếu nội bộ không phải yêu cầu đọc cả từ.";
   const raw = escapeHtml(JSON.stringify(d, null, 2));
@@ -619,8 +625,19 @@ function renderIsolatedDebug(result) {
       <div style="margin-top:6px;">Âm: /${escapeHtml(target)}/ • Tham chiếu: ${escapeHtml(reference)} • Giọng: ${escapeHtml(d.locale || "en-US")}</div>
       <div>Nhận diện: ${escapeHtml(d.recognitionStatus || "—")} • Máy nghe: ${escapeHtml(d.heard || "—")}</div>
       <div>Ghi âm: ${escapeHtml(String(audio.durationMs ?? "—"))} ms • Peak: ${escapeHtml(String(audio.peak ?? "—"))} • RMS: ${escapeHtml(String(audio.rms ?? "—"))}</div>
+      <div>Peak gốc: ${escapeHtml(String(d.audioRaw?.peak ?? "—"))} • RMS gốc: ${escapeHtml(String(d.audioRaw?.rms ?? "—"))} • Gain: ${escapeHtml(String(d.gain ?? "—"))}×</div>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:.72rem;">${raw}</pre>
     </details>`;
+}
+
+function renderContextOption(target) {
+  if (!target.isIsolatedPhoneme || !target.targetWord) return "";
+  return `<div style="margin-top:10px;"><button type="button" id="ipaContextRecordBtn" style="padding:9px 12px;border:1px solid #38bdf8;border-radius:8px;background:#13334a;color:#e0f2fe;font:inherit;cursor:pointer;">Chấm âm trong từ ${escapeHtml(target.targetWord)}</button><div style="font-size:.76rem;color:#94a3b8;margin-top:4px;">Ấn nút rồi đọc cả từ mẫu. Không tính điểm các âm khác.</div></div>`;
+}
+
+function bindContextOption() {
+  const btn = $("ipaContextRecordBtn");
+  if (btn) btn.onclick = () => startRecording(true);
 }
 
 // Both direct grading and the retry button use exactly the same Azure result.
@@ -632,8 +649,9 @@ async function gradeAndShow(blob, target, retry = false) {
       "Đang chấm phát âm của bạn...", false);
     const aiRes = await gradeWithAI(blob, target);
     if (target.isIsolatedPhoneme && aiRes.outcome === "inconclusive") {
-      hooks.showResult("neutral", "Chưa đủ dữ liệu để chấm", "Azure • Thử nghiệm",
-        `${escapeHtml(aiRes.tip || "Hãy thử đọc lại âm này.")}${renderIsolatedDebug(aiRes)}`, true);
+      hooks.showResult("neutral", "Chưa đủ dữ liệu để chấm", aiRes.phonemeContext ? "Azure • Trong từ" : "Azure • Thử nghiệm",
+        `${escapeHtml(aiRes.tip || "Hãy thử đọc lại âm này.")}${renderContextOption(target)}${renderIsolatedDebug(aiRes)}`, true);
+      bindContextOption();
       return;
     }
     if (typeof aiRes.ok !== "boolean" || !Number.isFinite(aiRes.score)) {
@@ -652,11 +670,12 @@ async function gradeAndShow(blob, target, retry = false) {
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
       isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
-        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : target.isIsolatedPhoneme ? `Điểm thử nghiệm: ${score}/100` : `Chưa đạt (${score}/100)`,
-      target.isIsolatedPhoneme ? "Azure • Thử nghiệm" : "Azure Speech",
-      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}${target.isIsolatedPhoneme ? renderIsolatedDebug(aiRes) : ""}`,
+        : passed ? `✓ ${prefix}: Đạt (${score}/100)` : target.isIsolatedPhoneme && !aiRes.phonemeContext ? `Điểm thử nghiệm: ${score}/100` : `Chưa đạt (${score}/100)`,
+      target.isIsolatedPhoneme ? (aiRes.phonemeContext ? "Azure • Trong từ" : "Azure • Thử nghiệm") : "Azure Speech",
+      `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}${target.isIsolatedPhoneme ? renderContextOption(target) + renderIsolatedDebug(aiRes) : ""}`,
       false
     );
+    if (target.isIsolatedPhoneme) bindContextOption();
   } finally {
     state.gradingInFlight = false;
     updateRecordButton(false);
