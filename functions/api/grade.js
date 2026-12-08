@@ -14,7 +14,7 @@ const JSON_HEADERS = {
 
 const AZURE_TIMEOUT_MS = 8500;
 
-// Experimental references for isolated phonemes; never require reading them.
+// Legacy reference map: keys validate the existing IPA inventory; isolated mode sends no reference.
 const ISOLATED_REFERENCES = {
   "iː": "E",
   "ɪ": "it",
@@ -643,8 +643,8 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
   const heard = String(best?.Display || azureData.DisplayText || best?.Lexical || "").trim();
   const words = Array.isArray(best?.Words) ? best.Words : [];
   const debug = {
-    version: "isolated-debug-v3", locale: "en-US", target: isolatedKey, referenceText,
-    mode: phonemeContext ? "in-word" : "isolated",
+    version: phonemeContext ? "isolated-debug-v3" : "isolated-unscripted-v1", locale: "en-US", target: isolatedKey, referenceText,
+    mode: phonemeContext ? "in-word" : "unscripted",
     recognitionStatus: status, heard,
     audio: isolatedAudioStats(samples, sampleRate),
     audioRaw: audioPrep?.raw || null, gain: audioPrep?.gain ?? 1,
@@ -652,7 +652,7 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
     azure: { RecognitionStatus: status, DisplayText: azureData.DisplayText, NBest: azureData.NBest },
     decisions: [],
   };
-  const common = { experimental: !phonemeContext, phonemeContext, referenceText, heard: phonemeContext ? heard : "", via: "Azure Speech", modelUsed: "Azure Speech",
+  const common = { experimental: !phonemeContext, phonemeContext, referenceText, heard, via: "Azure Speech", modelUsed: "Azure Speech",
     accuracyScore: null, fluencyScore: null, completenessScore: null, prosodyScore: null, stressInfo: null, debug };
   const inconclusive = (code, tip) => {
     debug.reason = code;
@@ -678,7 +678,10 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
       return { phoneme: isolatedCanonical(p.Phoneme), score: isolatedScore(p.PronunciationAssessment?.AccuracyScore ?? p.AccuracyScore),
         duration: toFiniteNumber(p.Duration), nbest };
     });
-    const refMatch = wordKey(w.Word) === wordKey(referenceText);
+    const refMatch = phonemeContext && wordKey(w.Word) === wordKey(referenceText);
+    if (!phonemeContext) {
+      (debug.recognizedPhonemes ||= []).push({word:w.Word, parts});
+    }
     for (const seq of sequences) for (let i = 0; i <= parts.length - seq.length; i++) {
       const group = parts.slice(i, i + seq.length);
       if (!seq.every((sym,j) => group[j].phoneme === sym)) continue;
@@ -686,10 +689,10 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
       if (group.some(p => p.score === null || (p.duration !== null && p.duration <= 0))) reasons.push("missing-score-or-zero-duration");
       // Unknown timing is allowed only if there is explicit phoneme evidence.
       if (group.some(p => p.duration === null && !p.nbest.length)) reasons.push("missing-timing-and-nbest");
-      // Do not take a high score from an incidental phone in a different word.
-      const isolatedAlternative = spokenWords.length === 1 && parts.length === seq.length &&
-        group.every(p => p.nbest[0]?.phoneme === p.phoneme);
-      if (phonemeContext ? !refMatch : (!refMatch && !isolatedAlternative)) reasons.push("unrelated-word-or-ambiguous-alignment");
+      // In unscripted mode the recognized word is not a reference. Only a full
+      // recognized phone sequence matching the target counts as an isolated sound.
+      const isolatedAlternative = spokenWords.length === 1 && parts.length === seq.length;
+      if (phonemeContext ? !refMatch : !isolatedAlternative) reasons.push("unrelated-word-or-ambiguous-alignment");
       debug.decisions.push({word:w.Word, sequence:seq, parts:group, referenceMatched:refMatch, reasons});
       if (reasons.length) continue;
       const disagreement = group.some(p => {
@@ -701,6 +704,12 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
       candidates.push({group, seq, refMatch, disagreement, otherPhones,
         score:Math.round(Math.min(...group.map(p=>p.score)))});
     }
+  }
+  if (!candidates.length && !phonemeContext) {
+    const detected = (debug.recognizedPhonemes || []).flatMap(w => w.parts.map(p => p.phoneme)).filter(Boolean);
+    return inconclusive("UNSCRIPTED_NO_TARGET_MATCH", detected.length
+      ? `Azure tự nhận diện: /${detected.join(" ")}/. Chưa đủ căn cứ chấm riêng /${isolatedKey}/. Xem Debug Azure.`
+      : `Azure không trả âm vị có thể dùng để chấm /${isolatedKey}/. Xem Debug Azure.`);
   }
   if (!candidates.length) return inconclusive("NO_TARGET_ALIGNMENT", isolatedKey === "ɒ"
     ? "Azure en-US có thể không phân biệt /ɒ/ với /ɑː/. Không gán điểm khi thiếu âm mục tiêu."
@@ -718,15 +727,16 @@ function gradeIsolated({ azureData, referenceText, isolatedKey, samples, sampleR
   if (!phonemeContext && (c.otherPhones.length || spokenWords.length !== 1)) {
     return inconclusive("MULTI_PHONE_REFERENCE", `Azure đang căn chỉnh âm riêng vào từ ${referenceText} có nhiều âm vị. Không thể dùng điểm đó để kết luận phát âm đúng/sai. Có thể chấm riêng âm mục tiêu trong từ mẫu.`);
   }
-  if (!phonemeContext && c.disagreement) return inconclusive("NBEST_DISAGREEMENT", "Điểm âm và ứng viên âm vị Azure không nhất quán. Chưa kết luận bạn phát âm sai.");
+  // Unscripted experiment: retain the returned AccuracyScore and expose the
+  // NBest disagreement in debug, without inventing a confidence-to-score formula.
   if (phonemeContext && (spokenWords.length !== 1 || c.otherPhones.some(p => p.score === null || p.duration === null || p.duration <= 0 || p.score < 45))) {
     return inconclusive("CONTEXT_INCOMPLETE", `Chưa đủ bằng chứng bạn đã đọc trọn từ ${referenceText}. Hãy đọc cả từ; chỉ âm mục tiêu được tính điểm.`);
   }
   const score = c.score;
-  debug.reason = phonemeContext ? "SCORED_IN_WORD" : "SCORED_EXPERIMENTAL";
+  debug.reason = phonemeContext ? "SCORED_IN_WORD" : "SCORED_UNSCRIPTED_EXPERIMENTAL";
   return { ...common, outcome:"scored", ok:score >= 80, score,
     tip: phonemeContext ? `Âm /${isolatedKey}/ trong từ ${referenceText}: ${score}/100. Chỉ tính điểm âm mục tiêu.`
-      : `Điểm thử nghiệm /${isolatedKey}/: ${score}/100. Không phải kết quả chấm âm riêng đã được kiểm định.`,
+      : `Unscripted /${isolatedKey}/: ${score}/100. Điểm âm vị Azure${c.seq.length > 1 ? " (thấp nhất trong chuỗi âm vị)" : ""}; chưa được kiểm định cho âm riêng.`,
     phonemes:[{word:phonemeContext ? referenceText : "", phoneme:isolatedKey, score, isWordFinal:true}] };
 }
 
@@ -778,16 +788,16 @@ export async function onRequestPost({ request, env }) {
     const inWord = isIsolatedPhoneme && phonemeContext === true;
     const contextWord = String(targetWord || "").trim();
     const referenceText = isIsolatedPhoneme
-      ? (inWord ? (/^[a-z]+(?:['’-][a-z]+)*$/i.test(contextWord) && contextWord.length <= 60 ? contextWord : "") : ISOLATED_REFERENCES[isolatedKey])
+      ? (inWord ? (/^[a-z]+(?:['’-][a-z]+)*$/i.test(contextWord) && contextWord.length <= 60 ? contextWord : "") : "")
       : rawTarget;
 
-    if (isIsolatedPhoneme && (!referenceText || !Object.prototype.hasOwnProperty.call(ISOLATED_REFERENCES, isolatedKey))) {
+    if (isIsolatedPhoneme && ((inWord && !referenceText) || !Object.prototype.hasOwnProperty.call(ISOLATED_REFERENCES, isolatedKey))) {
       return new Response(JSON.stringify({ outcome:"inconclusive", ok:false, score:null, experimental:true,
         tip:"Âm mục tiêu chưa có cấu hình tham chiếu.", phonemes:[],
         debug:{version:"isolated-debug-v3", reason:"UNKNOWN_TARGET", target:String(targetPhoneme || ""), normalized:isolatedKey} }),
         {status:200, headers:JSON_HEADERS});
     }
-    if (!referenceText || !audioBase64) {
+    if ((!referenceText && (!isIsolatedPhoneme || inWord)) || !audioBase64) {
       return new Response(
         JSON.stringify({ error: "Thiếu dữ liệu âm thanh hoặc từ/câu mục tiêu." }),
         { status: 400, headers: JSON_HEADERS }
