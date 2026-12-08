@@ -1,3 +1,4 @@
+import { progressStorage } from "./progress-storage.js";
 import {
   PHONEMES_JSON_URL,
   STREAK_TIERS,
@@ -203,10 +204,10 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
   $("askAiBtn").style.display = "none";
   updateRecordButton(false);
 
-  localStorage.removeItem(STORAGE.mastered);
-  localStorage.removeItem(STORAGE.goldStars);
-  localStorage.removeItem(STORAGE.tripleGoldStars);
-  localStorage.removeItem(STORAGE.masteredPhrases);
+  progressStorage.removeItem(STORAGE.mastered);
+  progressStorage.removeItem(STORAGE.goldStars);
+  progressStorage.removeItem(STORAGE.tripleGoldStars);
+  progressStorage.removeItem(STORAGE.masteredPhrases);
 
   if (earned > 0) {
     playCoinSound();
@@ -229,10 +230,10 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
       state.goldStars.clear();
       state.tripleGoldStars.clear();
       state.masteredPhrases.clear();
-      localStorage.removeItem(STORAGE.mastered);
-      localStorage.removeItem(STORAGE.goldStars);
-      localStorage.removeItem(STORAGE.tripleGoldStars);
-      localStorage.removeItem(STORAGE.masteredPhrases);
+      progressStorage.removeItem(STORAGE.mastered);
+      progressStorage.removeItem(STORAGE.goldStars);
+      progressStorage.removeItem(STORAGE.tripleGoldStars);
+      progressStorage.removeItem(STORAGE.masteredPhrases);
 
       truck.classList.remove("returning");
       state.isHarvestReturning = false;
@@ -244,10 +245,10 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
     state.goldStars.clear();
     state.tripleGoldStars.clear();
     state.masteredPhrases.clear();
-    localStorage.removeItem(STORAGE.mastered);
-    localStorage.removeItem(STORAGE.goldStars);
-    localStorage.removeItem(STORAGE.tripleGoldStars);
-    localStorage.removeItem(STORAGE.masteredPhrases);
+    progressStorage.removeItem(STORAGE.mastered);
+    progressStorage.removeItem(STORAGE.goldStars);
+    progressStorage.removeItem(STORAGE.tripleGoldStars);
+    progressStorage.removeItem(STORAGE.masteredPhrases);
     state.isHarvestReturning = false;
     renderAll();
     if (typeof onComplete === "function") onComplete();
@@ -1056,9 +1057,9 @@ function markMastered(id, value = true, options = {}) {
     state.tripleGoldStars.delete(id);
   }
 
-  localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
-  localStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
-  localStorage.setItem(STORAGE.tripleGoldStars, JSON.stringify([...state.tripleGoldStars]));
+  progressStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
+  progressStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
+  progressStorage.setItem(STORAGE.tripleGoldStars, JSON.stringify([...state.tripleGoldStars]));
 
   if (value && withFx) {
     const isGoldNow = state.goldStars.has(id);
@@ -1092,7 +1093,7 @@ function markPhrasePassed(phraseText) {
   const k = normalizeForMatch(phraseText);
   if (!k) return;
   state.masteredPhrases.add(k);
-  localStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
+  progressStorage.setItem(STORAGE.masteredPhrases, JSON.stringify([...state.masteredPhrases]));
   renderBigCard();
 }
 
@@ -1257,7 +1258,7 @@ $("modeSwitch").addEventListener("click", (e) => {
   if (!btn) return;
   if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight) return;
   state.mode = btn.dataset.mode;
-  localStorage.setItem(STORAGE.mode, state.mode);
+  progressStorage.setItem(STORAGE.mode, state.mode);
   renderBigCard();
 });
 
@@ -1293,10 +1294,10 @@ $("resetProgressBtn").addEventListener("click", () => {
   state.goldStars.clear();
   state.tripleGoldStars.clear();
   state.masteredPhrases.clear();
-  localStorage.removeItem(STORAGE.mastered);
-  localStorage.removeItem(STORAGE.goldStars);
-  localStorage.removeItem(STORAGE.tripleGoldStars);
-  localStorage.removeItem(STORAGE.masteredPhrases);
+  progressStorage.removeItem(STORAGE.mastered);
+  progressStorage.removeItem(STORAGE.goldStars);
+  progressStorage.removeItem(STORAGE.tripleGoldStars);
+  progressStorage.removeItem(STORAGE.masteredPhrases);
   clearResult();
   renderAll();
   showToast("Đã huỷ đơn và đặt lại tiến độ mùa vụ.");

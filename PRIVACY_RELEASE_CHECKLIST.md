@@ -8,3 +8,5 @@
 - Consider private leaderboard UID exposure, and server-authoritative anti-cheating before any real competition. Review account recovery and shared device local save separation.
 
 - Test first sign-in with populated localStorage, decline, existing cloud save, concurrent first imports on two devices, Firestore unavailable, and later manual restore. No automatic overwrite or upload on background auth restoration.
+
+- Test isolated guest/account scopes, automatic first copy, returning-account cloud load, sign-out restores guest, 15-second autosave, conflicts, reload and shared/multiple tabs. Browser shutdown is best effort. No live tests run yet.

@@ -1,11 +1,15 @@
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { STORAGE } from "./config.js";
 import { $, state, escapeHtml } from "./state.js";
+import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey } from "./progress-storage.js";
 
 const keys = Object.values(STORAGE);
 const metrics = ["bestDailyEarned", "longestStreak"];
 let auth, db, fs, au, user = null, busy = false, selected = metrics[0], rankEpoch = 0;
 let ranks = {};
+let loginInProgress = false, switching = false, syncInFlight = null, syncConflict = false;
+const sameSnapshot = (x,y) => !!x && !!y && keys.every(k => x[k] === y[k]);
+const accountReady = () => !!user && activeScope === user.uid && auth?.currentUser?.uid === user.uid && !switching;
 const configured = Boolean(FIREBASE_CONFIG?.apiKey && FIREBASE_CONFIG?.projectId && FIREBASE_CONFIG?.authDomain && FIREBASE_CONFIG?.appId);
 const num = v => Number.isSafeInteger(v) && v >= 0 ? v : 0;
 const idleGame = () => !(state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning || state.isSwiping);
@@ -22,7 +26,7 @@ export function renderRecords() {
   $("accountBtn").textContent = user ? "Tài khoản Google" : "Đăng nhập Google";
 }
 function snapshot() {
-  return Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]));
+  return readProgress(keys);
 }
 function validateSnapshot(s) {
   if (!s || typeof s !== "object" || Array.isArray(s)) throw Error("Bản lưu không hợp lệ.");
@@ -39,8 +43,8 @@ function syncUI() {
   $("googleLoginBtn").disabled = !auth || !!user || busy || !$("termsConsent").checked || !$("accountConsent").checked;
   $("accountConsentFields").hidden = !!user;
   $("googleLoginBtn").hidden = !!user;
-  $("accountActions").hidden = !user;
-  for (const id of ["uploadSaveBtn","downloadSaveBtn","publishRankBtn","unpublishRankBtn","logoutBtn","deleteAccountBtn"]) $(id).disabled = busy || !user;
+  $("accountActions").hidden = !user || !accountReady();
+  for (const id of ["uploadSaveBtn","downloadSaveBtn","publishRankBtn","unpublishRankBtn","logoutBtn","deleteAccountBtn"]) $(id).disabled = busy || !accountReady();
   renderRecords();
 }
 async function action(fn) {
@@ -49,76 +53,109 @@ async function action(fn) {
   try { await fn(); } catch (e) { status(e?.message || "Không kết nối được Firebase."); }
   finally { busy = false; syncUI(); }
 }
-async function upload() {
-  const u = user;
-  if (!u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi sao lưu.");
-  const ref = privateRef(u), before = await fs.getDocFromServer(ref);
-  if (!idleGame() || user?.uid !== u.uid) return;
-  if (before.exists() && !confirm("Tài khoản đã có bản lưu. Ghi đè bằng bản trên thiết bị này? Không cộng dồn tiền hoặc tiến độ.")) return;
-  const data = snapshot();
+// Store account data in its own namespace; guest keys are never overwritten.
+function useCloud(u, data, revision, preserveLocal = false) {
   validateSnapshot(data);
-  await fs.runTransaction(db, async tx => {
-    const now = await tx.get(ref);
-    if (now.exists() !== before.exists() || (now.exists() && now.data().revision !== before.data().revision)) throw Error("Bản lưu đã thay đổi trên thiết bị khác. Hãy thử lại.");
-    tx.set(ref, { snapshot: data, revision: crypto.randomUUID(), updatedAt: fs.serverTimestamp() });
-  });
-  status("Đã sao lưu. Bản lưu khách vẫn còn trên thiết bị.");
-}
-// Called only after an explicit Google sign-in, not on background session restore.
-// Never replace an existing cloud save, even if another device creates one concurrently.
-async function offerInitialBackup(u) {
-  const sameUser = () => auth?.currentUser?.uid === u.uid;
-  const ref = privateRef(u);
-  if (!sameUser()) return;
-  const existing = await fs.getDocFromServer(ref);
-  if (!sameUser()) return;
-  if (existing.exists()) {
-    status("Tài khoản đã có bản lưu cloud. Tiến độ trên máy vẫn giữ nguyên. Chọn Khôi phục từ cloud nếu muốn dùng bản lưu đó.");
-    return;
-  }
-  if (!idleGame()) {
-    status("Tài khoản chưa có bản lưu cloud. Hoàn thành lượt chơi rồi chọn Sao lưu lên cloud để nhập tiến độ hiện tại.");
-    return;
-  }
-  if (!confirm("Tài khoản chưa có bản lưu cloud. Bạn có muốn sao lưu toàn bộ tiến độ đang lưu trên thiết bị này vào tài khoản Google vừa đăng nhập không? Chỉ đồng ý nếu đây là tiến độ của bạn. Bản trên máy vẫn giữ nguyên.")) {
-    status("Đã đăng nhập. Tiến độ trên máy giữ nguyên; bạn có thể sao lưu bất cứ lúc nào.");
-    return;
-  }
-  if (!sameUser() || !idleGame()) return;
-  const data = snapshot();
-  validateSnapshot(data);
-  const revision = crypto.randomUUID();
-  const imported = await fs.runTransaction(db, async tx => {
-    const current = await tx.get(ref);
-    if (current.exists() || !sameUser() || !idleGame()) return false;
-    tx.set(ref, {snapshot:data, revision, updatedAt:fs.serverTimestamp()});
-    return true;
-  });
-  if (!sameUser()) return;
-  status(imported ? "Đã đồng bộ tiến độ trên thiết bị lên cloud. Bản trên máy vẫn giữ nguyên." : "Chưa sao lưu: tài khoản hoặc lượt chơi đã thay đổi, hoặc đã có bản lưu cloud. Hãy kiểm tra rồi chọn sao lưu hoặc khôi phục.");
-}
-async function download() {
-  const u = user;
-  if (!u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi khôi phục.");
-  const doc = await fs.getDocFromServer(privateRef(u));
-  if (!doc.exists()) throw Error("Tài khoản chưa có bản lưu.");
-  const s = doc.data().snapshot;
-  validateSnapshot(s);
-  if (!idleGame() || user?.uid !== u.uid) return;
-  if (!confirm("Khôi phục bản lưu tài khoản và thay thế tiến độ trên thiết bị này? Bản cũ được giữ dự phòng trong localStorage.")) return;
-  const backup = snapshot();
-  localStorage.setItem("ipa44_before_cloud_restore_v1", JSON.stringify(backup));
-  try {
-    for (const k of keys) s[k] === null ? localStorage.removeItem(k) : localStorage.setItem(k,s[k]);
-  } catch(e) {
-    for (const k of keys) backup[k] === null ? localStorage.removeItem(k) : localStorage.setItem(k,backup[k]);
-    throw e;
-  }
+  const prior = readProgress(keys,u.uid);
+  if (preserveLocal && !sameSnapshot(prior,data)) localStorage.setItem(backupKey(u.uid),JSON.stringify(prior));
+  writeProgress(keys,data,u.uid);
+  writeMeta(u.uid,revision,data);
+  selectScope(u.uid);
   location.reload();
+}
+async function enterAccount(u, explicit) {
+  if (switching || auth?.currentUser?.uid !== u.uid) return;
+  switching = true; syncUI(); openAccount(); status("Đang tải tiến độ tài khoản...");
+  try {
+    const ref = privateRef(u);
+    let doc = await fs.getDocFromServer(ref);
+    if (auth?.currentUser?.uid !== u.uid) return;
+    if (!doc.exists()) {
+      if (!explicit) throw Error("Tài khoản chưa có bản lưu cloud. Hãy đăng xuất rồi đăng nhập lại để khởi tạo.");
+      if (!idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng nhập.");
+      const data = activeScope === u.uid ? snapshot() : readProgress(keys,"");
+      validateSnapshot(data);
+      const revision = crypto.randomUUID();
+      await fs.runTransaction(db, async tx => {
+        const current = await tx.get(ref);
+        if (auth?.currentUser?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
+        if (!current.exists()) tx.set(ref,{snapshot:data,revision,updatedAt:fs.serverTimestamp()});
+      });
+      doc = await fs.getDocFromServer(ref);
+      if (!doc.exists()) throw Error("Chưa tạo được bản lưu cloud.");
+    }
+    if (auth?.currentUser?.uid !== u.uid) return;
+    const cloud = doc.data(); validateSnapshot(cloud.snapshot);
+    const local = readProgress(keys,u.uid), meta = readMeta(u.uid);
+    if (activeScope !== u.uid) {
+      // Existing Google account always uses its cloud progress. Preserve unsynced local account copy separately.
+      useCloud(u,cloud.snapshot,cloud.revision,!!meta && !sameSnapshot(local,meta.snapshot)); return;
+    }
+    if (meta?.revision === cloud.revision) {
+      // Normal reload: retain unsynced changes from the same account.
+      switching = false; syncConflict = false; syncUI(); status("Đã đăng nhập. Tiến độ tài khoản đang được đồng bộ."); return;
+    }
+    if (meta && !sameSnapshot(local,meta.snapshot)) {
+      switching = false; syncConflict = true; syncUI(); status("Cloud đã thay đổi trên thiết bị khác. Chọn Khôi phục hoặc Sao lưu để giải quyết xung đột."); return;
+    }
+    useCloud(u,cloud.snapshot,cloud.revision);
+  } catch(e) {
+    switching = false; syncUI();
+    status("Chưa tải được tài khoản: " + (e?.message || ""));
+    if (activeScope !== u.uid && auth?.currentUser?.uid === u.uid) {
+      // Never play under a Google identity using unscoped guest data after a failed switch.
+      await au.signOut(auth).catch(() => {});
+      status("Chưa chuyển được bản lưu tài khoản. Bản khách vẫn nguyên vẹn. Hãy đăng nhập lại khi có mạng.");
+    }
+  }
+}
+async function saveCloud(force = false) {
+  if (syncInFlight) { await syncInFlight; return saveCloud(force); }
+  if (!accountReady() || !idleGame()) throw Error("Hãy hoàn thành lượt chơi và kết nối tài khoản trước.");
+  if (syncConflict && !force) throw Error("Bản lưu cloud đã thay đổi. Hãy chọn khôi phục hoặc sao lưu trước.");
+  const u = user, ref = privateRef(u), data = snapshot(), meta = readMeta(u.uid);
+  validateSnapshot(data);
+  if (!force && meta && sameSnapshot(data,meta.snapshot)) return;
+  if (!meta && !force) throw Error("Chưa xác định được phiên bản bản lưu cloud.");
+  const work = (async () => {
+    const before = force ? await fs.getDocFromServer(ref) : null;
+    if (force && before.exists() && !confirm("Ghi đè bản lưu cloud bằng tiến độ tài khoản đang chơi trên máy này? Không cộng dồn dữ liệu.")) return;
+    const expected = force ? (before.exists() ? before.data().revision : null) : meta.revision;
+    const revision = crypto.randomUUID();
+    await fs.runTransaction(db, async tx => {
+      const current = await tx.get(ref);
+      if (auth?.currentUser?.uid !== u.uid || activeScope !== u.uid) throw Error("Tài khoản đã thay đổi.");
+      if ((current.exists() ? current.data().revision : null) !== expected) {
+        const e = Error("Cloud đã thay đổi trên thiết bị khác."); e.ipaConflict = true; throw e;
+      }
+      tx.set(ref,{snapshot:data,revision,updatedAt:fs.serverTimestamp()});
+    });
+    writeMeta(u.uid,revision,data);
+    syncConflict = false;
+    if (auth?.currentUser?.uid === u.uid) status("Đã đồng bộ tiến độ tài khoản lên cloud.");
+  })();
+  syncInFlight = work;
+  try { await work; } catch(e) { if (e.ipaConflict) syncConflict = true; throw e; }
+  finally { if (syncInFlight === work) syncInFlight = null; }
+}
+async function upload() { await saveCloud(true); }
+async function download() {
+  if (!accountReady() || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi khôi phục.");
+  if (syncInFlight) await syncInFlight;
+  const u = user, doc = await fs.getDocFromServer(privateRef(u));
+  if (!doc.exists()) throw Error("Tài khoản chưa có bản lưu.");
+  const data = doc.data(); validateSnapshot(data.snapshot);
+  if (!accountReady() || user.uid !== u.uid || !idleGame()) return;
+  if (!confirm("Khôi phục tiến độ cloud của tài khoản? Bản tài khoản trên thiết bị được giữ dự phòng; bản khách không thay đổi.")) return;
+  useCloud(u,data.snapshot,data.revision,true);
+}
+function autosave() {
+  if (busy || syncInFlight || syncConflict || !accountReady() || !idleGame()) return;
+  void saveCloud().catch(e => { if (accountReady()) status("Chưa đồng bộ: " + (e?.message || "") + ". Tiến độ vẫn lưu trên máy."); });
 }
 async function publish() {
   const u = user, nickname = $("rankNickname").value.trim();
-  if (!u || !nickname || nickname.length > 24) throw Error("Nhập nickname từ 1 đến 24 ký tự.");
+  if (!accountReady() || !u || !nickname || nickname.length > 24) throw Error("Nhập nickname từ 1 đến 24 ký tự.");
   if (!confirm("Công khai nickname và hai kỷ lục cho người chơi đã đăng nhập? Thành tích chưa được máy chủ xác minh.")) return;
   await fs.runTransaction(db, async tx => {
     const ref = publicRef(u), doc = await tx.get(ref), prior = doc.exists() ? doc.data() : {};
@@ -151,7 +188,7 @@ async function openRank(metric) {
   $("rankEarnTab").classList.toggle("btn-primary",m===metrics[0]);
   $("rankStreakTab").classList.toggle("btn-primary",m===metrics[1]);
   const s = $("rankStatus");
-  if (!user) { s.textContent = configured ? "Đăng nhập và công khai nickname để tham gia." : "Bảng xếp hạng chưa được kết nối Firebase."; return; }
+  if (!accountReady()) { s.textContent = configured ? "Đăng nhập và công khai nickname để tham gia." : "Bảng xếp hạng chưa được kết nối Firebase."; return; }
   s.textContent = "Đang tải...";
   try {
     const u = user;
@@ -173,7 +210,7 @@ async function openRank(metric) {
 }
 export function initAccount() {
   $("accountBtn").onclick = openAccount;
-  $("closeAccountBtn").onclick = () => $("accountModal").classList.remove("show");
+  $("closeAccountBtn").onclick = () => { if (!switching && !loginInProgress) $("accountModal").classList.remove("show"); };
   $("closeRankBtn").onclick = () => { queryEpoch++; $("rankModal").classList.remove("show"); };
   $("rankAccountBtn").onclick = openAccount;
   $("bestEarnBtn").onclick = () => openRank(metrics[0]);
@@ -186,36 +223,50 @@ export function initAccount() {
   $("unpublishRankBtn").onclick = () => action(async () => {
     if (user && confirm("Rút khỏi bảng xếp hạng?")) { await fs.deleteDoc(publicRef(user)); ranks = {}; renderRecords(); status("Đã rút khỏi bảng hạng."); }
   });
-  $("logoutBtn").onclick = () => action(async () => { if (user) await au.signOut(auth); });
+  $("logoutBtn").onclick = () => action(async () => {
+    if (!accountReady() || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng xuất.");
+    await saveCloud();
+    await au.signOut(auth);
+    selectScope(""); location.reload();
+  });
   $("termsConsent").onchange = syncUI;
   $("accountConsent").onchange = syncUI;
   $("googleLoginBtn").onclick = () => action(async () => {
     if (!auth || !$("termsConsent").checked || !$("accountConsent").checked) return;
+    if (!idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng nhập.");
+    loginInProgress = true;
+    try {
     const result = await au.signInWithPopup(auth,new au.GoogleAuthProvider());
     // Local evidence only; production needs a durable consent record.
     try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
-    try { await offerInitialBackup(result.user); }
-    catch(e) { if (auth?.currentUser?.uid === result.user.uid) status("Đã đăng nhập nhưng chưa kiểm tra được bản lưu cloud. Tiến độ trên máy vẫn giữ nguyên. Hãy thử sao lưu lại. " + (e?.message || "")); }
+    user = result.user;
+    await enterAccount(result.user,true);
+    } finally { loginInProgress = false; }
   });
   $("deleteAccountBtn").onclick = () => action(async () => {
     const u = user;
-    if (!u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước.");
-    if (!confirm("Xóa vĩnh viễn bản lưu cloud, thành tích và tài khoản IPA Garden? Tiến độ cục bộ và tài khoản Google của bạn không bị xóa.")) return;
+    if (!accountReady() || !u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước.");
+    if (syncInFlight) await syncInFlight;
+    if (!confirm("Xóa vĩnh viễn bản lưu cloud, thành tích và tài khoản IPA Garden? Bản lưu cục bộ của tài khoản cũng sẽ bị xóa; bản khách và tài khoản Google không bị xóa.")) return;
     await au.reauthenticateWithPopup(u,new au.GoogleAuthProvider());
     if (user?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
     const batch = fs.writeBatch(db);
     batch.delete(privateRef(u));
     batch.delete(publicRef(u));
     await batch.commit();
+    // Stop autosave while deleting and remove only this account namespace.
+    switching = true;
     try { await au.deleteUser(u); }
-    catch(e) { throw Error("Dữ liệu cloud đã xóa nhưng chưa xóa được tài khoản đăng nhập. Hãy thử lại: " + (e?.message || "")); }
+    catch(e) { switching = false; syncConflict = true; throw Error("Dữ liệu cloud đã xóa nhưng chưa xóa được tài khoản đăng nhập. Hãy thử lại: " + (e?.message || "")); }
     try { localStorage.removeItem("ipa_account_consent_v1"); } catch {}
     $("termsConsent").checked = false;
     $("accountConsent").checked = false;
-    status("Đã xóa dữ liệu cloud và tài khoản IPA Garden. Bản lưu cục bộ vẫn còn.");
+    writeProgress(keys,Object.fromEntries(keys.map(k=>[k,null])),u.uid);
+    localStorage.removeItem(metaKey(u.uid)); localStorage.removeItem(backupKey(u.uid));
+    selectScope(""); location.reload();
   });
   syncUI();
-  if (!configured) { status("Chưa cấu hình Firebase. Bạn vẫn chơi được với tư cách khách."); return; }
+  if (!configured) { if (activeScope) { selectScope(""); location.reload(); return; } status("Chưa cấu hình Firebase. Bạn vẫn chơi được với tư cách khách."); return; }
   status("Đang kết nối Firebase...");
   void (async () => {
     try {
@@ -226,7 +277,13 @@ export function initAccount() {
       auth = au.getAuth(app); db = fs.getFirestore(app);
       au.onAuthStateChanged(auth,async u => {
         user = u; rankEpoch++; queryEpoch++; ranks = {}; $("rankRows").replaceChildren(); $("rankNickname").value = "";
-        status(u ? "Đã đăng nhập. Chọn sao lưu hoặc khôi phục bản chơi." : "Chưa đăng nhập.");
+        if (!u) {
+          if (activeScope && !switching) { selectScope(""); location.reload(); return; }
+          status("Chưa đăng nhập."); syncUI(); return;
+        }
+        if (loginInProgress || switching) { syncUI(); return; }
+        await enterAccount(u,false);
+        if (!accountReady()) return;
         syncUI();
         if (u) try {
           const doc = await fs.getDocFromServer(publicRef(u));
@@ -235,6 +292,8 @@ export function initAccount() {
         } catch(e) { status("Đăng nhập được nhưng chưa đọc được Firestore. Kiểm tra quy tắc bảo mật."); }
       });
       syncUI();
+      setInterval(autosave,15000);
+      document.addEventListener("visibilitychange",() => { if (document.hidden) autosave(); });
     } catch(e) { status("Không khởi tạo được Firebase: " + e.message); }
   })();
 }
