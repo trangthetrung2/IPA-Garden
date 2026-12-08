@@ -1,0 +1,8 @@
+# Release gate — DO NOT MERGE before review
+
+- Replace all placeholders in privacy.html and terms.html, remove draft banner, assign actual published policy version and confirm operator contact, data retention/deletion schedule, region and vendor settings. Verify public-facing GitHub/Cloudflare preview settings; no personal data in preview until ready.
+- Confirm Google sign-in, authorized domains, Firestore default database and deployed firestore.rules, test two users and account deletion (including partial failure and recent login). Test popup on iOS/PWA and popup blocking.
+- Confirm Cloudflare/Azure actual logs, region and retention, audio lifecycle, public endpoint abuse/rate limits, and vendor data processing terms. The default Azure region in code is japaneast; actual environment can override it.
+- Check legal obligations under Law 91/2025/QH15 and Decree 356/2025/ND-CP, including processing and international-transfer impact assessments as applicable; determine operator status and exceptions with qualified counsel. Confirm age restrictions, intellectual-property licenses, and any game/service licensing obligations before launch.
+- Consent in this draft uses local evidence only, not a durable server-side audit trail; implement appropriate versioned proof, withdrawal and request handling before public rollout. Test recording consent, withdrawal, retry and all modes. Browser/third-party requests already sent cannot be recalled. No claim of legal compliance or tested deployment.
+- Consider private leaderboard UID exposure, and server-authoritative anti-cheating before any real competition. Review account recovery and shared device local save separation.

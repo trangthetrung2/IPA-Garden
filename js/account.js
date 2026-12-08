@@ -36,10 +36,11 @@ function openAccount() {
   $("accountModal").classList.add("show");
 }
 function syncUI() {
-  $("googleLoginBtn").disabled = !auth || !!user || busy;
+  $("googleLoginBtn").disabled = !auth || !!user || busy || !$("termsConsent").checked || !$("accountConsent").checked;
+  $("accountConsentFields").hidden = !!user;
   $("googleLoginBtn").hidden = !!user;
   $("accountActions").hidden = !user;
-  for (const id of ["uploadSaveBtn","downloadSaveBtn","publishRankBtn","unpublishRankBtn","logoutBtn"]) $(id).disabled = busy || !user;
+  for (const id of ["uploadSaveBtn","downloadSaveBtn","publishRankBtn","unpublishRankBtn","logoutBtn","deleteAccountBtn"]) $(id).disabled = busy || !user;
   renderRecords();
 }
 async function action(fn) {
@@ -153,7 +154,31 @@ export function initAccount() {
     if (user && confirm("Rút khỏi bảng xếp hạng?")) { await fs.deleteDoc(publicRef(user)); ranks = {}; renderRecords(); status("Đã rút khỏi bảng hạng."); }
   });
   $("logoutBtn").onclick = () => action(async () => { if (user) await au.signOut(auth); });
-  $("googleLoginBtn").onclick = () => action(async () => { if (auth) await au.signInWithPopup(auth,new au.GoogleAuthProvider()); });
+  $("termsConsent").onchange = syncUI;
+  $("accountConsent").onchange = syncUI;
+  $("googleLoginBtn").onclick = () => action(async () => {
+    if (!auth || !$("termsConsent").checked || !$("accountConsent").checked) return;
+    const result = await au.signInWithPopup(auth,new au.GoogleAuthProvider());
+    // Local evidence only; production needs a durable consent record.
+    try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
+  });
+  $("deleteAccountBtn").onclick = () => action(async () => {
+    const u = user;
+    if (!u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước.");
+    if (!confirm("Xóa vĩnh viễn bản lưu cloud, thành tích và tài khoản IPA Garden? Tiến độ cục bộ và tài khoản Google của bạn không bị xóa.")) return;
+    await au.reauthenticateWithPopup(u,new au.GoogleAuthProvider());
+    if (user?.uid !== u.uid) throw Error("Tài khoản đã thay đổi.");
+    const batch = fs.writeBatch(db);
+    batch.delete(privateRef(u));
+    batch.delete(publicRef(u));
+    await batch.commit();
+    try { await au.deleteUser(u); }
+    catch(e) { throw Error("Dữ liệu cloud đã xóa nhưng chưa xóa được tài khoản đăng nhập. Hãy thử lại: " + (e?.message || "")); }
+    try { localStorage.removeItem("ipa_account_consent_v1"); } catch {}
+    $("termsConsent").checked = false;
+    $("accountConsent").checked = false;
+    status("Đã xóa dữ liệu cloud và tài khoản IPA Garden. Bản lưu cục bộ vẫn còn.");
+  });
   syncUI();
   if (!configured) { status("Chưa cấu hình Firebase. Bạn vẫn chơi được với tư cách khách."); return; }
   status("Đang kết nối Firebase...");

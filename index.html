@@ -147,6 +147,7 @@
                 <button class="mode-btn" data-mode="browser" type="button">Nhanh</button>
               </div>
 
+              <label style="font-size:.75rem;display:block;margin:4px 0;line-height:1.35;"><input id="voiceConsent" type="checkbox" autocomplete="off"> Tôi đủ 18 tuổi và đồng ý xử lý giọng nói để chấm phát âm, có thể gửi đến dịch vụ của trình duyệt hoặc Microsoft Azure qua Cloudflare, kể cả ngoài Việt Nam. <a href="./privacy.html" target="_blank" rel="noopener">Chi tiết quyền riêng tư</a>.</label>
               <button id="recordBtn" class="record-btn" type="button">
                 <span id="recordLabel">Ấn để đọc</span>
               </button>
@@ -294,6 +295,11 @@
       <div class="modal-header"><div class="modal-title" id="accountTitle">Google Account</div><button id="closeAccountBtn" class="modal-close" type="button" aria-label="Đóng">✕</button></div>
       <div id="accountStatus" aria-live="polite">Chưa kết nối.</div>
       <p style="font-size:.8rem;color:var(--muted);">Đăng nhập để sao lưu bản chơi. Chỉ nhập bản lưu khi bạn xác nhận. Tên dùng trên bảng xếp hạng là nickname tự chọn, không phải email. Bảng hạng thử nghiệm dùng thành tích từ thiết bị, chưa chống gian lận.</p>
+      <div id="accountConsentFields" style="font-size:.8rem;line-height:1.5;">
+        <p><a href="./terms.html" target="_blank" rel="noopener">Điều khoản sử dụng</a> · <a href="./privacy.html" target="_blank" rel="noopener">Chính sách quyền riêng tư</a></p>
+        <label style="display:block;"><input id="termsConsent" type="checkbox" autocomplete="off"> Tôi đủ 18 tuổi và đồng ý điều khoản sử dụng.</label>
+        <label style="display:block;"><input id="accountConsent" type="checkbox" autocomplete="off"> Tôi đồng ý xử lý dữ liệu tài khoản Google và tiến độ để đăng nhập, sao lưu theo yêu cầu, bao gồm xử lý ngoài Việt Nam bởi Google/Firebase và Cloudflare. Việc công khai thành tích là tùy chọn riêng.</label>
+      </div>
       <button id="googleLoginBtn" class="btn btn-primary" type="button" disabled>Đăng nhập bằng Google</button>
       <div id="accountActions" hidden>
         <div class="account-actions">
@@ -304,6 +310,7 @@
           <button id="publishRankBtn" class="btn" type="button">Cập nhật thành tích xếp hạng</button>
           <button id="unpublishRankBtn" class="btn btn-ghost" type="button">Rút khỏi bảng xếp hạng</button>
           <button id="logoutBtn" class="btn" type="button">Đăng xuất</button>
+          <button id="deleteAccountBtn" class="btn btn-ghost" type="button">Xóa tài khoản và dữ liệu cloud</button>
         </div>
       </div>
     </div>
@@ -317,6 +324,7 @@
       <button id="rankAccountBtn" class="btn btn-ghost" type="button">Tài khoản / đồng bộ</button>
     </div>
   </div>
+  <div style="text-align:center;padding:8px;font-size:.75rem;"><a href="./terms.html">Điều khoản</a> · <a href="./privacy.html">Quyền riêng tư</a></div>
   <div id="toast" class="toast"></div>
 
   <script>
