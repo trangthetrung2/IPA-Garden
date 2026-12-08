@@ -8,8 +8,8 @@ const metrics = ["bestDailyEarned", "longestStreak"];
 // Fictional sample profiles: display-only, not authenticated accounts or Firestore records.
 // Fixed sample badges deliberately do not derive from the historical streak records.
 const demoPlayers = [
-  {id:"demo:hardworking", nickname:"Ông già chăm chỉ", bestDailyEarned:565, longestStreak:120, badgeTier:"gold", demo:true},
-  {id:"demo:nep", nickname:"Nếp nẹt bô", bestDailyEarned:728, longestStreak:65, badgeTier:"platinum", demo:true}
+  {id:"demo:hardworking", nickname:"Ông già chăm chỉ", bestDailyEarned:565, longestStreak:19, badgeTier:"gold", demo:true},
+  {id:"demo:nep", nickname:"Nếp nẹt bô", bestDailyEarned:580, longestStreak:16, badgeTier:"platinum", demo:true}
 ];
 let auth, db, fs, au, user = null, busy = false, selected = metrics[0], rankEpoch = 0;
 let ranks = {};
@@ -358,7 +358,6 @@ async function openRank(metric) {
         medal.onerror = () => { const fallback = document.createElement("span"); fallback.className = "rank-mini-medal"; fallback.textContent = tier.fallback; fallback.title = tier.name; medal.replaceWith(fallback); };
         name.append(medal);
       }
-      if (d.demo) { const tag = document.createElement("small"); tag.className = "rank-demo-label"; tag.textContent = "Mẫu"; tag.title = "Nhân vật mẫu, không phải tài khoản người chơi thật"; name.append(tag); }
       const score = document.createElement("strong"); score.textContent = v.toLocaleString("vi-VN") + (m===metrics[0]?"$":" ngày");
       row.append(name,score); $("rankRows").append(row);
     });
