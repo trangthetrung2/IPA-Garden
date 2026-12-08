@@ -14,6 +14,20 @@ const JSON_HEADERS = {
 
 const AZURE_TIMEOUT_MS = 8500;
 
+// Experimental references for isolated phonemes; never require reading them.
+const ISOLATED_REFERENCES = {
+  "iː": "ee", "ɪ": "it", "uː": "ooh", "ʊ": "put",
+  "ɛ": "eh", "ə": "about", "ɜːr": "err", "ɔː": "awe",
+  "æ": "at", "ʌ": "up", "ɑː": "ah", "ɒ": "hot",
+  "eɪ": "ay", "aɪ": "eye", "ɔɪ": "oy", "oʊ": "oh",
+  "aʊ": "ow", "ɪr": "ear", "ɛr": "air", "ʊr": "tour",
+  "p": "p", "b": "b", "t": "t", "d": "d", "k": "k", "ɡ": "go",
+  "tʃ": "ch", "dʒ": "j", "f": "f", "v": "v", "θ": "thin", "ð": "the",
+  "s": "s", "z": "z", "ʃ": "sh", "ʒ": "beige", "h": "ha", "m": "m",
+  "n": "n", "ŋ": "sing", "l": "l", "r": "red", "w": "we", "j": "you"
+};
+
+
 const AZURE_DISPLAY_MAP = {
   "i": "iː",
   "u": "uː",
@@ -478,13 +492,13 @@ function findTargetPhonemeMatch(phonemeDetails, targetPhoneme) {
 // =========================================================
 // 3. Gọi Azure Speech (Scripted + NBestPhonemeCount: 5)
 // =========================================================
-async function callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase }) {
+async function callAzurePronunciation({ configs, referenceText, wavBytes, sampleRate, isPhrase, isIsolatedPhoneme = false }) {
   const assessmentConfig = {
     ReferenceText: referenceText,
     GradingSystem: "HundredMark",
     Granularity: "Phoneme",
     Dimension: "Comprehensive",
-    EnableMiscue: true,
+    EnableMiscue: !isIsolatedPhoneme,
     PhonemeAlphabet: "IPA",
     NBestPhonemeCount: 5,
     EnableProsodyAssessment: Boolean(isPhrase),
@@ -582,7 +596,10 @@ export async function onRequestPost({ request, env }) {
     } = body || {};
 
     const rawTarget = String(text || word || "").trim();
-    const referenceText = isIsolatedPhoneme && targetWord ? String(targetWord).trim() : rawTarget;
+    const isolatedKey = normalizeAzureDisplayIpa(targetPhoneme);
+    const referenceText = isIsolatedPhoneme
+      ? ISOLATED_REFERENCES[isolatedKey]
+      : rawTarget;
 
     if (!referenceText || !audioBase64) {
       return new Response(
@@ -618,6 +635,7 @@ export async function onRequestPost({ request, env }) {
       wavBytes,
       sampleRate,
       isPhrase,
+      isIsolatedPhoneme,
     });
 
     const status = String(azureData.RecognitionStatus || "");
@@ -625,7 +643,7 @@ export async function onRequestPost({ request, env }) {
 
     if (status !== "Success" || !best) {
       const isoHint = isIsolatedPhoneme
-        ? ` Ở tab Âm, hãy đọc luôn từ mẫu "${referenceText}" để đo chuẩn âm ${formatPhonemeLabel(targetPhoneme)}.`
+        ? ` Hãy thử đọc lại riêng âm ${formatPhonemeLabel(targetPhoneme)}.`
         : "";
       return new Response(
         JSON.stringify({
@@ -638,6 +656,56 @@ export async function onRequestPost({ request, env }) {
     const heard = String(best.Display || azureData.DisplayText || "").trim();
     const pron = { ...best, ...(best.PronunciationAssessment || {}) };
     const words = Array.isArray(best.Words) ? best.Words : [];
+
+    // Isolated phonemes: score only the exact target, never the carrier word.
+    if (isIsolatedPhoneme) {
+      const canonical = sym => {
+        const p = normalizeAzureDisplayIpa(sym);
+        return ({ "e": "ɛ", "əʊ": "oʊ" })[p] || p;
+      };
+      const wordKey = text => String(text || "").toLowerCase().replace(/[^a-z]/g, "");
+      const matches = [];
+
+      for (const w of words) {
+        const error = w.PronunciationAssessment?.ErrorType || w.ErrorType;
+        if (error === "Omission" || error === "Insertion") continue;
+        if (wordKey(w.Word) !== wordKey(referenceText)) continue;
+
+        for (const p of w.Phonemes || []) {
+          if (canonical(p.Phoneme) !== canonical(targetPhoneme)) continue;
+          const value = toFiniteNumber(p.PronunciationAssessment?.AccuracyScore ?? p.AccuracyScore);
+          if (value === null || value < 0 || value > 100 || !(Number(p.Duration) > 0)) continue;
+          matches.push(Math.round(value));
+        }
+      }
+
+      if (!matches.length) {
+        return new Response(JSON.stringify({
+          error: `Azure chưa đủ dữ liệu để chấm riêng âm ${formatPhonemeLabel(targetPhoneme)}. Hãy thử đọc lại âm này.`
+        }), { status: 422, headers: JSON_HEADERS });
+      }
+
+      const score = Math.min(...matches);
+      return new Response(JSON.stringify({
+        ok: score >= 80,
+        score,
+        heard: "",
+        tip: score >= 80
+          ? `Âm ${formatPhonemeLabel(targetPhoneme)} đạt ${score}/100 (chấm thử nghiệm).`
+          : `Âm ${formatPhonemeLabel(targetPhoneme)} đạt ${score}/100. ${lookupPhonemeTip(targetPhoneme)}`,
+        phonemes: [{ word: "", phoneme: isolatedKey, score, isWordFinal: true }],
+        accuracyScore: null,
+        fluencyScore: null,
+        completenessScore: null,
+        prosodyScore: null,
+        stressInfo: null,
+        referenceText,
+        experimental: true,
+        via: "Azure Speech",
+        modelUsed: "Azure Speech"
+      }), { status: 200, headers: JSON_HEADERS });
+    }
+
 
     const phonemeDetails = [];
     const substitutions = [];

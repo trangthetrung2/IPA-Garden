@@ -1,4 +1,3 @@
-
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
 
@@ -344,7 +343,7 @@ export async function startRecording() {
 
     let browserTranscript = "";
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec && (mode === "browser" || mode === "hybrid")) {
+    if (!target.isIsolatedPhoneme && SpeechRec && (mode === "browser" || mode === "hybrid")) {
       try {
         recognition = new SpeechRec();
         recognition.lang = "en-US";
@@ -514,6 +513,11 @@ export async function stopRecording() {
     try {
       await gradeAndShow(wavBlob, target);
     } catch (err) {
+      if (target.isIsolatedPhoneme) {
+        hooks.showResult("error", "Chưa chấm được âm riêng", "Azure Speech",
+          escapeHtml(err?.message || "Hãy thử đọc lại âm này."), true);
+        return;
+      }
       const fallback = evaluateBrowserTranscript(transcript, target);
       if (fallback.passed) {
         const isGold = fallback.score >= 90;
