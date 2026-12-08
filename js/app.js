@@ -353,11 +353,8 @@ function restoreMissedStreak() {
 function openStreakModal() {
   const tier = getStreakTier(state.streak);
   const todayProgress = Math.min(5, state.dailyHarvestCount);
-  const qualText = state.streakLastQualifiedDay === state.farmDay
-    ? "✓ Đã giữ streak hôm nay!"
-    : `Hôm nay: ${todayProgress}/5 nông sản`;
-
-  $("streakModalStatus").textContent = `Hiện tại: ${state.streak} ngày (${tier.name}) • ${qualText}`;
+  $("streakModalTitle").textContent = `${state.streak} day${state.streak === 1 ? "" : "s"} streak`;
+  $("streakModalStatus").textContent = `Thu hoạch 5 nông sản mỗi ngày để giữ streak (${todayProgress}/5)`;
 
   const listEl = $("streakTierList");
   listEl.innerHTML = STREAK_TIERS.map((t) => {
@@ -376,7 +373,7 @@ function openStreakModal() {
           </div>
         </div>
         <span class="tier-bonus${t.bonusPct === 0 ? " zero" : ""}">
-          ${t.bonusPct > 0 ? `+${t.bonusPct}% tiền nông sản` : "Cơ bản (+0%)"}
+          ${t.bonusPct > 0 ? `+${t.bonusPct}% earnings` : "Base (+0%)"}
         </span>
       </div>
     `;

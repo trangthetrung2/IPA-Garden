@@ -5,12 +5,12 @@ export const FARM_CROPS = ["🌻", "🌸", "🍓", "🍊", "🍎", "🍇", "🍑
 
 // 6 hạng Streak (hình đặt trong thư mục streak/)
 export const STREAK_TIERS = [
-  { key: "bronze",   name: "Huy hiệu Đồng",     min: 0, max: 3, rangeText: "0 – 3 ngày",   bonusPct: 0,  fallback: "🥉" },
-  { key: "silver",   name: "Huy hiệu Bạc",      min: 4, max: 7, rangeText: "4 – 7 ngày",  bonusPct: 3,  fallback: "🥈" },
-  { key: "gold",     name: "Huy hiệu Vàng",     min: 8, max: 15, rangeText: "8 – 15 ngày", bonusPct: 7,  fallback: "🥇" },
-  { key: "platinum", name: "Huy hiệu Bạch Kim", min: 16, max: 25, rangeText: "16 – 25 ngày", bonusPct: 12, fallback: "💠" },
-  { key: "emerald",  name: "Huy hiệu Lục Bảo",  min: 26, max: 40, rangeText: "26 – 40 ngày", bonusPct: 20, fallback: "❇️" },
-  { key: "diamond",  name: "Huy hiệu Kim Cương",min: 41, max: Infinity, rangeText: "41+ ngày",    bonusPct: 35, fallback: "💎" },
+  { key: "bronze",   name: "Bronze",     min: 0, max: 3, rangeText: "0 – 3 days",   bonusPct: 0,  fallback: "🥉" },
+  { key: "silver",   name: "Silver",      min: 4, max: 7, rangeText: "4 – 7 days",  bonusPct: 3,  fallback: "🥈" },
+  { key: "gold",     name: "Gold",     min: 8, max: 15, rangeText: "8 – 15 days", bonusPct: 7,  fallback: "🥇" },
+  { key: "platinum", name: "Platinum", min: 16, max: 25, rangeText: "16 – 25 days", bonusPct: 12, fallback: "💠" },
+  { key: "emerald",  name: "Emerald",  min: 26, max: 40, rangeText: "26 – 40 days", bonusPct: 20, fallback: "❇️" },
+  { key: "diamond",  name: "Diamond",min: 41, max: Infinity, rangeText: "41+ days",    bonusPct: 35, fallback: "💎" },
 ];
 
 export function streakRestoreCost(lostStreak, missedDays) {
