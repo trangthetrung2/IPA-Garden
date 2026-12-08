@@ -628,9 +628,9 @@ function prepareIsolatedAudio(samples, sampleRate) {
   if (!samples?.length || sampleRate !== 16000 || raw.peak < 0.003) {
     return { raw, reason: "WEAK_AUDIO" };
   }
-  // Limit boost to 6x and leave headroom by also attenuating loud input.
+  // Restore up to 12x for quiet recordings, without exceeding the 0.5 peak target.
   // Attenuation cannot restore a signal already clipped at the microphone.
-  const gain = Math.min(6, 0.5 / raw.peak);
+  const gain = Math.min(12, 0.5 / raw.peak);
   const adjusted = Float32Array.from(samples, x => Math.max(-1, Math.min(1, x * gain)));
   // Keep the entire recording to avoid cutting off weak consonants or bursts.
   const bytes = new Uint8Array(44 + adjusted.length * 2);
