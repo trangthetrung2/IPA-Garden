@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "IPA Garden",
+  "short_name": "IPA Garden",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102b20",
+  "theme_color": "#102b20",
+  "icons": [
+    { "src": "./asset/icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./asset/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./asset/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

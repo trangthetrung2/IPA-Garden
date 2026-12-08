@@ -39,6 +39,8 @@ import {
   initCustomVisualAssets,
   initShop,
   getUnownedItems,
+  getCatalogStatus,
+  getSelectedItem,
   buyUnownedItem,
 } from "./shop.js";
 
@@ -62,60 +64,29 @@ function pulseElement(el, className = "node-tap", duration = 260) {
 }
 
 function openLocationModal(type) {
-    // Hiển thị ảnh lớn của vật phẩm đang trang bị.
-  const preview = $("locationAssetPreview");
-
-  const previewConfig = {
-    farm: {
-      imgId: "farmStartImg",
-      fallback: "🏡",
-      defaultSrc: "./asset/farm1.png",
-    },
-    truck: {
-      imgId: "truckMoverImg",
-      fallback: "🚚",
-      defaultSrc: "./asset/truck1.png",
-    },
-    city: {
-      imgId: "cityEndImg",
-      fallback: "🏙️",
-      defaultSrc: "./asset/city1.png",
-    },
-  };
-
-  const cfg = previewConfig[type];
-
-  if (preview && cfg) {
-    preview.replaceChildren();
-
-    const currentImg = $(cfg.imgId);
-    const img = document.createElement("img");
-
-    img.style.cssText = `
-      width:100%;
-      height:100%;
-      object-fit:contain;
-      filter:drop-shadow(0 5px 12px rgba(0,0,0,0.5));
-    `;
-
-    img.alt = type;
-
-    img.onerror = () => {
-      const fallback = document.createElement("span");
-      fallback.textContent = cfg.fallback;
-      fallback.style.fontSize = "4rem";
-      preview.replaceChildren(fallback);
-    };
-
-    preview.appendChild(img);
-
-    img.src =
-      currentImg?.getAttribute("src") ||
-      cfg.defaultSrc;
-  }
   const titleEl = $("locationModalTitle");
   const statusEl = $("locationModalStatus");
   if (!titleEl || !statusEl) return;
+
+  // Ảnh lớn của vật phẩm đang trang bị, lấy từ danh mục.
+  const preview = $("locationAssetPreview");
+  if (preview) {
+    const item = getSelectedItem(type);
+    const fallback = { farm: "🏡", truck: "🚚", city: "🏙️" }[type] || "🌱";
+    const showFallback = () => {
+      const span = document.createElement("span");
+      span.className = "asset-fallback";
+      span.textContent = fallback;
+      preview.replaceChildren(span);
+    };
+    if (item) {
+      const img = document.createElement("img");
+      img.alt = item.id;
+      img.onerror = () => { if (preview.contains(img)) showFallback(); };
+      preview.replaceChildren(img);
+      img.src = item.src;
+    } else showFallback();
+  }
 
   const total = state.phonemes.length || 44;
   const count = state.mastered.size;
@@ -157,7 +128,10 @@ function openLocationModal(type) {
 
   if (unownedBox) {
     const unowned = getUnownedItems(type);
-    if (!unowned.length) {
+    if (getCatalogStatus() !== "ready") {
+      unownedBox.textContent = getCatalogStatus() === "loading"
+        ? "Đang tải danh mục..." : "Không tải được danh mục value.json.";
+    } else if (!unowned.length) {
       unownedBox.innerHTML = `<div style="font-size:0.82rem;color:#cbd5e1;">Đã sở hữu hết.</div>`;
     } else {
       unownedBox.innerHTML = `
@@ -1387,7 +1361,7 @@ setInterval(() => {
 }, 60000);
 
 // Initialize
-initCustomVisualAssets(renderTopBar, () => {
+const visualReady = initCustomVisualAssets(renderTopBar, () => {
   const modal = $("locationModal");
   if (!modal || !modal.classList.contains("show")) return;
   const title = $("locationModalTitle")?.textContent || "";
@@ -1397,4 +1371,14 @@ initCustomVisualAssets(renderTopBar, () => {
 });
 initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
 initVoices();
-loadPhonemesFromJson();
+const dataReady = loadPhonemesFromJson();
+Promise.allSettled([visualReady, dataReady]).then(() => {
+  clearTimeout(window.gameLoadingTimeout);
+  const screen = $("gameLoadingScreen");
+  if (!screen) return;
+  // Cho trình duyệt dựng xong bố cục trước khi bỏ lớp che.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    screen.classList.add("finished");
+    setTimeout(() => screen.remove(), 500);
+  }));
+});

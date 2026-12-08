@@ -4,9 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>IPA Garden</title>
+  <meta name="theme-color" content="#102b20" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="IPA Garden" />
+  <link rel="icon" type="image/png" href="./asset/icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./asset/icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
+  <!-- Hiện ngay khi mở trang, trước giao diện game -->
+  <div id="gameLoadingScreen" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:999999;background:#102b20;display:flex;align-items:center;justify-content:center;flex-direction:column;">
+    <div class="loading-logo" aria-hidden="true">🌱</div>
+    <div class="loading-title">IPA Garden</div>
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <div class="loading-text" id="gameLoadingText">Đang chuẩn bị nông trại...</div>
+  </div>
+  <script>
+    // Giới hạn an toàn nếu lỗi mạng hoặc module không khởi động.
+    window.gameLoadingTimeout = setTimeout(() => {
+      const screen = document.getElementById("gameLoadingScreen");
+      if (screen) screen.remove();
+    }, 15000);
+  </script>
   <div id="bgLayer" class="bg-layer"></div>
 
   <div class="app">
@@ -21,7 +41,7 @@
         <div class="brand-title-center">IPA Garden</div>
 
         <div class="progress-right-group">
-          <button id="moneyPill" class="money-pill" type="button" title="Ấn vào tiền để mở Shop">
+          <button id="moneyPill" class="money-pill" type="button" title="Ấn vào tiền để xem tài sản">
             <span>💰</span>
             <span id="moneyText">0$</span>
           </button>
@@ -186,7 +206,7 @@
   <div id="shopModal" class="modal-backdrop">
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="shopModalTitle">
       <div class="modal-header">
-        <div id="shopModalTitle" class="modal-title">Assets</div>
+        <div id="shopModalTitle" class="modal-title">💰 Tài sản</div>
         <button id="closeShopModalBtn" class="modal-close" type="button" aria-label="Đóng">✕</button>
       </div>
 
@@ -216,30 +236,10 @@
         <button id="closeLocationModalBtn" class="modal-close" type="button" aria-label="Đóng">✕</button>
       </div>
 
-      <!-- Hình ảnh vật phẩm đang sử dụng -->
-      <div style="
-        display:flex;
-        flex-direction:column;
-        align-items:center;
-        justify-content:center;
-        gap:5px;
-        padding:8px 0 12px;
-      ">
-        <div id="locationAssetPreview" style="
-          width:200px;
-          height:140px;
-          display:flex;
-          align-items:center;
-          justify-content:center;
-        "></div>
-
-        <span style="
-          font-size:0.78rem;
-          font-weight:700;
-          color:#4ade80;
-        ">● Đang sử dụng</span>
+      <div class="location-preview-wrap">
+        <div id="locationAssetPreview" class="location-asset-preview"></div>
+        <span class="location-equipped-label">● Đang sử dụng</span>
       </div>
-
       <div id="locationModalStatus" class="shop-balance-box"></div>
 
       <div id="locationModalNotice" class="shop-coming-box">
@@ -286,6 +286,12 @@
 
   <div id="toast" class="toast"></div>
 
+  <script>
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+        .catch(err => console.warn("[SW] Đăng ký thất bại:", err));
+    }
+  </script>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>
