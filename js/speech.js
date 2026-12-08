@@ -951,7 +951,7 @@ export async function retryLastRecording() {
 // Withdraw consent for subsequent processing; a request already sent cannot be recalled.
 document.getElementById("voiceConsent")?.addEventListener("change", () => {
   if ($("voiceConsent")?.checked) {
-    try { localStorage.setItem("ipa_voice_consent_v1", JSON.stringify({version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
+    try { localStorage.setItem("ipa_voice_consent_v1", JSON.stringify({version:"2026-12-08-v1.0",at:new Date().toISOString()})); } catch {}
   } else {
     try { localStorage.removeItem("ipa_voice_consent_v1"); } catch {}
     if (state.isRecording) void stopRecording();

@@ -278,7 +278,7 @@ export function initAccount() {
     try {
     const result = await au.signInWithPopup(auth,new au.GoogleAuthProvider());
     // Local evidence only; production needs a durable consent record.
-    try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
+    try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-08-v1.0",at:new Date().toISOString()})); } catch {}
     user = result.user;
     await enterAccount(result.user,true);
     } finally { loginInProgress = false; }
