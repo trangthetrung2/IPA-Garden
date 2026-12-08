@@ -64,6 +64,39 @@ async function upload() {
   });
   status("Đã sao lưu. Bản lưu khách vẫn còn trên thiết bị.");
 }
+// Called only after an explicit Google sign-in, not on background session restore.
+// Never replace an existing cloud save, even if another device creates one concurrently.
+async function offerInitialBackup(u) {
+  const sameUser = () => auth?.currentUser?.uid === u.uid;
+  const ref = privateRef(u);
+  if (!sameUser()) return;
+  const existing = await fs.getDocFromServer(ref);
+  if (!sameUser()) return;
+  if (existing.exists()) {
+    status("Tài khoản đã có bản lưu cloud. Tiến độ trên máy vẫn giữ nguyên. Chọn Khôi phục từ cloud nếu muốn dùng bản lưu đó.");
+    return;
+  }
+  if (!idleGame()) {
+    status("Tài khoản chưa có bản lưu cloud. Hoàn thành lượt chơi rồi chọn Sao lưu lên cloud để nhập tiến độ hiện tại.");
+    return;
+  }
+  if (!confirm("Tài khoản chưa có bản lưu cloud. Bạn có muốn sao lưu toàn bộ tiến độ đang lưu trên thiết bị này vào tài khoản Google vừa đăng nhập không? Chỉ đồng ý nếu đây là tiến độ của bạn. Bản trên máy vẫn giữ nguyên.")) {
+    status("Đã đăng nhập. Tiến độ trên máy giữ nguyên; bạn có thể sao lưu bất cứ lúc nào.");
+    return;
+  }
+  if (!sameUser() || !idleGame()) return;
+  const data = snapshot();
+  validateSnapshot(data);
+  const revision = crypto.randomUUID();
+  const imported = await fs.runTransaction(db, async tx => {
+    const current = await tx.get(ref);
+    if (current.exists() || !sameUser() || !idleGame()) return false;
+    tx.set(ref, {snapshot:data, revision, updatedAt:fs.serverTimestamp()});
+    return true;
+  });
+  if (!sameUser()) return;
+  status(imported ? "Đã đồng bộ tiến độ trên thiết bị lên cloud. Bản trên máy vẫn giữ nguyên." : "Chưa sao lưu: tài khoản hoặc lượt chơi đã thay đổi, hoặc đã có bản lưu cloud. Hãy kiểm tra rồi chọn sao lưu hoặc khôi phục.");
+}
 async function download() {
   const u = user;
   if (!u || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi khôi phục.");
@@ -161,6 +194,8 @@ export function initAccount() {
     const result = await au.signInWithPopup(auth,new au.GoogleAuthProvider());
     // Local evidence only; production needs a durable consent record.
     try { localStorage.setItem("ipa_account_consent_v1", JSON.stringify({uid:result.user.uid,version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
+    try { await offerInitialBackup(result.user); }
+    catch(e) { if (auth?.currentUser?.uid === result.user.uid) status("Đã đăng nhập nhưng chưa kiểm tra được bản lưu cloud. Tiến độ trên máy vẫn giữ nguyên. Hãy thử sao lưu lại. " + (e?.message || "")); }
   });
   $("deleteAccountBtn").onclick = () => action(async () => {
     const u = user;

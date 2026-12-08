@@ -6,3 +6,5 @@
 - Check legal obligations under Law 91/2025/QH15 and Decree 356/2025/ND-CP, including processing and international-transfer impact assessments as applicable; determine operator status and exceptions with qualified counsel. Confirm age restrictions, intellectual-property licenses, and any game/service licensing obligations before launch.
 - Consent in this draft uses local evidence only, not a durable server-side audit trail; implement appropriate versioned proof, withdrawal and request handling before public rollout. Test recording consent, withdrawal, retry and all modes. Browser/third-party requests already sent cannot be recalled. No claim of legal compliance or tested deployment.
 - Consider private leaderboard UID exposure, and server-authoritative anti-cheating before any real competition. Review account recovery and shared device local save separation.
+
+- Test first sign-in with populated localStorage, decline, existing cloud save, concurrent first imports on two devices, Firestore unavailable, and later manual restore. No automatic overwrite or upload on background auth restoration.
