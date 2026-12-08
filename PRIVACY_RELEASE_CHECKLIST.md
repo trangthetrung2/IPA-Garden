@@ -1,0 +1,12 @@
+# Release gate — DO NOT MERGE before review
+
+- Operator name, contact address and email supplied by the operator and added to privacy.html and terms.html. Confirm the data retention/deletion schedule, actual region and vendor settings; remove draft banners and assign an actual published policy version only after review. Verify public-facing GitHub/Cloudflare preview settings; no personal data in preview until ready.
+- Confirm Google sign-in, authorized domains, Firestore default database and deployed firestore.rules, test two users and account deletion (including partial failure and recent login). Test popup on iOS/PWA and popup blocking.
+- Confirm Cloudflare/Azure actual logs, region and retention, audio lifecycle, public endpoint abuse/rate limits, and vendor data processing terms. The default Azure region in code is japaneast; actual environment can override it.
+- Check legal obligations under Law 91/2025/QH15 and Decree 356/2025/ND-CP, including processing and international-transfer impact assessments as applicable; determine operator status and exceptions with qualified counsel. Confirm age restrictions, intellectual-property licenses, and any game/service licensing obligations before launch.
+- Consent in this draft uses local evidence only, not a durable server-side audit trail; implement appropriate versioned proof, withdrawal and request handling before public rollout. Test recording consent, withdrawal, retry and all modes. Browser/third-party requests already sent cannot be recalled. No claim of legal compliance or tested deployment.
+- Consider private leaderboard UID exposure, and server-authoritative anti-cheating before any real competition. Review account recovery and shared device local save separation.
+
+- Test first sign-in with populated localStorage, decline, existing cloud save, concurrent first imports on two devices, Firestore unavailable, and later manual restore. No automatic overwrite or upload on background auth restoration.
+
+- Test isolated guest/account scopes, automatic first copy, returning-account cloud load, sign-out restores guest, 15-second autosave, conflicts, reload and shared/multiple tabs. Browser shutdown is best effort. No live tests run yet.

@@ -1,3 +1,4 @@
+import { progressStorage } from "./progress-storage.js";
 import { STORAGE, FARM_CROPS, STREAK_TIERS, streakRestoreCost } from "./config.js";
 
 export const resolvedStreakImages = {};
@@ -50,7 +51,7 @@ export function buildRandomSessionSelections(phonemes) {
 
 export function loadSavedJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = progressStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
@@ -88,25 +89,25 @@ export const state = {
   activePhraseIdxByPhoneme: {},
   category: "all",
   search: "",
-  mode: localStorage.getItem(STORAGE.mode) || "hybrid",
+  mode: progressStorage.getItem(STORAGE.mode) || "hybrid",
   mastered: new Set(loadSavedJson(STORAGE.mastered, [])),
   goldStars: new Set(loadSavedJson(STORAGE.goldStars, [])),
   tripleGoldStars: new Set(loadSavedJson(STORAGE.tripleGoldStars, [])),
   records: loadSavedJson(STORAGE.records, null) || { day: "", earned: 0, bestDailyEarned: 0, longestStreak: 0 },
   masteredPhrases: new Set(loadSavedJson(STORAGE.masteredPhrases, [])),
-  money: Math.max(0, Number(localStorage.getItem(STORAGE.money)) || 0),
-  farmDay: localStorage.getItem(STORAGE.farmDay) || getFarmDayKey(),
-  dailyHarvestCount: Math.max(0, Number(localStorage.getItem(STORAGE.dailyHarvestCount)) || 0),
-  streak: Math.max(0, Number(localStorage.getItem(STORAGE.streak)) || 0),
-  streakLastQualifiedDay: localStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
+  money: Math.max(0, Number(progressStorage.getItem(STORAGE.money)) || 0),
+  farmDay: progressStorage.getItem(STORAGE.farmDay) || getFarmDayKey(),
+  dailyHarvestCount: Math.max(0, Number(progressStorage.getItem(STORAGE.dailyHarvestCount)) || 0),
+  streak: Math.max(0, Number(progressStorage.getItem(STORAGE.streak)) || 0),
+  streakLastQualifiedDay: progressStorage.getItem(STORAGE.streakLastQualifiedDay) || null,
   missedStreakOffer: loadMissedStreakOffer(),
-  missedPromptShownDay: localStorage.getItem(STORAGE.missedPromptShownDay) || null,
+  missedPromptShownDay: progressStorage.getItem(STORAGE.missedPromptShownDay) || null,
   ownedFarms: ownedFarmsSet,
   ownedTrucks: ownedTrucksSet,
   ownedCities: ownedCitiesSet,
-  selectedFarm: localStorage.getItem(STORAGE.selectedFarm) || "farm1",
-  selectedTruck: localStorage.getItem(STORAGE.selectedTruck) || "truck1",
-  selectedCity: localStorage.getItem(STORAGE.selectedCity) || "city1",
+  selectedFarm: progressStorage.getItem(STORAGE.selectedFarm) || "farm1",
+  selectedTruck: progressStorage.getItem(STORAGE.selectedTruck) || "truck1",
+  selectedCity: progressStorage.getItem(STORAGE.selectedCity) || "city1",
   isHarvestReturning: false,
   justBloomedId: null,
   cfHealth: { checked: false, available: false, configured: false, model: "" },
@@ -163,7 +164,7 @@ export function awardGold(id, isPhrase) {
 }
 export function saveRecords() {
   state.records.longestStreak = Math.max(0, Number(state.records.longestStreak) || 0, state.streak, state.missedStreakOffer?.lostStreak || 0);
-  localStorage.setItem(STORAGE.records, JSON.stringify(state.records));
+  progressStorage.setItem(STORAGE.records, JSON.stringify(state.records));
 }
 export function recordEarnings(amount, day) {
   if (!Number.isSafeInteger(amount) || amount <= 0) return;
@@ -179,22 +180,22 @@ saveRecords();
 
 export function saveEconomyAndStreak() {
   saveRecords();
-  localStorage.setItem(STORAGE.money, String(state.money));
-  localStorage.setItem(STORAGE.farmDay, state.farmDay);
-  localStorage.setItem(STORAGE.dailyHarvestCount, String(state.dailyHarvestCount));
-  localStorage.setItem(STORAGE.streak, String(state.streak));
+  progressStorage.setItem(STORAGE.money, String(state.money));
+  progressStorage.setItem(STORAGE.farmDay, state.farmDay);
+  progressStorage.setItem(STORAGE.dailyHarvestCount, String(state.dailyHarvestCount));
+  progressStorage.setItem(STORAGE.streak, String(state.streak));
   if (state.streakLastQualifiedDay) {
-    localStorage.setItem(STORAGE.streakLastQualifiedDay, state.streakLastQualifiedDay);
+    progressStorage.setItem(STORAGE.streakLastQualifiedDay, state.streakLastQualifiedDay);
   } else {
-    localStorage.removeItem(STORAGE.streakLastQualifiedDay);
+    progressStorage.removeItem(STORAGE.streakLastQualifiedDay);
   }
   if (state.missedStreakOffer) {
-    localStorage.setItem(STORAGE.missedStreakOffer, JSON.stringify(state.missedStreakOffer));
+    progressStorage.setItem(STORAGE.missedStreakOffer, JSON.stringify(state.missedStreakOffer));
   } else {
-    localStorage.removeItem(STORAGE.missedStreakOffer);
+    progressStorage.removeItem(STORAGE.missedStreakOffer);
   }
   if (state.missedPromptShownDay) {
-    localStorage.setItem(STORAGE.missedPromptShownDay, state.missedPromptShownDay);
+    progressStorage.setItem(STORAGE.missedPromptShownDay, state.missedPromptShownDay);
   }
 }
 
@@ -203,13 +204,13 @@ export function saveOwnedAndSelected() {
   state.ownedTrucks.add("truck1");
   state.ownedCities.add("city1");
 
-  localStorage.setItem(STORAGE.ownedFarms, JSON.stringify([...state.ownedFarms]));
-  localStorage.setItem(STORAGE.ownedTrucks, JSON.stringify([...state.ownedTrucks]));
-  localStorage.setItem(STORAGE.ownedCities, JSON.stringify([...state.ownedCities]));
+  progressStorage.setItem(STORAGE.ownedFarms, JSON.stringify([...state.ownedFarms]));
+  progressStorage.setItem(STORAGE.ownedTrucks, JSON.stringify([...state.ownedTrucks]));
+  progressStorage.setItem(STORAGE.ownedCities, JSON.stringify([...state.ownedCities]));
 
-  if (state.selectedFarm) localStorage.setItem(STORAGE.selectedFarm, state.selectedFarm);
-  if (state.selectedTruck) localStorage.setItem(STORAGE.selectedTruck, state.selectedTruck);
-  if (state.selectedCity) localStorage.setItem(STORAGE.selectedCity, state.selectedCity);
+  if (state.selectedFarm) progressStorage.setItem(STORAGE.selectedFarm, state.selectedFarm);
+  if (state.selectedTruck) progressStorage.setItem(STORAGE.selectedTruck, state.selectedTruck);
+  if (state.selectedCity) progressStorage.setItem(STORAGE.selectedCity, state.selectedCity);
 }
 
 export function calculateHarvestPayout(masteredCount, goldCount, totalCount = 44, streakVal = state.streak) {

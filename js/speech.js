@@ -359,6 +359,7 @@ function blobToBase64(blob) {
 }
 
 export async function gradeWithAI(audioBlob, target) {
+  if (!$("voiceConsent")?.checked) throw Error("Bạn chưa đồng ý xử lý giọng nói.");
   const audioBase64 = await blobToBase64(audioBlob);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -572,6 +573,7 @@ async function releaseRecording({ stream, ctx, source, processor, recognition, w
 
 export async function startRecording() {
   if (speechBusy()) return;
+  if (!$("voiceConsent")?.checked) { alert("Vui lòng đọc thông báo và tự chọn đồng ý xử lý giọng nói trước khi ghi âm."); return; }
   const target = hooks.getCurrentTarget();
   if (!target || !["word", "phrase"].includes(target.level)) return;
 
@@ -581,7 +583,7 @@ export async function startRecording() {
   const attempt = { cancelled: false };
   openingSession = attempt;
   const ensureCurrent = () => {
-    if (attempt.cancelled || openingSession !== attempt || document.hidden) throw new Error("Phiên ghi âm đã bị gián đoạn.");
+    if (attempt.cancelled || openingSession !== attempt || document.hidden || !$("voiceConsent")?.checked) throw new Error("Phiên ghi âm đã bị gián đoạn.");
   };
   const mode = state.mode;
   try {
@@ -748,6 +750,7 @@ export async function stopRecording() {
   try {
     const inputRate = session.ctx.sampleRate || 48000;
     await releaseRecording(session);
+    if (!$("voiceConsent")?.checked) { session.chunks.length = 0; clearRecordedAudio(); return; }
 
     const totalLen = session.chunks.reduce((acc, c) => acc + c.length, 0);
     if (!totalLen) throw new Error("Chưa thu được âm thanh. Hãy thử đọc lại.");
@@ -930,6 +933,7 @@ async function gradeAndShow(blob, target, retry = false) {
 }
 
 export async function retryLastRecording() {
+  if (!$("voiceConsent")?.checked) { alert("Bạn chưa đồng ý xử lý giọng nói."); return; }
   if (speechBusy() || !state.lastBlob || !state.lastRecordedTarget) return;
   const target = state.lastRecordedTarget;
   const current = hooks.getCurrentTarget();
@@ -943,3 +947,14 @@ export async function retryLastRecording() {
       escapeHtml(err?.message || "Lỗi kết nối máy chủ."), true);
   }
 }
+
+// Withdraw consent for subsequent processing; a request already sent cannot be recalled.
+document.getElementById("voiceConsent")?.addEventListener("change", () => {
+  if ($("voiceConsent")?.checked) {
+    try { localStorage.setItem("ipa_voice_consent_v1", JSON.stringify({version:"2026-12-draft",at:new Date().toISOString()})); } catch {}
+  } else {
+    try { localStorage.removeItem("ipa_voice_consent_v1"); } catch {}
+    if (state.isRecording) void stopRecording();
+    else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
+  }
+});
