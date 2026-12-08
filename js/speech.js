@@ -786,7 +786,7 @@ export async function stopRecording() {
       const isGold = evalRes.passed && evalRes.score >= 90;
       if (evalRes.passed) {
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true });
+        hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true, isPhrase: target.isPhrase });
       } else {
         triggerWeedFailFx();
       }
@@ -794,7 +794,7 @@ export async function stopRecording() {
       hooks.showResult(
         isGold ? "gold" : evalRes.passed ? "pass" : "fail",
         isGold
-          ? `⭐ Đạt chuẩn (${evalRes.score}/100)`
+          ? `${target.isPhrase ? "⭐×3" : "⭐"} Đạt chuẩn (${evalRes.score}/100)`
           : evalRes.passed
             ? `✓ Đạt (${evalRes.score}/100)`
             : `Chưa đạt (${evalRes.score}/100)`,
@@ -812,10 +812,10 @@ export async function stopRecording() {
       if (quick.passed && quick.score >= 82) {
         const isGold = quick.score >= 90;
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true });
+        hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true, isPhrase: target.isPhrase });
         hooks.showResult(
           isGold ? "gold" : "pass",
-          isGold ? `⭐ Đạt chuẩn (${quick.score}/100)` : `✓ Đạt (${quick.score}/100)`,
+          isGold ? `${target.isPhrase ? "⭐×3" : "⭐"} Đạt chuẩn (${quick.score}/100)` : `✓ Đạt (${quick.score}/100)`,
           "Hybrid • Nhanh",
           `Nhận diện khớp: <strong>"${escapeHtml(transcript)}"</strong>`,
           true
@@ -831,7 +831,7 @@ export async function stopRecording() {
       if (fallback.passed) {
         const isGold = fallback.score >= 90;
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true });
+        hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true, isPhrase: target.isPhrase });
         hooks.showResult(
           isGold ? "gold" : "pass",
           `✓ Đạt (${fallback.score}/100)`,
@@ -910,14 +910,14 @@ async function gradeAndShow(blob, target, retry = false) {
     const isGold = passed && score >= 90;
     if (passed) {
       if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score, withFx: true });
+      hooks.markMastered(target.phoneme.id, true, { score, withFx: true, isPhrase: target.isPhrase });
     } else {
       triggerWeedFailFx();
     }
     const prefix = retry ? "AI soi kỹ" : "AI chấm";
     hooks.showResult(
       isGold ? "gold" : passed ? "pass" : "fail",
-      isGold ? `⭐ ${prefix}: Đạt chuẩn (${score}/100)`
+      isGold ? `${target.isPhrase ? "⭐×3" : "⭐"} ${prefix}: Đạt chuẩn (${score}/100)`
         : passed ? `✓ ${prefix}: Đạt (${score}/100)` : `Chưa đạt (${score}/100)`,
       "Azure Speech",
       `${aiRes.heard ? `Máy nghe được: <strong>"${escapeHtml(aiRes.heard)}"</strong>` : ""}${aiRes.tip ? `<div style="margin-top:5px;color:#93c5fd;"><strong>Gợi ý:</strong> ${escapeHtml(aiRes.tip)}</div>` : ""}${renderAzureDetails(aiRes)}`,

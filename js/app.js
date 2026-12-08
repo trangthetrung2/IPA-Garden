@@ -17,6 +17,9 @@ import {
   escapeHtml,
   saveEconomyAndStreak,
   calculateHarvestPayout,
+  goldUnits,
+  awardGold,
+  recordEarnings,
   getCropForPhoneme,
 } from "./state.js";
 import {
@@ -45,6 +48,8 @@ import {
   getSelectedItem,
   buyUnownedItem,
 } from "./shop.js";
+
+import { initAccount, renderRecords } from "./account.js";
 
 const gridEl = $("phonemeGrid");
 
@@ -92,7 +97,7 @@ function openLocationModal(type) {
 
   const total = state.phonemes.length || 44;
   const count = state.mastered.size;
-  const goldCount = state.goldStars.size;
+  const goldCount = goldUnits();
   const estPayout = calculateHarvestPayout(count, goldCount, total, state.streak);
 
   if (type === "farm") {
@@ -176,9 +181,10 @@ function openLocationModal(type) {
   $("locationModal")?.classList.add("show");
 }
 
-function addMoney(amount) {
+function addMoney(amount, earnedDay = state.farmDay) {
   if (amount <= 0) return;
   state.money += amount;
+  recordEarnings(amount, earnedDay);
   saveEconomyAndStreak();
   renderTopBar();
   const pill = $("moneyPill");
@@ -190,7 +196,7 @@ function addMoney(amount) {
   }
 }
 
-function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null) {
+function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = null, earnedDay = state.farmDay) {
   if (state.isHarvestReturning) return;
   state.isHarvestReturning = true;
   state.lastRecordedTarget = null;
@@ -199,12 +205,13 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
 
   localStorage.removeItem(STORAGE.mastered);
   localStorage.removeItem(STORAGE.goldStars);
+  localStorage.removeItem(STORAGE.tripleGoldStars);
   localStorage.removeItem(STORAGE.masteredPhrases);
 
   if (earned > 0) {
     playCoinSound();
     showTruckCoinPopup(earned);
-    addMoney(earned);
+    addMoney(earned, earnedDay);
   }
   if (notificationText) {
     showToast(notificationText, 4600);
@@ -220,9 +227,11 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
     setTimeout(() => {
       state.mastered.clear();
       state.goldStars.clear();
+      state.tripleGoldStars.clear();
       state.masteredPhrases.clear();
       localStorage.removeItem(STORAGE.mastered);
       localStorage.removeItem(STORAGE.goldStars);
+      localStorage.removeItem(STORAGE.tripleGoldStars);
       localStorage.removeItem(STORAGE.masteredPhrases);
 
       truck.classList.remove("returning");
@@ -233,9 +242,11 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
   } else {
     state.mastered.clear();
     state.goldStars.clear();
+    state.tripleGoldStars.clear();
     state.masteredPhrases.clear();
     localStorage.removeItem(STORAGE.mastered);
     localStorage.removeItem(STORAGE.goldStars);
+    localStorage.removeItem(STORAGE.tripleGoldStars);
     localStorage.removeItem(STORAGE.masteredPhrases);
     state.isHarvestReturning = false;
     renderAll();
@@ -257,7 +268,7 @@ function checkNewFarmDayRollover() {
   if (dayDiff <= 0) return;
 
   const prevMasteredCount = state.mastered.size;
-  const prevGoldCount = state.goldStars.size;
+  const prevGoldCount = goldUnits();
   const totalCount = state.phonemes.length || 44;
   const earned = calculateHarvestPayout(prevMasteredCount, prevGoldCount, totalCount, state.streak);
 
@@ -296,7 +307,7 @@ function checkNewFarmDayRollover() {
   };
 
   if (prevMasteredCount > 0) {
-    runHarvestPayoutAndTruckReturn(earned, dayMsg, afterReturn);
+    runHarvestPayoutAndTruckReturn(earned, dayMsg, afterReturn, prevDayKey);
   } else {
     showToast(dayMsg, 4400);
     renderAll();
@@ -385,6 +396,7 @@ function openStreakModal() {
 }
 
 function renderTopBar() {
+  renderRecords();
   $("moneyText").textContent = `${state.money}$`;
   const tier = getStreakTier(state.streak);
   const badgeEl = $("topStreakBadge");
@@ -748,7 +760,7 @@ function tossAndSwitchPhoneme(direction) {
 function renderProgress() {
   const total = state.phonemes.length;
   const count = state.mastered.size;
-  const goldCount = state.goldStars.size;
+  const goldCount = goldUnits();
   const pct = total > 0 ? Math.min(100, Math.max(0, (count / total) * 100)) : 0;
 
   $("progressText").textContent = `${count}/${total}`;
@@ -829,7 +841,7 @@ function renderBigCard() {
   focusCard.classList.toggle("mastered", mastered);
   focusCard.classList.toggle("gold-star", isGold);
 
-  $("phonemeTabLabel").textContent = `${cropIcon} ${p.ipa}${isGold ? " ⭐" : ""}`;
+  $("phonemeTabLabel").textContent = `${cropIcon} ${p.ipa}${isGold ? (state.tripleGoldStars.has(p.id) ? " ⭐×3" : " ⭐") : ""}`;
 
   const mBtn = $("toggleMasterBtn");
   if (isGold) {
@@ -985,7 +997,7 @@ function renderGrid() {
     const crop = isMastered ? getCropForPhoneme(p.id) : "🌱";
     card.innerHTML = `
       ${!isMastered ? `<span class="voicing-dot ${dotClass}"></span>` : ""}
-      ${isGold ? `<span class="star-badge">⭐</span>` : ""}
+      ${isGold ? `<span class="star-badge">${state.tripleGoldStars.has(p.id) ? "⭐×3" : "⭐"}</span>` : ""}
       <span class="ipa-symbol">${escapeHtml(p.ipa)}</span>
       <span class="crop-icon">${crop}</span>
       <span class="card-word">${escapeHtml(wObj.w)}</span>
@@ -1011,16 +1023,14 @@ function renderAll() {
 
 function markMastered(id, value = true, options = {}) {
   if (state.isHarvestReturning) return;
-  const { score = null, withFx = false } = options;
+  const { score = null, withFx = false, isPhrase = false } = options;
   const wasMastered = state.mastered.has(id);
-  const wasGold = state.goldStars.has(id);
   let upgradedToGold = false;
 
   if (value) {
     state.mastered.add(id);
     if (typeof score === "number" && score >= 90) {
-      state.goldStars.add(id);
-      if (!wasGold) upgradedToGold = true;
+      upgradedToGold = awardGold(id, isPhrase);
     }
     if (!wasMastered || upgradedToGold) {
       state.justBloomedId = id;
@@ -1043,10 +1053,12 @@ function markMastered(id, value = true, options = {}) {
   } else {
     state.mastered.delete(id);
     state.goldStars.delete(id);
+    state.tripleGoldStars.delete(id);
   }
 
   localStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
   localStorage.setItem(STORAGE.goldStars, JSON.stringify([...state.goldStars]));
+  localStorage.setItem(STORAGE.tripleGoldStars, JSON.stringify([...state.tripleGoldStars]));
 
   if (value && withFx) {
     const isGoldNow = state.goldStars.has(id);
@@ -1066,7 +1078,7 @@ function markMastered(id, value = true, options = {}) {
         setTimeout(settleHarvest, 100);
         return;
       }
-      const earned = calculateHarvestPayout(state.mastered.size, state.goldStars.size, total, state.streak);
+      const earned = calculateHarvestPayout(state.mastered.size, goldUnits(), total, state.streak);
       runHarvestPayoutAndTruckReturn(
         earned,
         `Nông sản bội thu, mùa vụ này bán được ${earned}$`
@@ -1279,9 +1291,11 @@ $("resetProgressBtn").addEventListener("click", () => {
   if (!confirm("Huỷ đơn hàng hiện tại và đặt lại toàn bộ tiến độ 44 âm?")) return;
   state.mastered.clear();
   state.goldStars.clear();
+  state.tripleGoldStars.clear();
   state.masteredPhrases.clear();
   localStorage.removeItem(STORAGE.mastered);
   localStorage.removeItem(STORAGE.goldStars);
+  localStorage.removeItem(STORAGE.tripleGoldStars);
   localStorage.removeItem(STORAGE.masteredPhrases);
   clearResult();
   renderAll();
@@ -1355,6 +1369,7 @@ const visualReady = initCustomVisualAssets(renderTopBar, () => {
 });
 initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
 initVoices();
+initAccount();
 const dataReady = loadPhonemesFromJson();
 Promise.allSettled([visualReady, dataReady]).then(() => {
   clearTimeout(window.gameLoadingTimeout);

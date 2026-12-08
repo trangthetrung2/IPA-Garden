@@ -91,6 +91,8 @@ export const state = {
   mode: localStorage.getItem(STORAGE.mode) || "hybrid",
   mastered: new Set(loadSavedJson(STORAGE.mastered, [])),
   goldStars: new Set(loadSavedJson(STORAGE.goldStars, [])),
+  tripleGoldStars: new Set(loadSavedJson(STORAGE.tripleGoldStars, [])),
+  records: loadSavedJson(STORAGE.records, null) || { day: "", earned: 0, bestDailyEarned: 0, longestStreak: 0 },
   masteredPhrases: new Set(loadSavedJson(STORAGE.masteredPhrases, [])),
   money: Math.max(0, Number(localStorage.getItem(STORAGE.money)) || 0),
   farmDay: localStorage.getItem(STORAGE.farmDay) || getFarmDayKey(),
@@ -150,7 +152,33 @@ export function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+export function goldUnits() {
+  return state.goldStars.size + [...state.tripleGoldStars].filter(id => state.goldStars.has(id)).length * 2;
+}
+export function awardGold(id, isPhrase) {
+  const before = state.goldStars.has(id) ? (state.tripleGoldStars.has(id) ? 3 : 1) : 0;
+  state.goldStars.add(id);
+  if (isPhrase) state.tripleGoldStars.add(id);
+  return before < (isPhrase ? 3 : 1);
+}
+export function saveRecords() {
+  state.records.longestStreak = Math.max(0, Number(state.records.longestStreak) || 0, state.streak, state.missedStreakOffer?.lostStreak || 0);
+  localStorage.setItem(STORAGE.records, JSON.stringify(state.records));
+}
+export function recordEarnings(amount, day) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return;
+  if (state.records.day !== day) {
+    state.records.day = day;
+    state.records.earned = 0;
+  }
+  state.records.earned = (Number(state.records.earned) || 0) + amount;
+  state.records.bestDailyEarned = Math.max(Number(state.records.bestDailyEarned) || 0, state.records.earned);
+  saveRecords();
+}
+saveRecords();
+
 export function saveEconomyAndStreak() {
+  saveRecords();
   localStorage.setItem(STORAGE.money, String(state.money));
   localStorage.setItem(STORAGE.farmDay, state.farmDay);
   localStorage.setItem(STORAGE.dailyHarvestCount, String(state.dailyHarvestCount));

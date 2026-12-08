@@ -1302,3 +1302,20 @@ audio.playback { height: 30px; max-width: 190px; }
   .loading-logo { animation: none; }
   #gameLoadingScreen { transition: none; }
 }
+
+/* Local records and optional authenticated leaderboard. */
+.record-rank-panel { display:none; min-width:0; }
+.record-unified-box.streak-only { grid-template-columns:minmax(0,1fr) 108px; gap:8px; align-items:center; justify-items:stretch; }
+.record-unified-box.streak-only .record-rank-panel { display:flex; flex-direction:column; gap:6px; }
+.record-unified-box.streak-only .streak-card-btn { min-width:0; }
+.rank-line { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 6px; padding:6px 8px; background:var(--surface-2); border-radius:9px; text-align:left; font-size:.75rem; }
+.rank-line > span { grid-column:1/-1; color:var(--muted); font-weight:600; }
+.rank-line > strong { color:#fde047; font-size:.95rem; }
+.rank-line > small { white-space:nowrap; color:var(--muted); font-size:.66rem; }
+.account-actions { display:grid; gap:8px; }
+.account-actions input { background:var(--surface-2); border:1px solid var(--border-strong); color:var(--text); padding:8px; border-radius:8px; font:inherit; min-width:0; }
+.rank-rows { display:grid; gap:6px; max-height:52vh; overflow:auto; }
+.rank-entry { display:flex; gap:8px; justify-content:space-between; align-items:center; padding:8px; border-radius:8px; background:var(--surface-2); font-size:.83rem; }
+.rank-entry span { overflow-wrap:anywhere; }
+.rank-entry strong { flex-shrink:0; color:#fde047; }
+.rank-entry.mine { outline:1px solid var(--primary); }

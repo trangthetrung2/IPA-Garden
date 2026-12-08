@@ -85,6 +85,8 @@ export function getFallbackTip(ipa, id) {
 export const STORAGE = {
   mastered: "ipa44_mastered_v2",
   goldStars: "ipa44_gold_stars_v6",
+  tripleGoldStars: "ipa44_triple_gold_v1",
+  records: "ipa44_records_v1",
   masteredPhrases: "ipa44_mastered_phrases_v3",
   mode: "ipa44_grade_mode_v8",
   money: "ipa44_money_v1",
