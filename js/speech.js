@@ -1,7 +1,5 @@
 import { state, $, escapeHtml } from "./state.js";
 import { triggerWeedFailFx } from "./fx.js";
-import { STORAGE } from "./config.js";
-import { progressStorage } from "./progress-storage.js";
 
 const GRADE_API_URL = "/api/grade";
 // Fixed recordings; loaded only when the user presses Listen. No phoneme TTS fallback.
@@ -498,7 +496,10 @@ export function updateRecordButton(recording) {
   if (detail) detail.hidden = hasVoiceConsent() || recording || Boolean(busy);
   btn.classList.toggle("first-record-consent",!hasVoiceConsent() && !recording && !busy);
   const askBtn = $("askAiBtn");
-  if (askBtn) askBtn.disabled = Boolean(busy || recording || state.isHarvestReturning);
+  if (askBtn) {
+    askBtn.textContent = state.mode === "hybrid" ? "Săn ⭐ bằng AI" : "Nhờ AI soi kỹ";
+    askBtn.disabled = Boolean(busy || recording || state.isHarvestReturning);
+  }
 }
 
 let activeSession = null;
@@ -955,9 +956,7 @@ export async function retryLastRecording() {
   if (!current || current.phoneme.id !== target.phoneme.id ||
       current.level !== target.level || current.text !== target.text ||
       current.targetWord !== target.targetWord) return;
-  state.mode = "ai";
-  progressStorage.setItem(STORAGE.mode, state.mode);
-  document.querySelectorAll("#modeSwitch .mode-btn").forEach(btn => btn.classList.toggle("active",btn.dataset.mode === state.mode));
+  // Regrade this recording with Azure without changing the selected practice mode.
   try {
     await gradeAndShow(state.lastBlob, target, "ai");
   } catch (err) {
