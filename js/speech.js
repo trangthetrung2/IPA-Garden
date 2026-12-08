@@ -396,7 +396,10 @@ export async function startRecording(contextual = false) {
         peak = Math.max(peak, Math.abs(input[i]));
       }
       const rms = Math.sqrt(sumSq / input.length);
-      const meterPct = Math.min(100, Math.round(rms * (target.isIsolatedPhoneme ? 200 : 520)));
+      // A logarithmic meter makes quiet sounds visible without pegging normal speech.
+      // This is display-only; neither recorded samples nor VAD thresholds are changed.
+      const rmsDb = 20 * Math.log10(Math.max(rms, 1e-10));
+      const meterPct = Math.round(Math.max(0, Math.min(100, (rmsDb + 65) / 59 * 100)));
       const bar = $("meterBar");
       if (bar) bar.style.width = `${meterPct}%`;
 
