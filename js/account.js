@@ -65,11 +65,11 @@ function useCloud(u, data, revision, preserveLocal = false) {
 }
 async function enterAccount(u, explicit) {
   if (switching || auth?.currentUser?.uid !== u.uid) return;
-  switching = true; syncUI(); openAccount(); status("Đang tải tiến độ tài khoản...");
+  switching = true; syncUI(); if (explicit || activeScope !== u.uid) openAccount(); status("Đang tải tiến độ tài khoản...");
   try {
     const ref = privateRef(u);
     let doc = await fs.getDocFromServer(ref);
-    if (auth?.currentUser?.uid !== u.uid) return;
+    if (auth?.currentUser?.uid !== u.uid) { switching = false; syncUI(); return; }
     if (!doc.exists()) {
       if (!explicit) throw Error("Tài khoản chưa có bản lưu cloud. Hãy đăng xuất rồi đăng nhập lại để khởi tạo.");
       if (!idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng nhập.");
@@ -84,11 +84,14 @@ async function enterAccount(u, explicit) {
       doc = await fs.getDocFromServer(ref);
       if (!doc.exists()) throw Error("Chưa tạo được bản lưu cloud.");
     }
-    if (auth?.currentUser?.uid !== u.uid) return;
+    if (auth?.currentUser?.uid !== u.uid) { switching = false; syncUI(); return; }
     const cloud = doc.data(); validateSnapshot(cloud.snapshot);
     const local = readProgress(keys,u.uid), meta = readMeta(u.uid);
     if (activeScope !== u.uid) {
-      // Existing Google account always uses its cloud progress. Preserve unsynced local account copy separately.
+      // Recover local changes after an offline sign-out only if the cloud baseline still matches.
+      if (meta?.revision === cloud.revision && !sameSnapshot(local,meta.snapshot)) {
+        selectScope(u.uid); location.reload(); return;
+      }
       useCloud(u,cloud.snapshot,cloud.revision,!!meta && !sameSnapshot(local,meta.snapshot)); return;
     }
     if (meta?.revision === cloud.revision) {
@@ -225,7 +228,9 @@ export function initAccount() {
   });
   $("logoutBtn").onclick = () => action(async () => {
     if (!accountReady() || !idleGame()) throw Error("Hãy hoàn thành lượt chơi trước khi đăng xuất.");
-    await saveCloud();
+    try { await saveCloud(); } catch(e) {
+      if (!confirm("Chưa đồng bộ được tiến độ tài khoản lên cloud. Bản tài khoản vẫn lưu riêng trên thiết bị. Bạn có muốn đăng xuất và quay về bản khách không?")) throw e;
+    }
     await au.signOut(auth);
     selectScope(""); location.reload();
   });
