@@ -902,6 +902,26 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   line-height: 1.1;
 }
 
+
+/* Listen-only IPA tab: centered, unframed streak medal. */
+.record-unified-box.streak-only {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.record-unified-box.streak-only .streak-card-btn,
+.record-unified-box.streak-only .streak-card-btn:hover {
+  height: auto;
+  min-width: 120px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* Result Box Inside Big Card */
 .result-card {
   border-radius: 14px;

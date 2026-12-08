@@ -790,6 +790,7 @@ function renderBigCard() {
   const p = getSelectedPhoneme();
   const hasData = Boolean(p && !state.isLoadingData && !state.loadError);
   const canRead = hasData && Boolean(getCurrentTarget());
+  $("recordUnifiedBox").classList.toggle("streak-only", state.practiceLevel === "phoneme");
   $("recordControlsCol").style.display = canRead ? "" : "none";
   $("autoStopTop").style.display = canRead ? "" : "none";
   $("recordBtn").disabled = !canRead;
