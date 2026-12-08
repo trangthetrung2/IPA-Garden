@@ -273,9 +273,9 @@ async function loadRankProfile(u) {
     rankEnabled = true;
     await syncRank();
   } else if (choice === null && rankDoc) {
-    // Legacy manual publishing: ask once before changing to automatic updates.
-    if (confirm("Bạn có đồng ý tự động cập nhật nickname và kỷ lục lên bảng xếp hạng dành cho người đã đăng nhập không? Email không được công khai.")) await setRankParticipation(true);
-    else await setRankParticipation(false);
+    // Keep the existing published entry, without enabling new automatic writes
+    // until the player explicitly opts in using the account menu checkbox.
+    rankEnabled = false;
   } else {
     rankEnabled = false;
   }
