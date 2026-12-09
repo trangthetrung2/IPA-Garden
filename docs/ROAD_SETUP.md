@@ -24,6 +24,9 @@ Gemini and Azure Speech: Road has no app-side daily, minute, monthly, or per-use
 ## Optional Google Cloud Neural2 fallback
 Only this optional paid-capable fallback requires D1. Create a Cloudflare D1 database, execute docs/road-quota.sql, bind it as ROAD_DB, and redeploy. Requires ROAD_DB, schema, explicit ROAD_GOOGLE_TTS_ENABLED=true and ROAD_GOOGLE_SERVICE_ACCOUNT (secret containing service-account JSON from your Google Cloud project with only the permissions necessary for TTS). Enable Cloud Text-to-Speech API and billing as required; use a separate dedicated project if possible. The app reserves at most 900k input characters/month, not a guarantee of zero billing if other clients use the same project. Without these settings Google is skipped and browser TTS is used. No Google Cloud credentials are committed. Avoid storing service-account keys when an appropriate short-lived credential solution is available; rotate/revoke any created key if leaked.
 
+## Voice troubleshooting
+After a reply, the status displays the actual playback provider and a sanitized error code if fallback occurred. AZURE_MISSING_KEY: check the Speech key secret. AZURE_INVALID_REGION: check region syntax. AZURE_HTTP_401 or 403: verify credentials and resource permissions/region. AZURE_HTTP_400: invalid request. AZURE_HTTP_429: provider quota or throttling. AZURE_TIMEOUT or AZURE_REQUEST_ERROR: provider connection problem. AUDIO_PLAYBACK_ERROR: browser audio decoding/playback problem. VOICE_API_ERROR or VOICE_API_TIMEOUT: Road voice endpoint failed. No provider response bodies or secrets are exposed. Azure requests include the documented User-Agent header.
+
 ## Test after deployment
 1. Open Truck → equipped image → Road → Scenic only. Verify all routes animate and return to existing location modal.
 2. Log in with any valid Firebase account, check consent, Start journey. Driver should speak a greeting and show subtitle.

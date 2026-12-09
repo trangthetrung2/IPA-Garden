@@ -77,11 +77,15 @@ async function turn(b,env){
 async function azure(text,voice,env){
   const key=String(env.ROAD_AZURE_SPEECH_KEY||env.AZURE_SPEECH_KEY||"").split(/[\n,;]+/)[0].trim();
   const region=String(env.ROAD_AZURE_SPEECH_REGION||env.AZURE_SPEECH_REGION||"japaneast").trim().toLowerCase();
-  if(!key||!/^[a-z0-9]+$/.test(region))return null;
+  if(!key)throw fail("AZURE_MISSING_KEY",503);
+  if(!/^[a-z0-9]+$/.test(region))throw fail("AZURE_INVALID_REGION",503);
   const [lang,name]=voice;
   const ssml='<speak version="1.0" xml:lang="'+lang+'" xmlns="http://www.w3.org/2001/10/synthesis"><voice name="'+name+'">'+xml(text)+'</voice></speak>';
-  const res=await timed("https://"+region+".tts.speech.microsoft.com/cognitiveservices/v1",{method:"POST",headers:{"Ocp-Apim-Subscription-Key":key,"Content-Type":"application/ssml+xml","X-Microsoft-OutputFormat":"audio-24khz-48kbitrate-mono-mp3"},body:ssml},12000);
-  return res.ok?{audio:b64(new Uint8Array(await res.arrayBuffer())),provider:"Azure Neural TTS"}:null;
+  const res=await timed("https://"+region+".tts.speech.microsoft.com/cognitiveservices/v1",{method:"POST",headers:{"Ocp-Apim-Subscription-Key":key,"Content-Type":"application/ssml+xml","X-Microsoft-OutputFormat":"audio-24khz-48kbitrate-mono-mp3","User-Agent":"IPA-Garden-Road"},body:ssml},12000);
+  if(!res.ok)throw fail("AZURE_HTTP_"+res.status,502);
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(!bytes.length)throw fail("AZURE_EMPTY_AUDIO",502);
+  return {audio:b64(bytes),provider:"Azure Neural TTS"};
 }
 async function googleToken(env){
   const s=JSON.parse(env.ROAD_GOOGLE_SERVICE_ACCOUNT);
@@ -114,9 +118,14 @@ export async function onRequestPost({request,env}){
     if(b.action==="voice"){
       const text=clean(b.text,300);if(!text||text!==b.text.trim())throw fail("Câu đọc tối đa 300 ký tự.");
       const voice=Object.hasOwn(VOICES,b.voice)?VOICES[b.voice]:VOICES.jack;
-      let result=null;try{result=await azure(text,voice,env);}catch{}
+      let result=null,diagnostic="";
+      try{result=await azure(text,voice,env);}catch(e){
+        // Only return controlled error codes, never keys, provider bodies or SSML.
+        diagnostic=/^AZURE_(?:MISSING_KEY|INVALID_REGION|EMPTY_AUDIO|HTTP_[0-9]{3})$/.test(e?.message||"")?e.message:
+          (e?.name==="TimeoutError"||e?.name==="AbortError"?"AZURE_TIMEOUT":"AZURE_REQUEST_ERROR");
+      }
       if(!result)try{result=await google(text,voice,env);}catch{}
-      return json(result||{audio:null,provider:"browser"});
+      return json(result?{...result,diagnostic}:{audio:null,provider:"browser",diagnostic:diagnostic||"AZURE_NO_AUDIO"});
     }
     throw fail("Hành động không hợp lệ.");
   }catch(e){return json({error:e.status?e.message:"Road API gặp lỗi tạm thời."},e.status||502);}

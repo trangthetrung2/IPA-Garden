@@ -68,7 +68,7 @@ export function openRoad(screen, truckSrc) {
   screen.append(root);
   const $=name=>root.querySelector('[data-r="'+name+'"]');
   const picker=root.querySelector(".road-picker"), trip=root.querySelector(".road-trip");
-  let active=true, ai=false, epoch=0, mode="idle", history=[], lastReply="", lastAudio=null, audioProvider="", identity=null;
+  let active=true, ai=false, epoch=0, mode="idle", history=[], lastReply="", lastAudio=null, audioProvider="", voiceDiagnostic="", identity=null;
   let ctx=null, stream=null, source=null, processor=null, mute=null, chunks=[], sampleCount=0, recTimer=null, playback=null, request=null, speaking=false, utterance=null;
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active)$("status").textContent=s;};
@@ -92,7 +92,7 @@ export function openRoad(screen, truckSrc) {
     source=mute=null;stream?.getTracks().forEach(t=>t.stop());stream=null;
   }
   function reset(){
-    epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";identity=null;ai=false;mode="idle";
+    epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("feedback").textContent="";$("feedbackBox").hidden=true;$("text").value="";
     $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=!$("consent").checked;$("scenic").disabled=false;controls();
@@ -135,16 +135,16 @@ export function openRoad(screen, truckSrc) {
         const bytes=Uint8Array.from(atob(lastAudio),c=>c.charCodeAt(0));
         const buffer=await a.decodeAudioData(bytes.buffer);if(!alive(e))return;
         const node=a.createBufferSource();node.buffer=buffer;node.playbackRate.value=Number($("speed").value);node.connect(a.destination);playback=node;
-        node.onended=()=>{if(alive(e)&&playback===node){playback=null;speaking=false;controls();}};node.start();setStatus("Voice: "+audioProvider);return;
-      }catch{if(!alive(e))return;}
+        node.onended=()=>{if(alive(e)&&playback===node){playback=null;speaking=false;controls();}};node.start();setStatus("Voice: "+audioProvider+(voiceDiagnostic?" · "+voiceDiagnostic:""));return;
+      }catch{if(!alive(e))return;voiceDiagnostic="AUDIO_PLAYBACK_ERROR"+(audioProvider?" ("+audioProvider+")":"");}
     }
     if("speechSynthesis" in window){
       const u=new SpeechSynthesisUtterance(lastReply);u.lang=LANG[$("voice").value];u.rate=Number($("speed").value);
       const available=speechSynthesis.getVoices();u.voice=available.find(v=>v.lang===u.lang)||available.find(v=>v.lang.startsWith("en"))||null;
       utterance=u;u.onend=u.onerror=()=>{if(alive(e)&&utterance===u){utterance=null;speaking=false;controls();}};
-      try{speechSynthesis.speak(u);setStatus("Voice: browser fallback");return;}catch{}
+      try{speechSynthesis.speak(u);setStatus("Voice: browser fallback"+(voiceDiagnostic?" · "+voiceDiagnostic:""));return;}catch{}
     }
-    speaking=false;setStatus("Không phát được âm thanh. Bấm Replay để thử lại.");controls();
+    speaking=false;setStatus("Không phát được âm thanh. Bấm Replay để thử lại."+(voiceDiagnostic?" · "+voiceDiagnostic:""));controls();
   }
   async function turn(input){
     if(!active||!ai||mode!=="idle")return;
@@ -155,9 +155,9 @@ export function openRoad(screen, truckSrc) {
       $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("feedback").textContent=data.feedback||"";$("feedbackBox").hidden=!data.feedback;
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
-      lastReply=data.reply;lastAudio=null;audioProvider="";$("reply").textContent=lastReply;
+      lastReply=data.reply;lastAudio=null;audioProvider="";voiceDiagnostic="";$("reply").textContent=lastReply;
       setStatus("Preparing voice…");
-      try{const voice=await api({action:"voice",text:lastReply,voice:$("voice").value},e);if(!alive(e))return;lastAudio=voice.audio||null;audioProvider=voice.provider||"";}catch{if(!alive(e))return;}
+      try{const voice=await api({action:"voice",text:lastReply,voice:$("voice").value},e);if(!alive(e))return;lastAudio=voice.audio||null;audioProvider=voice.provider||"";voiceDiagnostic=typeof voice.diagnostic==="string"?voice.diagnostic.slice(0,80):"";if(!lastAudio&&!voiceDiagnostic)voiceDiagnostic="VOICE_NO_AUDIO";}catch(err){if(!alive(e))return;voiceDiagnostic=err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR";}
       mode="idle";await playReply(e);
     }catch(err){if(alive(e)){mode="idle";setStatus(err.name==="AbortError"?"Hết thời gian chờ. Hãy thử lại.":err.message);controls();}}
   }
