@@ -51,7 +51,6 @@ export function openRoad(screen, truckSrc) {
       <label>English level <select data-r="level">${["A1","A2","B1","B2","C1"].map(x=>`<option ${x==="B1"?"selected":""}>${x}</option>`).join("")}</select></label>
       <p class="road-consent">Bấm Start journey để xác nhận bạn đủ 18 tuổi và đồng ý xử lý hội thoại/ghi âm qua Gemini và dịch vụ TTS. Không nói thông tin riêng tư hay thông tin bệnh nhân. <a href="./privacy.html" target="_blank" rel="noopener">Quyền riêng tư</a></p>
       <button type="button" data-r="start">Start journey</button>
-      <button type="button" data-r="scenic">Scenic only · Không dùng AI</button>
       <p data-r="setupStatus" role="status"></p>
     </section>
     <section class="road-trip" hidden>
@@ -66,6 +65,7 @@ export function openRoad(screen, truckSrc) {
         <p data-r="transcript" class="road-transcript"></p>
         <p data-r="translation" class="road-translation" hidden></p>
         <p data-r="status" class="road-status" role="status"></p>
+        <p data-r="latency" class="road-status" aria-label="Request timings"></p>
         <button data-r="audioRetry" type="button" hidden>🔊 Bấm để nghe giọng tài xế</button>
         <audio data-r="audioPlayer" preload="auto" playsinline hidden></audio>
       </div>
@@ -110,7 +110,7 @@ export function openRoad(screen, truckSrc) {
   }
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
-  let helpKind=null, lastHints=[];
+  let helpKind=null, lastHints=[], busyPhase="thinking";
   function setMeter(pct){
     for(const name of ["meterBar","helpMeterBar"])$(name).style.width=pct+"%";
   }
@@ -146,7 +146,7 @@ export function openRoad(screen, truckSrc) {
     $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);
     $("audioRetry").hidden=!(needsTap&&ready&&lastReply);
     const recording=mode==="recording";
-    const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?"Driver is thinking…":speaking?"Driver is speaking…":"Tap to speak";
+    const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?(busyPhase==="voice"?"Preparing voice…":"Driver is thinking…"):speaking?"Driver is speaking…":"Tap to speak";
     for(const name of ["mic","helpMic"]){
       const button=$(name);button.disabled=!(ready||recording);
       button.classList.toggle("recording",recording);button.textContent=recording?"■":"🎙";
@@ -181,9 +181,9 @@ export function openRoad(screen, truckSrc) {
     if(sessionChanged)try{navigator.audioSession.type=previousSession||"auto";}catch{}
     sessionChanged=false;
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
-    helpKind=null;lastHints=[];$("help").hidden=true;$("helpStatus").textContent="";
+    helpKind=null;lastHints=[];$("latency").textContent="";busyPhase="thinking";$("help").hidden=true;$("helpStatus").textContent="";
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
-    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;$("scenic").disabled=false;controls();
+    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;controls();
   }
   function dispose(){if(!active)return;reset();active=false;document.removeEventListener("visibilitychange",onVisibility);root.remove();if(placeholder)placeholder.hidden=false;}
   current={dispose};
@@ -268,19 +268,25 @@ export function openRoad(screen, truckSrc) {
   }
   async function turn(input){
     if(!active||!ai||mode!=="idle")return;
-    const e=epoch;mode="busy";stopPlayback();needsTap=false;controls();setStatus("Driver is thinking…");
+    const e=epoch;mode="busy";busyPhase="thinking";stopPlayback();needsTap=false;controls();setStatus("Driver is thinking…");
+    const began=performance.now();$("latency").textContent="";
+    const elapsed=t=>((performance.now()-t)/1000).toFixed(1)+"s";
     try{
       const data=await api({action:"turn",route:$("route").value,level:$("level").value,voice:$("voice").value,history:history.slice(-12),...input},e);
       if(!alive(e))return;
+      const geminiTime=elapsed(began);
+      $("latency").textContent="Gemini request: "+geminiTime;
       $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("translation").textContent=data.translation||"";updateCaptions();
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
       lastHints=Array.isArray(data.hints)?data.hints.slice(0,3).filter(h=>h&&[h.text,h.ipa,h.translation].every(v=>typeof v==="string"&&v.trim())).map(h=>[h.text,h.ipa,h.translation]):[];
       lastReply=data.reply;lastAudio=null;audioProvider="";voiceDiagnostic="";$("reply").textContent=lastReply;
-      setStatus("Preparing voice…");
+      busyPhase="voice";controls();setStatus("Preparing voice…");
+      const voiceBegan=performance.now();
       try{const voice=await api({action:"voice",text:lastReply,voice:$("voice").value},e);if(!alive(e))return;lastAudio=voice.audio||null;audioProvider=voice.provider||"";voiceDiagnostic=typeof voice.diagnostic==="string"?voice.diagnostic.slice(0,80):"";if(!lastAudio&&!voiceDiagnostic)voiceDiagnostic="VOICE_NO_AUDIO";}catch(err){if(!alive(e))return;voiceDiagnostic=err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR";}
+      $("latency").textContent="Gemini request: "+geminiTime+" · Voice request: "+elapsed(voiceBegan);
       mode="idle";await playReply(e);
-    }catch(err){if(alive(e)){mode="idle";setStatus(err.name==="AbortError"?"Hết thời gian chờ. Hãy thử lại.":err.message);controls();}}
+    }catch(err){if(alive(e)){mode="idle";$("latency").textContent="Request failed after "+elapsed(began);setStatus(err.name==="AbortError"?"Hết thời gian chờ. Hãy thử lại.":err.message);controls();}}
   }
   async function startRecording(){
     if(mode!=="idle"||!ai||speaking)return;
@@ -315,10 +321,9 @@ export function openRoad(screen, truckSrc) {
     if(helpKind)hideHelp();
     void turn({audio:wav(data,rate)});
   }
-  $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
+  $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
     try{audioSession("playback");try{await ensureAudio();}catch{}if(!alive(e))return;identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
-    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;$("scenic").disabled=false;}}};
-  $("scenic").onclick=()=>{ai=false;showTrip();setStatus("Scenic mode · No microphone or AI requests");};
+    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;}}};
   const toggleMic=()=>mode==="recording"?stopRecording():void startRecording();
   $("mic").onclick=toggleMic;$("helpMic").onclick=toggleMic;
   $("topic").onclick=()=>openHelp("topic");
