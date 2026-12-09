@@ -11,10 +11,8 @@ const HELP = {
     ["Could you say that again?","/kʊd juː seɪ ðæt əˈɡɛn/","Bạn có thể nói lại câu đó không?"],
     ["Could you speak more slowly, please?","/kʊd juː spiːk mɔːr ˈsloʊli pliːz/","Bạn có thể nói chậm hơn không?"]
   ]},
-  topic: {title:"Change topic",intro:"Đọc một trong các câu sau để đề nghị đổi chủ đề.",phrases:[
-    ["Can we talk about something else?","/kæn wiː tɔːk əˈbaʊt ˈsʌmθɪŋ ɛls/","Mình nói về chuyện khác được không?"],
-    ["Let's change the topic.","/lɛts tʃeɪndʒ ðə ˈtɑːpɪk/","Mình đổi chủ đề nhé."],
-    ["Can we talk about travel?","/kæn wiː tɔːk əˈbaʊt ˈtrævəl/","Mình nói về du lịch được không?"]
+  topic: {title:"Change topic",intro:"Thay dấu … bằng chủ đề bất kỳ ông muốn nói, rồi đọc cả câu.",phrases:[
+    ["Can we talk about …?","/kæn wiː tɔːk əˈbaʊt …/","Mình có thể nói về … được không?"]
   ]}
 };
 let current = null;
@@ -70,6 +68,7 @@ export function openRoad(screen, truckSrc) {
       <div class="road-tools">
         <button data-r="repeat" type="button" disabled>↻ Repeat</button>
         <button data-r="subtitle" type="button" aria-pressed="false" aria-label="Vietnamese translation">CC</button>
+        <button data-r="hint" type="button" disabled>💡 Hint</button>
         <button data-r="topic" type="button" disabled>Change topic</button>
         <label>Speed <select data-r="speed"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option></select></label>
       </div>
@@ -95,18 +94,20 @@ export function openRoad(screen, truckSrc) {
   let ctx=null, stream=null, source=null, processor=null, mute=null, chunks=[], sampleCount=0, recTimer=null, playback=null, request=null, speaking=false, utterance=null;
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
-  let helpKind=null;
+  let helpKind=null, lastHints=[];
   function setMeter(pct){
     for(const name of ["meterBar","helpMeterBar"])$(name).style.width=pct+"%";
   }
   function hideHelp(){
-    const trigger=helpKind==="repeat"?$("repeat"):$("topic");
+    const trigger=$({repeat:"repeat",topic:"topic",hint:"hint"}[helpKind]||"topic");
     helpKind=null;$("help").hidden=true;$("helpStatus").textContent="";
     if(active&&!trigger.disabled)trigger.focus();
   }
   function openHelp(kind){
-    if(!active||!ai||mode!=="idle"||speaking||!HELP[kind])return;
-    const item=HELP[kind];helpKind=kind;
+    if(!active||!ai||mode!=="idle"||speaking)return;
+    const item=kind==="hint"?{title:"Hint",intro:"Chọn một câu phù hợp với ý của bạn, hoặc thay đổi nội dung rồi nói vào micro.",phrases:lastHints}:HELP[kind];
+    if(!item)return;
+    helpKind=kind;
     $("helpTitle").textContent=item.title;$("helpIntro").textContent=item.intro;
     const rows=item.phrases.map(([phrase,ipa,vi])=>{
       const row=document.createElement("div");row.className="road-help-phrase";
@@ -115,6 +116,7 @@ export function openRoad(screen, truckSrc) {
       }
       return row;
     });
+    if(!rows.length){const note=document.createElement("p");note.textContent="Chưa có gợi ý cho lượt này. Bạn có thể tự trả lời hoặc thử ở lượt tiếp theo.";rows.push(note);}
     $("helpPhrases").replaceChildren(...rows);$("helpStatus").textContent="";$("help").hidden=false;controls();$("helpMic").focus();
   }
   function cancelHelp(){
@@ -125,7 +127,7 @@ export function openRoad(screen, truckSrc) {
   }
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
-    $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);
+    $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);
     const recording=mode==="recording";
     const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?"Driver is thinking…":speaking?"Driver is speaking…":"Tap to speak";
     for(const name of ["mic","helpMic"]){
@@ -150,7 +152,7 @@ export function openRoad(screen, truckSrc) {
   function reset(){
     epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
-    helpKind=null;$("help").hidden=true;$("helpStatus").textContent="";
+    helpKind=null;lastHints=[];$("help").hidden=true;$("helpStatus").textContent="";
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
     $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;$("scenic").disabled=false;controls();
   }
@@ -212,6 +214,7 @@ export function openRoad(screen, truckSrc) {
       $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("translation").textContent=data.translation||"";updateCaptions();
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
+      lastHints=Array.isArray(data.hints)?data.hints.slice(0,3).filter(h=>h&&[h.text,h.ipa,h.translation].every(v=>typeof v==="string"&&v.trim())).map(h=>[h.text,h.ipa,h.translation]):[];
       lastReply=data.reply;lastAudio=null;audioProvider="";voiceDiagnostic="";$("reply").textContent=lastReply;
       setStatus("Preparing voice…");
       try{const voice=await api({action:"voice",text:lastReply,voice:$("voice").value},e);if(!alive(e))return;lastAudio=voice.audio||null;audioProvider=voice.provider||"";voiceDiagnostic=typeof voice.diagnostic==="string"?voice.diagnostic.slice(0,80):"";if(!lastAudio&&!voiceDiagnostic)voiceDiagnostic="VOICE_NO_AUDIO";}catch(err){if(!alive(e))return;voiceDiagnostic=err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR";}
@@ -257,6 +260,7 @@ export function openRoad(screen, truckSrc) {
   const toggleMic=()=>mode==="recording"?stopRecording():void startRecording();
   $("mic").onclick=toggleMic;$("helpMic").onclick=toggleMic;
   $("topic").onclick=()=>openHelp("topic");
+  $("hint").onclick=()=>openHelp("hint");
   $("repeat").onclick=()=>openHelp("repeat");
   $("helpClose").onclick=cancelHelp;
   $("help").addEventListener("click",ev=>{if(ev.target===$("help"))cancelHelp();});
