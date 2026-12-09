@@ -95,7 +95,7 @@ export function openRoad(screen, truckSrc) {
     epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";identity=null;ai=false;mode="idle";
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("feedback").textContent="";$("feedbackBox").hidden=true;$("text").value="";
-    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=!$("consent").checked;controls();
+    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=!$("consent").checked;$("scenic").disabled=false;controls();
   }
   function dispose(){if(!active)return;reset();active=false;document.removeEventListener("visibilitychange",onVisibility);root.remove();if(placeholder)placeholder.hidden=false;}
   current={dispose};
@@ -184,10 +184,10 @@ export function openRoad(screen, truckSrc) {
     let energy=0;for(const v of data)energy+=v*v;if(Math.sqrt(energy/data.length)<.001){setStatus("Không nghe thấy giọng nói. Thử lại nhé.");return;}
     void turn({audio:wav(data,rate)});
   }
-  $("consent").addEventListener("change",()=>{$("start").disabled=!$("consent").checked;});
-  $("start").onclick=async()=>{if(!$("consent").checked)return;const e=epoch;$("start").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
-    try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
-    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;}}};
+  $("consent").addEventListener("change",()=>{$("start").disabled=!$("consent").checked||$("scenic").disabled;});
+  $("start").onclick=async()=>{if(!$("consent").checked)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
+    try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;if(!$("consent").checked)throw Error("Cần đồng ý trước khi dùng AI.");ai=true;showTrip();void turn({start:true});}
+    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=!$("consent").checked;$("scenic").disabled=false;}}};
   $("scenic").onclick=()=>{ai=false;showTrip();setStatus("Scenic mode · No microphone or AI requests");};
   $("mic").onclick=()=>mode==="recording"?stopRecording():void startRecording();
   $("topic").onclick=()=>void turn({topic:true});

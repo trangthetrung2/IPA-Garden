@@ -29,7 +29,7 @@ Requires ROAD_DB, schema, explicit ROAD_GOOGLE_TTS_ENABLED=true and ROAD_GOOGLE_
 2. Log in with allowed UID, check consent, Start journey. Driver should speak a greeting and show subtitle.
 3. Tap mic, speak, tap again; verify transcript/reply. Deny mic to test typed fallback. Test replay, new topic, speed, back and reopening.
 4. Verify disallowed UID or no UID receives 403/503 without paid API calls; verify no key in DevTools. Verify provider quota failure is handled. Check iOS Safari and Android Chrome microphone permissions and audio playback, especially after backgrounding. ScriptProcessorNode is used for broad WAV capture compatibility but is deprecated; migrate to AudioWorklet after device validation.
-5. Google fallback is disabled until explicitly enabled with D1. Browser fallback voice varies by device. If Gemini rejects model/thinking config, confirm current model capabilities and adjust provider config before release.
+5. Google fallback is disabled until explicitly enabled with D1. Browser fallback voice varies by device. Gemini 3.x uses thinkingLevel MINIMAL; if an alternate configured model does not support this, confirm current model capabilities before release.
 
 ## Docs
 - https://ai.google.dev/gemini-api/docs/audio
