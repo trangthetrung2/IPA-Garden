@@ -1,6 +1,6 @@
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { STORAGE, STREAK_TIERS } from "./config.js";
-import { $, state, escapeHtml, getStreakTier, resolvedStreakImages, todayEarnings } from "./state.js";
+import { $, state, escapeHtml, getStreakTier, resolvedStreakImages, todayEarnings, saveRecords } from "./state.js";
 import { activeScope, readProgress, writeProgress, selectScope, readMeta, writeMeta, metaKey, backupKey, readTransfer, writeTransfer, clearTransfer, withGuestTransferLock, resetTransferredGuest } from "./progress-storage.js";
 
 const keys = Object.values(STORAGE);
@@ -35,6 +35,35 @@ const sameSnapshot = (x,y) => !!x && !!y && keys.every(k => x[k] === y[k]);
 const accountReady = () => !!user && activeScope === user.uid && auth?.currentUser?.uid === user.uid && !switching;
 const configured = Boolean(FIREBASE_CONFIG?.apiKey && FIREBASE_CONFIG?.projectId && FIREBASE_CONFIG?.authDomain && FIREBASE_CONFIG?.appId);
 const num = v => Number.isSafeInteger(v) && v >= 0 ? v : 0;
+// Public records are historical maxima, never daily balances. Import only
+// the signed-in player's own records, and never add an undated public best.
+function mergeRankRecords(profile) {
+  if (!profile || !accountReady()) return false;
+  let changed = false;
+  for (const metric of metrics) {
+    const best = Math.max(num(state.records[metric]), num(profile[metric]));
+    if (best !== state.records[metric]) {
+      state.records[metric] = best;
+      changed = true;
+    }
+  }
+  if (changed) saveRecords();
+  return changed;
+}
+function snapshotWithPreservedRecords(incoming, prior) {
+  const parse = raw => {
+    try { const r = JSON.parse(raw); return r && typeof r === "object" && !Array.isArray(r) ? r : {}; }
+    catch { return {}; }
+  };
+  const next = parse(incoming[STORAGE.records]), old = parse(prior[STORAGE.records]);
+  const merged = {...next};
+  // Same-day snapshots are cumulative, not independent payouts: use max,
+  // never sum them. Leave different-day earnings to the chosen cloud save.
+  if (next.day && next.day === old.day) merged.earned = Math.max(num(next.earned), num(old.earned));
+  merged.bestDailyEarned = Math.max(num(next.bestDailyEarned), num(old.bestDailyEarned), num(next.earned), num(old.earned));
+  merged.longestStreak = Math.max(num(next.longestStreak), num(old.longestStreak));
+  return {...incoming, [STORAGE.records]:JSON.stringify(merged)};
+}
 const idleGame = () => !(state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning || state.isSwiping);
 const privateRef = u => fs.doc(db, "players", u.uid);
 const publicRef = u => fs.doc(db, "leaderboard", u.uid);
@@ -85,7 +114,8 @@ function useCloud(u, data, revision, preserveLocal = false) {
   validateSnapshot(data);
   const prior = readProgress(keys,u.uid);
   if (preserveLocal && !sameSnapshot(prior,data)) localStorage.setItem(backupKey(u.uid),JSON.stringify(prior));
-  writeProgress(keys,data,u.uid);
+  writeProgress(keys,snapshotWithPreservedRecords(data,prior),u.uid);
+  // Keep the actual server snapshot as the baseline so autosave uploads the repair.
   writeMeta(u.uid,revision,data);
   selectScope(u.uid);
   reloadAccountView();
@@ -219,6 +249,7 @@ async function syncRank({allowCreate=false}={}) {
   if (!accountReady() || !rankEnabled || !rankLoaded || syncConflict) return;
   const u = user;
   const desired = safeNickname(nickname) ? nickname : anonymousName(u);
+  mergeRankRecords(rankDoc);
   const earned = num(state.records.bestDailyEarned), streak = num(state.records.longestStreak);
   const badgeTier = getStreakTier(state.streak).key;
   if (rankDoc && rankDoc.nickname === desired && num(rankDoc.bestDailyEarned) >= earned && num(rankDoc.longestStreak) >= streak && (!badgeWritesSupported || rankDoc.badgeTier === badgeTier)) return;
@@ -244,6 +275,7 @@ async function syncRank({allowCreate=false}={}) {
     }
     if (user?.uid !== u.uid) return;
     rankDoc = result;
+    mergeRankRecords(rankDoc);
     if (!result) { rankEnabled = false; localStorage.setItem(rankConsentKey(u.uid),"no"); }
     syncUI();
   })();
@@ -270,6 +302,7 @@ async function loadRankProfile(u) {
   if (!accountReady() || user.uid !== u.uid) return;
   rankDoc = doc.exists() ? doc.data() : null;
   rankLoaded = true;
+  mergeRankRecords(rankDoc);
   const stored = localStorage.getItem(nicknameKey(u.uid));
   const publicName = rankDoc?.nickname;
   nickname = safeNickname(publicName) && publicName !== anonymousName(u) ? publicName : safeNickname(stored) ? stored : "";
@@ -306,8 +339,8 @@ async function changeNickname() {
 function autosave() {
   if (busy || syncInFlight || syncConflict || !accountReady() || !idleGame()) return;
   void (async () => {
-    await saveCloud();
     await syncRank();
+    if (accountReady() && idleGame() && !syncConflict) await saveCloud();
   })().catch(e => { if (accountReady()) status("Chưa đồng bộ: " + (e?.message || "") + ". Tiến độ vẫn lưu trên máy."); });
 }
 async function refreshRanks() {
@@ -315,7 +348,10 @@ async function refreshRanks() {
   ranks = {};
   if (!u || !rankEnabled) { renderRecords(); return; }
   const col = fs.collection(db,"leaderboard"), mine = await fs.getDocFromServer(publicRef(u));
+  if (epoch !== rankEpoch || !accountReady() || user?.uid !== u.uid) return;
   if (!mine.exists()) { renderRecords(); return; }
+  rankDoc = mine.data();
+  mergeRankRecords(rankDoc);
   const total = (await fs.getCountFromServer(col)).data().count;
   const pairs = await Promise.all(metrics.map(async m => {
     const value = num(mine.data()[m]);
@@ -338,6 +374,14 @@ async function openRank(metric) {
   s.textContent = "Đang tải...";
   try {
     const u = user;
+    // Pull the latest own record even if automatic publishing is disabled.
+    const mine = await fs.getDocFromServer(publicRef(u));
+    if (request !== queryEpoch || !accountReady() || user?.uid !== u.uid) return;
+    rankDoc = mine.exists() ? mine.data() : null;
+    mergeRankRecords(rankDoc);
+    if (rankEnabled) await syncRank();
+    if (request !== queryEpoch || !accountReady() || user?.uid !== u.uid) return;
+    renderRecords();
     const docs = await fs.getDocsFromServer(fs.query(fs.collection(db,"leaderboard"),fs.orderBy(m,"desc"),fs.limit(50)));
     if (request !== queryEpoch || user?.uid !== u.uid) return;
     const entries = [...docs.docs.map(d=>({...d.data(),id:d.id,demo:false})), ...demoPlayers]

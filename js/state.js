@@ -175,6 +175,8 @@ export function saveRecords() {
 export function recordEarnings(amount, day) {
   if (!Number.isSafeInteger(amount) || amount <= 0) return;
   if (state.records.day !== day) {
+    // Finalize the old daily total before moving the earning counter to another day.
+    saveRecords();
     state.records.day = day;
     state.records.earned = 0;
   }

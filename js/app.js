@@ -1397,7 +1397,8 @@ const visualReady = initCustomVisualAssets(renderTopBar, () => {
 initShop({ onRestoreStreak: restoreMissedStreak, onAfterChange: renderTopBar });
 initVoices();
 const accountReady = initAccount();
-const dataReady = loadPhonemesFromJson();
+// Restore the correct account snapshot before any harvest/day rollover can run.
+const dataReady = Promise.resolve(accountReady).then(() => loadPhonemesFromJson());
 Promise.allSettled([visualReady, dataReady, accountReady]).then(() => {
   clearTimeout(window.gameLoadingTimeout);
   const screen = $("gameLoadingScreen");
