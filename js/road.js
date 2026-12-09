@@ -1,7 +1,6 @@
 // Road animation and experimental Driver.
 import { getRoadIdentity } from "./account.js";
 import { createDriver } from "./road-driver.js";
-import { mountRoadScenery } from "./road-scenery.js";
 let current = null;
 
 export function openRoad(screen, truckSrc, onCity = () => {}) {
@@ -23,7 +22,6 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     <div class="road-driver-slot"></div>
     <button class="road-city-button btn" type="button" disabled>To the city →</button>
   `;
-  const scene = root.querySelector(".road-scene");
   const truck = root.querySelector(".road-truck");
   const image = truck.querySelector("img");
   const fallback = truck.querySelector("span");
@@ -36,7 +34,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     driftTimer = window.setTimeout(() => {
       if (!active || phase !== "idle") return;
       // Small, smooth changes in cruising speed relative to the scrolling scene.
-      const offset = (Math.random() * 2 - 1) * 2.2;
+      const offset = (Math.random() * 2 - 1) * 3.5;
       truck.style.setProperty("--road-idle-left", (50 + offset).toFixed(2) + "%");
       truck.style.setProperty("--road-drift-duration", (0.65 + Math.random() * 0.3).toFixed(2) + "s");
       scheduleDrift();
@@ -86,19 +84,16 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     fallback.hidden = false;
   });
   if (truckSrc) image.src = truckSrc;
-  let disposeScenery = () => {};
   current = () => {
     active = false;
     clearTimeout(timer);
     clearTimeout(driftTimer);
     driver.dispose();
-    disposeScenery();
     truck.removeEventListener("animationend", finishAnimation);
     root.remove();
     if (placeholder) placeholder.hidden = false;
   };
   screen.append(root);
-  disposeScenery = mountRoadScenery(scene);
   driver.start();
   if (reduced) arrived();
   else timer = window.setTimeout(arrived, 1750);
