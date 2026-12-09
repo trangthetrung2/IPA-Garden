@@ -36,8 +36,8 @@ export function openRoad(screen, truckSrc) {
       <label>Route <select data-r="route">${Object.entries(ROUTES).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>
       <label>Driver <select data-r="voice">${Object.entries(VOICES).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select></label>
       <label>English level <select data-r="level">${["A1","A2","B1","B2","C1"].map(x=>`<option ${x==="B1"?"selected":""}>${x}</option>`).join("")}</select></label>
-      <label class="road-consent"><input type="checkbox" data-r="consent"> Tôi đủ 18 tuổi và đồng ý gửi ghi âm/hội thoại tới Gemini, gửi câu trả lời tới dịch vụ TTS. Không nói thông tin riêng tư hoặc thông tin bệnh nhân. <a href="./privacy.html" target="_blank" rel="noopener">Quyền riêng tư</a></label>
-      <button type="button" data-r="start" disabled>Start journey</button>
+      <p class="road-consent">Bấm Start journey để xác nhận bạn đủ 18 tuổi và đồng ý xử lý hội thoại/ghi âm qua Gemini và dịch vụ TTS. Không nói thông tin riêng tư hay thông tin bệnh nhân. <a href="./privacy.html" target="_blank" rel="noopener">Quyền riêng tư</a></p>
+      <button type="button" data-r="start">Start journey</button>
       <button type="button" data-r="scenic">Scenic only · Không dùng AI</button>
       <p data-r="setupStatus" role="status"></p>
     </section>
@@ -51,19 +51,18 @@ export function openRoad(screen, truckSrc) {
         <div class="road-speaker" data-r="speaker">Driver</div>
         <p data-r="reply" class="road-reply" aria-live="polite">Enjoy the view!</p>
         <p data-r="transcript" class="road-transcript"></p>
-        <details data-r="feedbackBox" hidden><summary>English feedback</summary><p data-r="feedback"></p></details>
+        <p data-r="translation" class="road-translation" hidden></p>
         <p data-r="status" class="road-status" role="status"></p>
       </div>
       <div class="road-tools">
         <button data-r="replay" type="button" disabled>↻ Replay</button>
         <button data-r="subtitle" type="button" aria-pressed="true">CC</button>
+        <button data-r="translate" type="button" aria-pressed="false" aria-label="Vietnamese translation">VI</button>
         <button data-r="topic" type="button" disabled>New topic</button>
         <label>Speed <select data-r="speed"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option></select></label>
       </div>
       <button class="road-mic" data-r="mic" type="button" disabled aria-label="Start recording">🎙</button>
       <p class="road-mic-label" data-r="micLabel">Tap to speak</p>
-      <form data-r="textForm" class="road-text"><input data-r="text" maxlength="300" placeholder="Or type your answer…" aria-label="Type your answer"><button type="submit" data-r="send" disabled>Send</button></form>
-      <button class="road-exit" data-r="end" type="button">End journey</button>
     </section>`;
   screen.append(root);
   const $=name=>root.querySelector('[data-r="'+name+'"]');
@@ -74,8 +73,8 @@ export function openRoad(screen, truckSrc) {
   const setStatus=s=>{if(active)$("status").textContent=s;};
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
-    $("mic").disabled=!(ready||mode==="recording");$("send").disabled=!ready;$("topic").disabled=!ready;
-    $("text").disabled=!ready;$("replay").disabled=!(lastReply&&mode==="idle"&&!speaking);
+    $("mic").disabled=!(ready||mode==="recording");$("topic").disabled=!ready;
+    $("replay").disabled=!(lastReply&&mode==="idle"&&!speaking);
     $("mic").classList.toggle("recording",mode==="recording");
     $("mic").textContent=mode==="recording"?"■":"🎙";
     $("mic").setAttribute("aria-label",mode==="recording"?"Stop and send recording":"Start recording");
@@ -94,8 +93,8 @@ export function openRoad(screen, truckSrc) {
   function reset(){
     epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
-    $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("feedback").textContent="";$("feedbackBox").hidden=true;$("text").value="";
-    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=!$("consent").checked;$("scenic").disabled=false;controls();
+    $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
+    $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;$("scenic").disabled=false;controls();
   }
   function dispose(){if(!active)return;reset();active=false;document.removeEventListener("visibilitychange",onVisibility);root.remove();if(placeholder)placeholder.hidden=false;}
   current={dispose};
@@ -112,7 +111,7 @@ export function openRoad(screen, truckSrc) {
     const route=$("route").value;
     $("scene").dataset.route=route;$("routeLabel").textContent=ROUTES[route];$("speaker").textContent=VOICES[$("voice").value];
     if(truckSrc){$("truck").onload=()=>{$("truck").hidden=false;$("truckEmoji").hidden=true;};$("truck").onerror=()=>{$("truck").hidden=true;$("truckEmoji").hidden=false;};$("truck").src=truckSrc;}
-    picker.hidden=true;trip.hidden=false;$("scene").classList.add("road-running");$("reply").hidden=false;$("subtitle").setAttribute("aria-pressed","true");controls();
+    picker.hidden=true;trip.hidden=false;$("scene").classList.add("road-running");$("subtitle").setAttribute("aria-pressed","true");$("translate").setAttribute("aria-pressed","false");updateCaptions();controls();
   }
   async function api(body,e){
     const id=await getRoadIdentity();if(!alive(e))throw Error("Journey ended");
@@ -152,7 +151,7 @@ export function openRoad(screen, truckSrc) {
     try{
       const data=await api({action:"turn",route:$("route").value,level:$("level").value,voice:$("voice").value,history:history.slice(-12),...input},e);
       if(!alive(e))return;
-      $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("feedback").textContent=data.feedback||"";$("feedbackBox").hidden=!data.feedback;
+      $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("translation").textContent=data.translation||"";updateCaptions();
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
       lastReply=data.reply;lastAudio=null;audioProvider="";voiceDiagnostic="";$("reply").textContent=lastReply;
@@ -184,17 +183,21 @@ export function openRoad(screen, truckSrc) {
     let energy=0;for(const v of data)energy+=v*v;if(Math.sqrt(energy/data.length)<.001){setStatus("Không nghe thấy giọng nói. Thử lại nhé.");return;}
     void turn({audio:wav(data,rate)});
   }
-  $("consent").addEventListener("change",()=>{$("start").disabled=!$("consent").checked||$("scenic").disabled;});
-  $("start").onclick=async()=>{if(!$("consent").checked)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
-    try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;if(!$("consent").checked)throw Error("Cần đồng ý trước khi dùng AI.");ai=true;showTrip();void turn({start:true});}
-    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=!$("consent").checked;$("scenic").disabled=false;}}};
+  $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
+    try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
+    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;$("scenic").disabled=false;}}};
   $("scenic").onclick=()=>{ai=false;showTrip();setStatus("Scenic mode · No microphone or AI requests");};
   $("mic").onclick=()=>mode==="recording"?stopRecording():void startRecording();
   $("topic").onclick=()=>void turn({topic:true});
   $("replay").onclick=()=>void playReply(epoch);
-  $("subtitle").onclick=()=>{const hidden=!$("reply").hidden;$("reply").hidden=hidden;$("subtitle").setAttribute("aria-pressed",String(!hidden));};
-  $("textForm").onsubmit=ev=>{ev.preventDefault();const text=$("text").value.trim();if(text&&mode==="idle"&&!speaking){$("text").value="";void turn({text});}};
-  $("end").onclick=reset;
+  function updateCaptions(){
+    const cc=$("subtitle").getAttribute("aria-pressed")==="true",vi=$("translate").getAttribute("aria-pressed")==="true";
+    $("reply").hidden=!cc;$("transcript").hidden=!cc;
+    $("translate").disabled=!cc;
+    $("translation").hidden=!cc||!vi||!$("translation").textContent;
+  }
+  $("subtitle").onclick=()=>{const on=$("subtitle").getAttribute("aria-pressed")==="true";$("subtitle").setAttribute("aria-pressed",String(!on));updateCaptions();};
+  $("translate").onclick=()=>{const on=$("translate").getAttribute("aria-pressed")==="true";$("translate").setAttribute("aria-pressed",String(!on));updateCaptions();};
   controls();
 }
 export function closeRoad(){if(current){const c=current;current=null;c.dispose();}}

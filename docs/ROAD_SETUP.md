@@ -5,10 +5,10 @@ Road is accessible via the existing Truck preview: tap the truck, then its equip
 ## What is included
 - Four selectable routes, CSS parallax placeholders, current equipped truck sprite if available. Replace CSS layers with your own looping art later; no new external images were imported.
 - Scenic-only mode without login or AI requests.
-- Push-to-record (tap to start / tap again to send; maximum 25 s) using mono 16 kHz PCM WAV; Gemini processes the recording and returns transcript, short reply and optional grammar feedback in one request. No separate STT API. Typed answer fallback, change topic, CC, replay and speech speed.
+- Push-to-record (tap to start / tap again to send; maximum 25 s) using mono 16 kHz PCM WAV; Gemini processes the recording and returns transcript, short corrective reply and optional Vietnamese subtitle in one request. No separate STT API. Voice-only answers, change topic, English CC, optional Vietnamese subtitles via VI, replay and speech speed. Gemini recasts clear errors or Vietnamese speech directly in the spoken English reply ("You mean, ...?"), not in a separate feedback panel.
 - Azure Neural TTS primary, optional Google Neural2 fallback, browser speech fallback. Replay uses the current audio held in memory, not another API call.
 - Four drivers / accents, CEFR A1–C1, last 12 messages of context. No background microphone or session upload to Firestore.
-- Available to all signed-in Firebase users, with server-side token validation; separate explicit voice consent. Leaving Road aborts pending requests, stops microphone/playback and clears the in-memory session. Provider retention policies still apply; do not record patient or private information.
+- Available to all signed-in Firebase users, with server-side token validation; explicit voice consent via Start journey notice, without a separate checkbox. Leaving Road aborts pending requests, stops microphone/playback and clears the in-memory session. Provider retention policies still apply; do not record patient or private information.
 - No rewards, economics changes or world travel yet. Background music and environmental audio deferred until assets are supplied.
 
 ## Cloudflare Pages setup (required for AI)
@@ -29,8 +29,8 @@ After a reply, the status displays the actual playback provider and a sanitized 
 
 ## Test after deployment
 1. Open Truck → equipped image → Road → Scenic only. Verify all routes animate and return to existing location modal.
-2. Log in with any valid Firebase account, check consent, Start journey. Driver should speak a greeting and show subtitle.
-3. Tap mic, speak, tap again; verify transcript/reply. Deny mic to test typed fallback. Test replay, new topic, speed, back and reopening.
+2. Log in with any valid Firebase account, read the consent notice and press Start journey. Driver should speak a greeting and show subtitle.
+3. Tap mic, speak, tap again; verify transcript/reply. Test incorrect English and Vietnamese speech for spoken correction. Deny mic to test error handling. Test CC, VI, replay, new topic, speed, Back and reopening.
 4. Verify missing/invalid/disabled authentication receives 401/403 without paid API calls; verify another valid account can also use Road; verify no key in DevTools. Verify provider quota failure is handled. Check iOS Safari and Android Chrome microphone permissions and audio playback, especially after backgrounding. ScriptProcessorNode is used for broad WAV capture compatibility but is deprecated; migrate to AudioWorklet after device validation.
 5. Google fallback is disabled until explicitly enabled with D1. Browser fallback voice varies by device. Gemini 3.x uses thinkingLevel MINIMAL; if an alternate configured model does not support this, confirm current model capabilities before release.
 
