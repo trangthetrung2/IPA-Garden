@@ -32,9 +32,9 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
       // Small, smooth changes in cruising speed relative to the scrolling scene.
       const offset = (Math.random() * 2 - 1) * 3.5;
       truck.style.setProperty("--road-idle-left", (50 + offset).toFixed(2) + "%");
-      truck.style.setProperty("--road-drift-duration", (1.5 + Math.random()).toFixed(2) + "s");
+      truck.style.setProperty("--road-drift-duration", (0.65 + Math.random() * 0.3).toFixed(2) + "s");
       scheduleDrift();
-    }, 2800 + Math.random() * 1800);
+    }, 1000 + Math.random() * 1000);
   }
   function arrived() {
     if (!active || phase !== "arriving") return;
