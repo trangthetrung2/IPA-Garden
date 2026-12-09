@@ -16,9 +16,10 @@
 .road-truck img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
 .road-truck span{font-size:clamp(48px,12vw,84px);transform:scaleX(-1)}
 .road-truck.road-arriving{animation:road-arrive 1.5s ease-out both}
-.road-truck.road-departing{animation:road-depart 1.5s ease-in both}
+.road-truck.road-cruising{left:var(--road-idle-left,50%);transition:left var(--road-drift-duration,2s) ease-in-out}
+.road-truck.road-departing{transition:none;animation:road-depart 1.5s ease-in both}
 @keyframes road-arrive{from{left:0;transform:translateX(-100%)}to{left:50%;transform:translateX(-50%)}}
-@keyframes road-depart{from{left:50%;transform:translateX(-50%)}to{left:100%;transform:translateX(0)}}
+@keyframes road-depart{from{left:var(--road-depart-start,50%);transform:translateX(-50%)}to{left:100%;transform:translateX(0)}}
 .road-city-button{min-width:160px;min-height:44px;padding:10px 20px;color:#fff;background:#397d64;border:1px solid #8cc2a8;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .road-city-button:disabled{opacity:.55;cursor:default}
-@media(prefers-reduced-motion:reduce){.road-running .road-hills,.road-running .road-trees,.road-running .road-ground,.road-truck.road-arriving,.road-truck.road-departing{animation:none}}
+@media(prefers-reduced-motion:reduce){.road-running .road-hills,.road-running .road-trees,.road-running .road-ground,.road-truck.road-arriving,.road-truck.road-departing{animation:none}.road-truck.road-cruising{transition:none}}

@@ -8,7 +8,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
   const root = document.createElement("div");
   root.className = "road-ui";
   root.innerHTML = `
-    <div class="road-scene" aria-label="Truck travelling to the city">
+    <div class="road-scene road-running" aria-label="Truck travelling to the city">
       <div class="road-sky"></div>
       <div class="road-hills"></div>
       <div class="road-trees"></div>
@@ -19,20 +19,31 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     </div>
     <button class="road-city-button btn" type="button" disabled>To the city →</button>
   `;
-  const scene = root.querySelector(".road-scene");
   const truck = root.querySelector(".road-truck");
   const image = truck.querySelector("img");
   const fallback = truck.querySelector("span");
   const button = root.querySelector("button");
-  let active = true, phase = "arriving", timer = 0;
+  let active = true, phase = "arriving", timer = 0, driftTimer = 0;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function scheduleDrift() {
+    if (!active || phase !== "idle" || reduced) return;
+    driftTimer = window.setTimeout(() => {
+      if (!active || phase !== "idle") return;
+      // Small, smooth changes in cruising speed relative to the scrolling scene.
+      const offset = (Math.random() * 2 - 1) * 3.5;
+      truck.style.setProperty("--road-idle-left", (50 + offset).toFixed(2) + "%");
+      truck.style.setProperty("--road-drift-duration", (1.5 + Math.random()).toFixed(2) + "s");
+      scheduleDrift();
+    }, 2800 + Math.random() * 1800);
+  }
   function arrived() {
     if (!active || phase !== "arriving") return;
     clearTimeout(timer);
     phase = "idle";
     truck.classList.remove("road-arriving");
     button.disabled = false;
-    scene.classList.add("road-running");
+    truck.classList.add("road-cruising");
+    scheduleDrift();
   }
   function departed() {
     if (!active || phase !== "departing") return;
@@ -50,6 +61,10 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     if (!active || phase !== "idle") return;
     phase = "departing";
     button.disabled = true;
+    clearTimeout(driftTimer);
+    // Begin departure at the actual interpolated position, not at a fixed midpoint.
+    truck.style.setProperty("--road-depart-start", getComputedStyle(truck).left);
+    truck.classList.remove("road-cruising");
     truck.classList.add("road-departing");
     if (reduced) departed();
     else timer = window.setTimeout(departed, 1750);
@@ -67,6 +82,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
   current = () => {
     active = false;
     clearTimeout(timer);
+    clearTimeout(driftTimer);
     truck.removeEventListener("animationend", finishAnimation);
     root.remove();
     if (placeholder) placeholder.hidden = false;
