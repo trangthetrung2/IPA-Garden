@@ -42,3 +42,8 @@
 .road-driver-heard:empty{display:none}
 .road-driver-mic{font:inherit;font-size:.9rem;min-height:44px;border-radius:10px;border:1px solid #8cc2a8;background:#397d64;color:#fff;width:100%;margin-top:8px;cursor:pointer;touch-action:manipulation}
 .road-driver-mic:disabled{opacity:.6;cursor:default}
+
+.road-mic-state{font-size:.8rem;color:#bcd1c2;margin:6px 0 0}
+.road-mic-state[data-state="listening"]{color:#86efac}
+.road-mic-state[data-state="recording"]{color:#fca5a5;font-weight:700}
+.road-driver-mic[aria-pressed="false"]{background:#33443e;border-color:#78928566}
