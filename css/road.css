@@ -17,3 +17,9 @@
 .road-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}.road-tools button,.road-tools select{padding:8px;font-size:.8rem}.road-tools label{font-size:.75rem}
 .road-ui .road-mic{align-self:center;width:76px;height:76px;border-radius:50%;font-size:2rem;background:#397d64;border:2px solid #8cc2a8}.road-ui .road-mic.recording{background:#b54848;border-color:#ffb5a5}.road-mic-label{margin:0;text-align:center;font-size:.84rem}
 @media(prefers-reduced-motion:reduce){.road-running .road-hills,.road-running .road-trees,.road-running .road-ground,.road-running .road-truck{animation:none}}
+
+.road-meter{width:min(100%,300px);align-self:center;height:8px;flex-shrink:0}
+.road-help{position:fixed;inset:0;z-index:330;background:#0009;display:grid;place-items:center;padding:16px;overscroll-behavior:contain}
+.road-help-panel{width:min(100%,460px);max-height:calc(100dvh - 32px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:#20332e;border:1px solid #789285;color:#fff;box-shadow:0 12px 40px #0006}
+.road-help-panel header{display:flex;align-items:center;justify-content:space-between;gap:10px}.road-help-panel h3,.road-help-panel p{margin:0}.road-help-panel header button{min-width:44px}
+.road-ipa-note,.road-help-vi{font-size:.78rem;color:#bcd1c2}.road-help-phrases{display:grid;gap:8px}.road-help-phrase{padding:10px;border-radius:10px;background:#142b25}.road-help-phrase p{margin:3px 0}.road-help-en{font-weight:650}.road-help-ipa{font-family:system-ui,sans-serif;font-size:.88rem;color:#c9e4b0;overflow-wrap:anywhere}

@@ -4,6 +4,19 @@ const ROUTES = { countryside:"Countryside", coast:"Coast", forest:"Forest", moun
 const VOICES = { jack:"Jack · US", arthur:"Arthur · UK", oliver:"Oliver · AU", emily:"Emily · US" };
 const LANG = { jack:"en-US", arthur:"en-GB", oliver:"en-AU", emily:"en-US" };
 const MAX_SECONDS = 25;
+// Fixed learning examples; IPA is broad General American, independent of driver accent.
+const HELP = {
+  repeat: {title:"Repeat",intro:"Đọc một trong các câu sau để nhờ tài xế nói lại.",phrases:[
+    ["Could you repeat that, please?","/kʊd juː rɪˈpiːt ðæt pliːz/","Bạn có thể nhắc lại được không?"],
+    ["Could you say that again?","/kʊd juː seɪ ðæt əˈɡɛn/","Bạn có thể nói lại câu đó không?"],
+    ["Could you speak more slowly, please?","/kʊd juː spiːk mɔːr ˈsloʊli pliːz/","Bạn có thể nói chậm hơn không?"]
+  ]},
+  topic: {title:"Change topic",intro:"Đọc một trong các câu sau để đề nghị đổi chủ đề.",phrases:[
+    ["Can we talk about something else?","/kæn wiː tɔːk əˈbaʊt ˈsʌmθɪŋ ɛls/","Mình nói về chuyện khác được không?"],
+    ["Let's change the topic.","/lɛts tʃeɪndʒ ðə ˈtɑːpɪk/","Mình đổi chủ đề nhé."],
+    ["Can we talk about travel?","/kæn wiː tɔːk əˈbaʊt ˈtrævəl/","Mình nói về du lịch được không?"]
+  ]}
+};
 let current = null;
 
 function wav(samples, sourceRate) {
@@ -55,37 +68,81 @@ export function openRoad(screen, truckSrc) {
         <p data-r="status" class="road-status" role="status"></p>
       </div>
       <div class="road-tools">
-        <button data-r="replay" type="button" disabled>↻ Replay</button>
-        <button data-r="subtitle" type="button" aria-pressed="true">CC</button>
-        <button data-r="translate" type="button" aria-pressed="false" aria-label="Vietnamese translation">VI</button>
-        <button data-r="topic" type="button" disabled>New topic</button>
+        <button data-r="repeat" type="button" disabled>↻ Repeat</button>
+        <button data-r="subtitle" type="button" aria-pressed="false" aria-label="Vietnamese translation">CC</button>
+        <button data-r="topic" type="button" disabled>Change topic</button>
         <label>Speed <select data-r="speed"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option></select></label>
       </div>
       <button class="road-mic" data-r="mic" type="button" disabled aria-label="Start recording">🎙</button>
+      <div class="meter-track road-meter" data-r="meter" hidden aria-hidden="true"><div class="meter-bar" data-r="meterBar"></div></div>
       <p class="road-mic-label" data-r="micLabel">Tap to speak</p>
-    </section>`;
+    </section>
+    <div class="road-help" data-r="help" hidden>
+      <section class="road-help-panel" role="dialog" aria-modal="true" aria-labelledby="roadHelpTitle">
+        <header><h3 id="roadHelpTitle" data-r="helpTitle"></h3><button data-r="helpClose" type="button" aria-label="Đóng">✕</button></header>
+        <p data-r="helpIntro"></p><p class="road-ipa-note">IPA · Anh Mỹ</p>
+        <div class="road-help-phrases" data-r="helpPhrases"></div>
+        <button class="road-mic" data-r="helpMic" type="button" aria-label="Start recording">🎙</button>
+        <div class="meter-track road-meter" data-r="helpMeter" hidden aria-hidden="true"><div class="meter-bar" data-r="helpMeterBar"></div></div>
+        <p class="road-mic-label" data-r="helpMicLabel">Tap to speak</p>
+        <p class="road-status" data-r="helpStatus" role="status"></p>
+      </section>
+    </div>`;
   screen.append(root);
   const $=name=>root.querySelector('[data-r="'+name+'"]');
   const picker=root.querySelector(".road-picker"), trip=root.querySelector(".road-trip");
   let active=true, ai=false, epoch=0, mode="idle", history=[], lastReply="", lastAudio=null, audioProvider="", voiceDiagnostic="", identity=null;
   let ctx=null, stream=null, source=null, processor=null, mute=null, chunks=[], sampleCount=0, recTimer=null, playback=null, request=null, speaking=false, utterance=null;
   const alive=e=>active&&epoch===e;
-  const setStatus=s=>{if(active)$("status").textContent=s;};
+  const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
+  let helpKind=null;
+  function setMeter(pct){
+    for(const name of ["meterBar","helpMeterBar"])$(name).style.width=pct+"%";
+  }
+  function hideHelp(){
+    const trigger=helpKind==="repeat"?$("repeat"):$("topic");
+    helpKind=null;$("help").hidden=true;$("helpStatus").textContent="";
+    if(active&&!trigger.disabled)trigger.focus();
+  }
+  function openHelp(kind){
+    if(!active||!ai||mode!=="idle"||speaking||!HELP[kind])return;
+    const item=HELP[kind];helpKind=kind;
+    $("helpTitle").textContent=item.title;$("helpIntro").textContent=item.intro;
+    const rows=item.phrases.map(([phrase,ipa,vi])=>{
+      const row=document.createElement("div");row.className="road-help-phrase";
+      for(const [cls,value] of [["road-help-en",phrase],["road-help-ipa",ipa],["road-help-vi",vi]]){
+        const p=document.createElement("p");p.className=cls;p.textContent=value;row.append(p);
+      }
+      return row;
+    });
+    $("helpPhrases").replaceChildren(...rows);$("helpStatus").textContent="";$("help").hidden=false;controls();$("helpMic").focus();
+  }
+  function cancelHelp(){
+    if(mode==="recording"||mode==="micpending"){
+      epoch++;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Recording cancelled.");
+    }
+    hideHelp();controls();
+  }
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
-    $("mic").disabled=!(ready||mode==="recording");$("topic").disabled=!ready;
-    $("replay").disabled=!(lastReply&&mode==="idle"&&!speaking);
-    $("mic").classList.toggle("recording",mode==="recording");
-    $("mic").textContent=mode==="recording"?"■":"🎙";
-    $("mic").setAttribute("aria-label",mode==="recording"?"Stop and send recording":"Start recording");
-    $("micLabel").textContent=mode==="recording"?"Tap to stop · tối đa 25 giây":mode==="busy"?"Driver is thinking…":speaking?"Driver is speaking…":"Tap to speak";
+    $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);
+    const recording=mode==="recording";
+    const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?"Driver is thinking…":speaking?"Driver is speaking…":"Tap to speak";
+    for(const name of ["mic","helpMic"]){
+      const button=$(name);button.disabled=!(ready||recording);
+      button.classList.toggle("recording",recording);button.textContent=recording?"■":"🎙";
+      button.setAttribute("aria-label",recording?"Stop and send recording":"Start recording");
+    }
+    $("micLabel").textContent=label;$("helpMicLabel").textContent=label;
+    $("meter").hidden=!recording;$("helpMeter").hidden=!recording;
+    if(!recording)setMeter(0);
   }
   function stopPlayback(){
     if(playback){try{playback.onended=null;playback.stop();}catch{} playback=null;}
     if(utterance){try{speechSynthesis.cancel();}catch{}utterance=null;} speaking=false;
   }
   function releaseMic(){
-    clearTimeout(recTimer);recTimer=null;
+    clearTimeout(recTimer);recTimer=null;setMeter(0);
     if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
     for(const node of [source,mute])try{node?.disconnect();}catch{}
     source=mute=null;stream?.getTracks().forEach(t=>t.stop());stream=null;
@@ -93,6 +150,7 @@ export function openRoad(screen, truckSrc) {
   function reset(){
     epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
+    helpKind=null;$("help").hidden=true;$("helpStatus").textContent="";
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
     $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;$("scenic").disabled=false;controls();
   }
@@ -111,7 +169,7 @@ export function openRoad(screen, truckSrc) {
     const route=$("route").value;
     $("scene").dataset.route=route;$("routeLabel").textContent=ROUTES[route];$("speaker").textContent=VOICES[$("voice").value];
     if(truckSrc){$("truck").onload=()=>{$("truck").hidden=false;$("truckEmoji").hidden=true;};$("truck").onerror=()=>{$("truck").hidden=true;$("truckEmoji").hidden=false;};$("truck").src=truckSrc;}
-    picker.hidden=true;trip.hidden=false;$("scene").classList.add("road-running");$("subtitle").setAttribute("aria-pressed","true");$("translate").setAttribute("aria-pressed","false");updateCaptions();controls();
+    picker.hidden=true;trip.hidden=false;$("scene").classList.add("road-running");$("subtitle").setAttribute("aria-pressed","false");updateCaptions();controls();
   }
   async function api(body,e){
     const id=await getRoadIdentity();if(!alive(e))throw Error("Journey ended");
@@ -143,7 +201,7 @@ export function openRoad(screen, truckSrc) {
       utterance=u;u.onend=u.onerror=()=>{if(alive(e)&&utterance===u){utterance=null;speaking=false;controls();}};
       try{speechSynthesis.speak(u);setStatus("Voice: browser fallback"+(voiceDiagnostic?" · "+voiceDiagnostic:""));return;}catch{}
     }
-    speaking=false;setStatus("Không phát được âm thanh. Bấm Replay để thử lại."+(voiceDiagnostic?" · "+voiceDiagnostic:""));controls();
+    speaking=false;setStatus("Không phát được âm thanh. Bấm Repeat để học cách yêu cầu nói lại."+(voiceDiagnostic?" · "+voiceDiagnostic:""));controls();
   }
   async function turn(input){
     if(!active||!ai||mode!=="idle")return;
@@ -170,7 +228,15 @@ export function openRoad(screen, truckSrc) {
       if(!alive(e)||mode!=="micpending"){st.getTracks().forEach(t=>t.stop());return;}
       stream=st;chunks=[];sampleCount=0;source=a.createMediaStreamSource(st);
       processor=a.createScriptProcessor(4096,1,1);mute=a.createGain();mute.gain.value=0;
-      processor.onaudioprocess=ev=>{if(mode!=="recording"||!alive(e))return;const values=new Float32Array(ev.inputBuffer.getChannelData(0));chunks.push(values);sampleCount+=values.length;};
+      processor.onaudioprocess=ev=>{
+        if(mode!=="recording"||!alive(e))return;
+        const values=new Float32Array(ev.inputBuffer.getChannelData(0));chunks.push(values);sampleCount+=values.length;
+        // Same logarithmic RMS mapping as the main IPA recording meter.
+        let sumSq=0;for(const v of values)sumSq+=v*v;
+        const rms=Math.sqrt(sumSq/Math.max(1,values.length));
+        const rmsDb=20*Math.log10(Math.max(rms,1e-10));
+        setMeter(Math.round(Math.max(0,Math.min(100,(rmsDb+65)/59*100))));
+      };
       source.connect(processor);processor.connect(mute);mute.connect(a.destination);mode="recording";controls();setStatus("Listening…");
       recTimer=setTimeout(()=>{if(alive(e)&&mode==="recording")stopRecording();},MAX_SECONDS*1000);
     }catch(err){releaseMic();if(alive(e)){mode="idle";setStatus("Không bật được micro: "+err.message);controls();}}
@@ -181,23 +247,34 @@ export function openRoad(screen, truckSrc) {
     const data=new Float32Array(sampleCount);let pos=0;for(const c of chunks){data.set(c,pos);pos+=c.length;}chunks=[];sampleCount=0;
     if(data.length<rate*.25){setStatus("Đoạn ghi âm quá ngắn. Thử lại nhé.");return;}
     let energy=0;for(const v of data)energy+=v*v;if(Math.sqrt(energy/data.length)<.001){setStatus("Không nghe thấy giọng nói. Thử lại nhé.");return;}
+    if(helpKind)hideHelp();
     void turn({audio:wav(data,rate)});
   }
   $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
     try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
     catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;$("scenic").disabled=false;}}};
   $("scenic").onclick=()=>{ai=false;showTrip();setStatus("Scenic mode · No microphone or AI requests");};
-  $("mic").onclick=()=>mode==="recording"?stopRecording():void startRecording();
-  $("topic").onclick=()=>void turn({topic:true});
-  $("replay").onclick=()=>void playReply(epoch);
+  const toggleMic=()=>mode==="recording"?stopRecording():void startRecording();
+  $("mic").onclick=toggleMic;$("helpMic").onclick=toggleMic;
+  $("topic").onclick=()=>openHelp("topic");
+  $("repeat").onclick=()=>openHelp("repeat");
+  $("helpClose").onclick=cancelHelp;
+  $("help").addEventListener("click",ev=>{if(ev.target===$("help"))cancelHelp();});
+  $("help").addEventListener("keydown",ev=>{
+    if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();cancelHelp();}
+    if(ev.key==="Tab"){
+      const items=[$("helpClose"),$("helpMic")].filter(x=>!x.disabled);
+      if(items.length===1||(ev.shiftKey&&document.activeElement===items[0])||(!ev.shiftKey&&document.activeElement===items.at(-1))){
+        ev.preventDefault();(ev.shiftKey?items.at(-1):items[0])?.focus();
+      }
+    }
+  });
   function updateCaptions(){
-    const cc=$("subtitle").getAttribute("aria-pressed")==="true",vi=$("translate").getAttribute("aria-pressed")==="true";
-    $("reply").hidden=!cc;$("transcript").hidden=!cc;
-    $("translate").disabled=!cc;
-    $("translation").hidden=!cc||!vi||!$("translation").textContent;
+    const cc=$("subtitle").getAttribute("aria-pressed")==="true";
+    $("reply").hidden=false;$("transcript").hidden=false;
+    $("translation").hidden=!cc||!$("translation").textContent;
   }
   $("subtitle").onclick=()=>{const on=$("subtitle").getAttribute("aria-pressed")==="true";$("subtitle").setAttribute("aria-pressed",String(!on));updateCaptions();};
-  $("translate").onclick=()=>{const on=$("translate").getAttribute("aria-pressed")==="true";$("translate").setAttribute("aria-pressed",String(!on));updateCaptions();};
   controls();
 }
 export function closeRoad(){if(current){const c=current;current=null;c.dispose();}}
