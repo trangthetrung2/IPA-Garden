@@ -108,7 +108,7 @@ export function openRoad(screen, truckSrc) {
   }
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
-  let helpKind=null,lastHints=[],busyPhase="thinking",helpTexts=[],lastTranslation="";
+  let helpKind=null,lastHints=[],busyPhase="thinking",helpTexts=[],lastTranslation="",learningPending=false,learningError="",turnSeq=0;
   function setMeter(pct){
     for(const name of ["meterBar","helpMeterBar"])$(name).style.width=pct+"%";
   }
@@ -132,18 +132,18 @@ export function openRoad(screen, truckSrc) {
       const vi=document.createElement("p");vi.className="road-help-vi";vi.textContent=phrase.translation||"";vi.hidden=true;row.append(vi);
       return row;
     });
-    if(!rows.length){const note=document.createElement("p");note.textContent="Chưa có gợi ý cho lượt này. Bạn có thể tự trả lời hoặc thử ở lượt tiếp theo.";rows.push(note);}
+    if(!rows.length){const note=document.createElement("p");note.textContent=kind==="hint"&&learningPending?"Đang tạo 3 gợi ý…":kind==="hint"&&learningError?learningError:"Chưa có gợi ý cho lượt này. Bạn có thể tự trả lời hoặc thử ở lượt tiếp theo.";rows.push(note);}
     $("helpPhrases").replaceChildren(...rows);$("helpStatus").textContent="";$("help").hidden=false;controls();$("helpMic").focus();
   }
   function cancelHelp(){
     if(mode==="recording"||mode==="micpending"){
-      epoch++;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Recording cancelled.");
+      epoch++;request?.abort();request=null;learningPending=false;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Recording cancelled.");updateCaptions();
     }
     hideHelp();controls();
   }
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
-    $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);
+    $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);$("hint").textContent=learningPending?"💡 Hint…":"💡 Hint";
     $("audioRetry").hidden=!(needsTap&&ready&&lastReply);$("subtitle").disabled=!lastReply||mode==="busy"&&busyPhase==="thinking";
     const recording=mode==="recording";
     const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":speaking?"Driver is speaking…":mode==="busy"?(busyPhase==="voice"?"Preparing voice…":busyPhase==="hints"?"Finishing hints…":"Driver is thinking…"):"Tap to speak";
@@ -177,7 +177,7 @@ export function openRoad(screen, truckSrc) {
     if(wasRecording)audioSession("playback");
   }
   function reset(){
-    epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";needsTap=false;
+    epoch++;turnSeq++;request?.abort();request=null;learningPending=false;learningError="";releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";needsTap=false;
     if(sessionChanged)try{navigator.audioSession.type=previousSession||"auto";}catch{}
     sessionChanged=false;
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
@@ -188,7 +188,7 @@ export function openRoad(screen, truckSrc) {
   function dispose(){if(!active)return;reset();active=false;document.removeEventListener("visibilitychange",onVisibility);root.remove();if(placeholder)placeholder.hidden=false;}
   current={dispose};
   function onVisibility(){
-    if(document.hidden&&["recording","micpending"].includes(mode)){epoch++;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Micro đã dừng vì rời màn hình.");controls();}
+    if(document.hidden&&["recording","micpending"].includes(mode)){epoch++;request?.abort();request=null;learningPending=false;updateCaptions();releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Micro đã dừng vì rời màn hình.");controls();}
     else if(document.hidden&&speaking){stopPlayback();needsTap=!!lastReply;setStatus("Âm thanh tạm dừng. Bấm nút loa khi quay lại.");controls();}
   }
   document.addEventListener("visibilitychange",onVisibility);
@@ -294,19 +294,22 @@ export function openRoad(screen, truckSrc) {
   }
   async function turn(input){
     if(!active||!ai||mode!=="idle")return;
-    const e=epoch;mode="busy";busyPhase="thinking";stopPlayback();needsTap=false;controls();setStatus("Driver is thinking…");
+    const e=epoch,seq=++turnSeq;request?.abort();request=null;learningPending=false;learningError="";
+    const currentTurn=()=>alive(e)&&seq===turnSeq;
+    mode="busy";busyPhase="thinking";stopPlayback();needsTap=false;controls();setStatus("Driver is thinking…");
     const began=performance.now();$("latency").textContent="";
     const elapsed=t=>((performance.now()-t)/1000).toFixed(1)+"s";
     const seconds=ms=>typeof ms==="number"&&Number.isFinite(ms)?(ms/1000).toFixed(1)+"s":"";
-    let newReply=false,gotData=false,gotVoice=false,replyTime="",geminiTime="",voiceTime="",audioReady="";
+    let newReply=false,gotData=false,gotVoice=false,released=false,gotLearning=false,replyTime="",geminiTime="",voiceTime="",audioReady="",learningTime="";
+    function releaseTurn(){if(gotData&&gotVoice&&!released){released=true;mode="idle";controls();}}
     function timing(){
-      $("latency").textContent=[replyTime&&"Reply: "+replyTime,geminiTime&&"Gemini: "+geminiTime,voiceTime&&"Voice: "+voiceTime,audioReady&&"Audio ready: "+audioReady].filter(Boolean).join(" · ");
+      $("latency").textContent=[replyTime&&"Reply: "+replyTime,geminiTime&&"Gemini: "+geminiTime,voiceTime&&"Voice: "+voiceTime,audioReady&&"Audio ready: "+audioReady,learningTime&&"Hint + VI: "+learningTime].filter(Boolean).join(" · ");
     }
     function showReply(text){
       if(newReply)return;
       if(typeof text!=="string"||!text.trim())throw Error("AI chưa có câu trả lời.");
       newReply=true;replyTime=elapsed(began);
-      lastReply=text;lastAudio=null;audioProvider="";voiceDiagnostic="";lastHints=[];lastTranslation="";
+      lastReply=text;lastAudio=null;audioProvider="";voiceDiagnostic="";lastHints=[];lastTranslation="";learningPending=true;learningError="";
       $("reply").textContent=text;$("transcript").textContent="";updateCaptions();
       busyPhase="voice";controls();setStatus("Preparing voice…");timing();
     }
@@ -316,12 +319,27 @@ export function openRoad(screen, truckSrc) {
       if(lastReply!==data.reply)throw Error("Câu trả lời streaming không khớp.");
       gotData=true;geminiTime=seconds(data.geminiMs)||elapsed(began);
       $("transcript").textContent=data.transcript?"You: "+data.transcript:"";
-      lastTranslation=typeof data.translation==="string"?data.translation:"";resetTranslation();
+      learningPending=data.learningPending===true;lastTranslation=typeof data.translation==="string"?data.translation:"";resetTranslation();
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
       lastHints=Array.isArray(data.hints)?data.hints.filter(h=>h&&typeof h.text==="string"&&h.text.trim()).slice(0,3):[];
       if(!gotVoice){busyPhase="voice";setStatus("Preparing voice…");}
-      controls();timing();
+      if(!learningPending)gotLearning=true;
+      releaseTurn();controls();timing();
+    }
+    function refreshHint(){
+      if(helpKind!=="hint")return;
+      // Update an open loading popup in place; do not disturb recording or reset its controls.
+      helpTexts=lastHints.slice();const viOn=$("helpVI").getAttribute("aria-pressed")==="true";
+      const rows=helpTexts.map(phrase=>{const row=document.createElement("div");row.className="road-help-phrase";const en=document.createElement("p");en.className="road-help-en";en.textContent=phrase.text;const vi=document.createElement("p");vi.className="road-help-vi";vi.textContent=phrase.translation||"";vi.hidden=!viOn||!vi.textContent;row.append(en,vi);return row;});
+      if(!rows.length){const note=document.createElement("p");note.textContent=learningError||"Chưa có gợi ý cho lượt này.";rows.push(note);}
+      $("helpPhrases").replaceChildren(...rows);$("helpVI").disabled=!helpTexts.length;
+    }
+    function showLearning(data,error=false){
+      gotLearning=true;learningPending=false;learningTime=seconds(data.learningMs);
+      if(error){learningError="Hint/VI: "+(data.error||"Không tạo được gợi ý.");}
+      else{lastTranslation=typeof data.translation==="string"?data.translation:"";lastHints=Array.isArray(data.hints)?data.hints.filter(h=>h&&typeof h.text==="string"&&h.text.trim()).slice(0,3):[];}
+      updateCaptions();refreshHint();controls();timing();
     }
     function showVoice(voice){
       if(gotVoice)return;
@@ -331,32 +349,37 @@ export function openRoad(screen, truckSrc) {
       voiceDiagnostic=typeof voice.diagnostic==="string"?voice.diagnostic.slice(0,80):"";
       if(!lastAudio&&!voiceDiagnostic)voiceDiagnostic="VOICE_NO_AUDIO";
       if(!gotData)busyPhase="hints";
-      timing();
+      releaseTurn();timing();
       // Start playback immediately, even if the translation and hints are still arriving.
       void playReply(e,false,true);
     }
     try{
-      const data=await api({action:"turn",stream:true,route:$("route").value,level:$("level").value,voice:$("voice").value,history:history.slice(-12),...input},e,event=>{
+      const data=await api({action:"turn",stream:true,splitHints:true,route:$("route").value,level:$("level").value,voice:$("voice").value,history:history.slice(-12),...input},e,event=>{
+        if(!currentTurn())return;
         if(event.type==="reply")showReply(event.reply);
         else if(event.type==="data")showData(event);
         else if(event.type==="voice")showVoice(event);
+        else if(event.type==="learning")showLearning(event);
+        else if(event.type==="learningError")showLearning(event,true);
       });
-      if(!alive(e))return;
+      if(!currentTurn())return;
       if(!data.streamed){
         // Compatibility: legacy server or ROAD_STREAMING=false returns the original JSON.
         // Only this path requests a separate voice; never re-submit a failed stream.
         showData(data);
         const voiceBegan=performance.now();let voice;
         try{voice=await api({action:"voice",text:lastReply,voice:$("voice").value},e);}
-        catch(err){if(!alive(e))return;voice={audio:null,provider:"browser",diagnostic:err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR"};}
-        if(!alive(e))return;
+        catch(err){if(!currentTurn())return;voice={audio:null,provider:"browser",diagnostic:err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR"};}
+        if(!currentTurn())return;
         showVoice({...voice,voiceMs:performance.now()-voiceBegan});
       }
       if(!gotData||!gotVoice)throw Error("Road stream chưa hoàn tất.");
-      mode="idle";controls();timing();
+      if(!gotLearning&&learningPending)showLearning({error:"Kết nối kết thúc trước khi nhận Hint."},true);
+      releaseTurn();controls();timing();
     }catch(err){
-      if(!alive(e))return;
-      mode="idle";
+      if(!currentTurn())return;
+      if(released){if(learningPending)showLearning({error:err.message},true);return;}
+      mode="idle";learningPending=false;
       if(newReply&&!gotData)history=[...history,{role:"model",text:lastReply}].slice(-12);
       if(newReply&&!gotVoice)needsTap=true;
       $("latency").textContent=[ $("latency").textContent, "Request failed after "+elapsed(began)].filter(Boolean).join(" · ");
@@ -420,7 +443,7 @@ export function openRoad(screen, truckSrc) {
   function updateCaptions(){
     $("reply").hidden=false;$("transcript").hidden=false;
     const on=$("subtitle").getAttribute("aria-pressed")==="true";
-    $("translation").textContent=lastTranslation||(mode==="busy"?"Đang nhận bản dịch…":"Chưa có bản dịch cho câu này.");
+    $("translation").textContent=lastTranslation||(learningPending?"Đang nhận bản dịch…":learningError||"Chưa có bản dịch cho câu này.");
     $("translation").hidden=!on;
   }
   function resetTranslation(){
