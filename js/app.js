@@ -1375,16 +1375,32 @@ function openMiniGame() {
   const title = titles[currentLocationType];
   if (!title) return;
   if (currentLocationType === "truck" && (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight)) { showToast("Hãy kết thúc lượt ghi âm IPA trước khi vào Road."); return; }
+  closeRoad();
   $("miniGameTitle").textContent = title;
+  $("miniGameBackBtn").textContent = currentLocationType === "truck" ? "← Back" : "← Quay lại";
   $("locationModal").classList.remove("show");
   $("miniGameScreen").hidden = false;
-  if (currentLocationType === "truck") openRoad($("miniGameScreen"), getSelectedItem("truck")?.src);
+  if (currentLocationType === "truck") openRoad($("miniGameScreen"), getSelectedItem("truck")?.src, () => {
+    if ($("miniGameScreen").hidden || currentLocationType !== "truck") return;
+    closeRoad();
+    currentLocationType = "city";
+    $("miniGameTitle").textContent = "City";
+    $("miniGameBackBtn").textContent = "← Quay lại";
+    $("miniGameBackBtn").focus();
+  });
   $("miniGameBackBtn").focus();
 }
 function closeMiniGame() {
   if ($("miniGameScreen").hidden) return;
+  const wasRoad = currentLocationType === "truck";
   closeRoad();
   $("miniGameScreen").hidden = true;
+  $("miniGameBackBtn").textContent = "← Quay lại";
+  if (wasRoad) {
+    $("locationModal").classList.remove("show");
+    $("truckMover").focus();
+    return;
+  }
   if (currentLocationType) {
     openLocationModal(currentLocationType);
     $("locationAssetPreview").focus();
