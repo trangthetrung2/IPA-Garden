@@ -23,3 +23,5 @@
 .road-help-panel{width:min(100%,460px);max-height:calc(100dvh - 32px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:#20332e;border:1px solid #789285;color:#fff;box-shadow:0 12px 40px #0006}
 .road-help-panel header{display:flex;align-items:center;justify-content:space-between;gap:10px}.road-help-panel h3,.road-help-panel p{margin:0}.road-help-panel header button{min-width:44px}
 .road-ipa-note,.road-help-vi{font-size:.78rem;color:#bcd1c2}.road-help-phrases{display:grid;gap:8px}.road-help-phrase{padding:10px;border-radius:10px;background:#142b25}.road-help-phrase p{margin:3px 0}.road-help-en{font-weight:650}.road-help-ipa{font-family:system-ui,sans-serif;font-size:.88rem;color:#c9e4b0;overflow-wrap:anywhere}
+
+.road-translation{white-space:pre-line}

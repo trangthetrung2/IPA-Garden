@@ -4,17 +4,13 @@ const ROUTES = { countryside:"Countryside", coast:"Coast", forest:"Forest", moun
 const VOICES = { jack:"Jack · US", arthur:"Arthur · UK", oliver:"Oliver · AU", emily:"Emily · US" };
 const LANG = { jack:"en-US", arthur:"en-GB", oliver:"en-AU", emily:"en-US" };
 const MAX_SECONDS = 25;
-// Fixed learning examples; IPA is broad General American, independent of driver accent.
+// Fixed English learning examples; translation is on demand.
 const HELP = {
-  repeat: {title:"Repeat",intro:"Đọc một trong các câu sau để nhờ tài xế nói lại.",phrases:[
-    ["Could you repeat that, please?","/kʊd juː rɪˈpiːt ðæt pliːz/","Bạn có thể nhắc lại được không?"],
-    ["Could you say that again?","/kʊd juː seɪ ðæt əˈɡɛn/","Bạn có thể nói lại câu đó không?"],
-    ["Could you speak more slowly, please?","/kʊd juː spiːk mɔːr ˈsloʊli pliːz/","Bạn có thể nói chậm hơn không?"]
+  repeat:{title:"Repeat",intro:"Đọc một trong các câu sau để nhờ tài xế nói lại.",phrases:[
+    "Could you repeat that, please?","Could you say that again?","Could you speak more slowly, please?"
   ]},
-  topic: {title:"Change topic",intro:"Chọn một câu để nói. Với câu đầu, thay dấu … bằng chủ đề bạn muốn.",phrases:[
-    ["Can we talk about …?","/kæn wiː tɔːk əˈbaʊt …/","Mình có thể nói về … được không?"],
-    ["Could we talk about something else?","/kʊd wiː tɔːk əˈbaʊt ˈsʌmθɪŋ ɛls/","Mình nói về chuyện khác được không?"],
-    ["Let's change the topic.","/lɛts tʃeɪndʒ ðə ˈtɑːpɪk/","Mình đổi chủ đề nhé."]
+  topic:{title:"Change topic",intro:"Chọn một câu để nói. Với câu đầu, thay dấu … bằng chủ đề bạn muốn.",phrases:[
+    "Can we talk about …?","Could we talk about something else?","Let's change the topic."
   ]}
 };
 let current = null;
@@ -64,6 +60,7 @@ export function openRoad(screen, truckSrc) {
         <p data-r="reply" class="road-reply" aria-live="polite">Enjoy the view!</p>
         <p data-r="transcript" class="road-transcript"></p>
         <p data-r="translation" class="road-translation" hidden></p>
+        <button data-r="translateExternal" type="button" hidden>Mở Google Translate ↗</button>
         <p data-r="status" class="road-status" role="status"></p>
         <p data-r="latency" class="road-status" aria-label="Request timings"></p>
         <button data-r="audioRetry" type="button" hidden>🔊 Bấm để nghe giọng tài xế</button>
@@ -71,7 +68,7 @@ export function openRoad(screen, truckSrc) {
       </div>
       <div class="road-tools">
         <button data-r="repeat" type="button" disabled>↻ Repeat</button>
-        <button data-r="subtitle" type="button" aria-pressed="false" aria-label="Vietnamese translation">CC</button>
+        <button data-r="subtitle" type="button" aria-pressed="false" aria-label="Vietnamese translation">VI</button>
         <button data-r="hint" type="button" disabled>💡 Hint</button>
         <button data-r="topic" type="button" disabled>Change topic</button>
         <label>Speed <select data-r="speed"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option></select></label>
@@ -83,7 +80,10 @@ export function openRoad(screen, truckSrc) {
     <div class="road-help" data-r="help" hidden>
       <section class="road-help-panel" role="dialog" aria-modal="true" aria-labelledby="roadHelpTitle">
         <header><h3 id="roadHelpTitle" data-r="helpTitle"></h3><button data-r="helpClose" type="button" aria-label="Đóng">✕</button></header>
-        <p data-r="helpIntro"></p><p class="road-ipa-note">IPA · Anh Mỹ</p>
+        <p data-r="helpIntro"></p>
+        <button data-r="helpVI" type="button" aria-pressed="false">VI</button>
+        <p data-r="helpTranslation" class="road-translation" hidden></p>
+        <button data-r="helpExternal" type="button" hidden>Mở Google Translate ↗</button>
         <div class="road-help-phrases" data-r="helpPhrases"></div>
         <button class="road-mic" data-r="helpMic" type="button" aria-label="Start recording">🎙</button>
         <div class="meter-track road-meter" data-r="helpMeter" hidden aria-hidden="true"><div class="meter-bar" data-r="helpMeterBar"></div></div>
@@ -110,13 +110,14 @@ export function openRoad(screen, truckSrc) {
   }
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
-  let helpKind=null, lastHints=[], busyPhase="thinking";
+  let helpKind=null, lastHints=[], busyPhase="thinking", helpTexts=[], translator=null, translatorPending=null, translationVersion=0, helpVersion=0;
+  const translationCache=new Map();
   function setMeter(pct){
     for(const name of ["meterBar","helpMeterBar"])$(name).style.width=pct+"%";
   }
   function hideHelp(){
     const trigger=$({repeat:"repeat",topic:"topic",hint:"hint"}[helpKind]||"topic");
-    helpKind=null;$("help").hidden=true;$("helpStatus").textContent="";
+    helpVersion++;helpKind=null;helpTexts=[];$("help").hidden=true;$("helpStatus").textContent="";
     if(active&&!trigger.disabled)trigger.focus();
   }
   function openHelp(kind){
@@ -125,11 +126,12 @@ export function openRoad(screen, truckSrc) {
     if(!item)return;
     helpKind=kind;
     $("helpTitle").textContent=item.title;$("helpIntro").textContent=item.intro;
-    const rows=item.phrases.map(([phrase,ipa,vi])=>{
+    helpTexts=item.phrases.slice();helpVersion++;
+    $("helpVI").setAttribute("aria-pressed","false");$("helpVI").disabled=!helpTexts.length;
+    $("helpTranslation").hidden=true;$("helpTranslation").textContent="";$("helpExternal").hidden=true;
+    const rows=helpTexts.map(phrase=>{
       const row=document.createElement("div");row.className="road-help-phrase";
-      for(const [cls,value] of [["road-help-en",phrase],["road-help-ipa",ipa],["road-help-vi",vi]]){
-        const p=document.createElement("p");p.className=cls;p.textContent=value;row.append(p);
-      }
+      const p=document.createElement("p");p.className="road-help-en";p.textContent=phrase;row.append(p);
       return row;
     });
     if(!rows.length){const note=document.createElement("p");note.textContent="Chưa có gợi ý cho lượt này. Bạn có thể tự trả lời hoặc thử ở lượt tiếp theo.";rows.push(note);}
@@ -144,7 +146,7 @@ export function openRoad(screen, truckSrc) {
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
     $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);
-    $("audioRetry").hidden=!(needsTap&&ready&&lastReply);
+    $("audioRetry").hidden=!(needsTap&&ready&&lastReply);$("subtitle").disabled=!lastReply||mode==="busy"&&busyPhase==="thinking";
     const recording=mode==="recording";
     const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?(busyPhase==="voice"?"Preparing voice…":"Driver is thinking…"):speaking?"Driver is speaking…":"Tap to speak";
     for(const name of ["mic","helpMic"]){
@@ -181,7 +183,8 @@ export function openRoad(screen, truckSrc) {
     if(sessionChanged)try{navigator.audioSession.type=previousSession||"auto";}catch{}
     sessionChanged=false;
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
-    helpKind=null;lastHints=[];$("latency").textContent="";busyPhase="thinking";$("help").hidden=true;$("helpStatus").textContent="";
+    translationVersion++;helpVersion++;helpKind=null;lastHints=[];helpTexts=[];translationCache.clear();if(translator){try{translator.destroy();}catch{}translator=null;}
+    $("translateExternal").hidden=true;$("helpExternal").hidden=true;$("latency").textContent="";busyPhase="thinking";$("help").hidden=true;$("helpStatus").textContent="";
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
     $("scene").classList.remove("road-running");trip.hidden=true;picker.hidden=false;$("setupStatus").textContent="";$("start").disabled=false;controls();
   }
@@ -276,10 +279,10 @@ export function openRoad(screen, truckSrc) {
       if(!alive(e))return;
       const geminiTime=elapsed(began);
       $("latency").textContent="Gemini request: "+geminiTime;
-      $("transcript").textContent=data.transcript?"You: "+data.transcript:"";$("translation").textContent=data.translation||"";updateCaptions();
+      $("transcript").textContent=data.transcript?"You: "+data.transcript:"";resetTranslation();
       if(data.transcript)history.push({role:"user",text:data.transcript});else if(input.topic)history.push({role:"user",text:"Let's change the topic."});
       history.push({role:"model",text:data.reply});history=history.slice(-12);
-      lastHints=Array.isArray(data.hints)?data.hints.slice(0,3).filter(h=>h&&[h.text,h.ipa,h.translation].every(v=>typeof v==="string"&&v.trim())).map(h=>[h.text,h.ipa,h.translation]):[];
+      lastHints=Array.isArray(data.hints)?data.hints.filter(h=>typeof h==="string"&&h.trim()).slice(0,3):[];
       lastReply=data.reply;lastAudio=null;audioProvider="";voiceDiagnostic="";$("reply").textContent=lastReply;
       busyPhase="voice";controls();setStatus("Preparing voice…");
       const voiceBegan=performance.now();
@@ -342,11 +345,60 @@ export function openRoad(screen, truckSrc) {
     }
   });
   function updateCaptions(){
-    const cc=$("subtitle").getAttribute("aria-pressed")==="true";
     $("reply").hidden=false;$("transcript").hidden=false;
-    $("translation").hidden=!cc||!$("translation").textContent;
+    if($("subtitle").getAttribute("aria-pressed")!=="true"){$("translation").hidden=true;$("translateExternal").hidden=true;}
   }
-  $("subtitle").onclick=()=>{const on=$("subtitle").getAttribute("aria-pressed")==="true";$("subtitle").setAttribute("aria-pressed",String(!on));updateCaptions();};
+  function resetTranslation(){
+    translationVersion++;$("subtitle").setAttribute("aria-pressed","false");
+    $("translation").textContent="";updateCaptions();
+  }
+  async function getTranslator(){
+    if(translator)return translator;
+    if(translatorPending)return translatorPending;
+    if(!window.Translator?.create)throw Error("UNSUPPORTED");
+    // Start create directly in the click path so model download can receive user activation.
+    const e=epoch;
+    translatorPending=window.Translator.create({sourceLanguage:"en",targetLanguage:"vi"}).then(t=>{
+      if(!alive(e)){try{t.destroy();}catch{}throw Error("CANCELLED");}
+      translator=t;return t;
+    }).finally(()=>{translatorPending=null;});
+    return translatorPending;
+  }
+  async function translateText(text){
+    if(translationCache.has(text))return translationCache.get(text);
+    const t=await getTranslator();const result=await t.translate(text);
+    if(!active)throw Error("CANCELLED");
+    if(translationCache.size>=60)translationCache.delete(translationCache.keys().next().value);
+    translationCache.set(text,result);return result;
+  }
+  function externalTranslation(text){
+    if(!text)return;
+    window.open("https://translate.google.com/?sl=en&tl=vi&text="+encodeURIComponent(text)+"&op=translate","_blank","noopener,noreferrer");
+  }
+  async function toggleTranslation(help=false){
+    const button=$(help?"helpVI":"subtitle"),out=$(help?"helpTranslation":"translation"),external=$(help?"helpExternal":"translateExternal");
+    const version=help?++helpVersion:++translationVersion;
+    const valid=()=>active&&version===(help?helpVersion:translationVersion)&&(!help||!!helpKind);
+    const on=button.getAttribute("aria-pressed")==="true";
+    button.setAttribute("aria-pressed",String(!on));external.hidden=true;
+    if(on){out.hidden=true;return;}
+    const texts=help?helpTexts.slice():[lastReply];
+    if(!texts.length||!texts[0]){button.setAttribute("aria-pressed","false");return;}
+    out.hidden=false;out.textContent="Đang dịch… (lần đầu có thể tải gói ngôn ngữ)";
+    try{
+      const translated=await Promise.all(texts.map(translateText));
+      if(valid())out.textContent=translated.map((s,i)=>help?(i+1)+". "+s:s).join("\n");
+    }catch{
+      if(valid()){
+        out.textContent="Trình duyệt chưa hỗ trợ dịch tại chỗ hoặc chưa tải được gói dịch. Bạn có thể mở Google Translate (gửi văn bản tiếng Anh sang Google).";
+        external.hidden=false;
+      }
+    }
+  }
+  $("subtitle").onclick=()=>void toggleTranslation();
+  $("helpVI").onclick=()=>void toggleTranslation(true);
+  $("translateExternal").onclick=()=>externalTranslation(lastReply);
+  $("helpExternal").onclick=()=>externalTranslation(helpTexts.join("\n"));
   controls();
 }
 export function closeRoad(){if(current){const c=current;current=null;c.dispose();}}
