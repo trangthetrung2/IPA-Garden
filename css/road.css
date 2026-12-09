@@ -35,3 +35,10 @@
 .road-driver-status{font-size:.78rem;color:#bcd1c2;margin:4px 0}
 .road-city-button,.road-scene{flex-shrink:0}
 @media(max-height:650px){.road-ui{gap:8px}.road-scene{height:clamp(100px,27dvh,180px);min-height:100px}}
+
+.road-example-label{font-size:.76rem;color:#bcd1c2;font-weight:600}
+.road-example{padding:5px 8px;border-left:2px solid #78928566;color:#d5e5d9;font-size:.86rem;line-height:1.35}
+.road-driver-heard{margin:6px 0;font-size:.85rem;color:#bcd1c2;overflow-wrap:anywhere}
+.road-driver-heard:empty{display:none}
+.road-driver-mic{font:inherit;font-size:.9rem;min-height:44px;border-radius:10px;border:1px solid #8cc2a8;background:#397d64;color:#fff;width:100%;margin-top:8px;cursor:pointer;touch-action:manipulation}
+.road-driver-mic:disabled{opacity:.6;cursor:default}
