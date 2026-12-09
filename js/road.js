@@ -1,4 +1,5 @@
 import { getRoadIdentity } from "./account.js";
+import { pickGreeting } from "./road-greetings.js";
 
 const ROUTES = { countryside:"Countryside", coast:"Coast", forest:"Forest", mountain:"Mountain" };
 const VOICES = { jack:"Jack · US", arthur:"Arthur · UK", oliver:"Oliver · AU", emily:"Emily · US" };
@@ -14,6 +15,25 @@ const HELP = {
   ]}
 };
 let current = null;
+// Only fixed, non-personal greeting audio is cached. Never cache conversation recordings or replies.
+const greetingAudio=new Map(), GREETING_CACHE="ipa-road-opening-v1";
+function greetingCacheURL(key){return new URL("./__road_opening_cache__/"+encodeURIComponent(key),document.baseURI).href;}
+function rememberGreeting(key,value){greetingAudio.set(key,value);if(greetingAudio.size>80)greetingAudio.delete(greetingAudio.keys().next().value);}
+async function loadGreetingAudio(key){
+  if(greetingAudio.has(key))return greetingAudio.get(key);
+  try{
+    if(!("caches" in window))return null;
+    const cache=await caches.open(GREETING_CACHE),res=await cache.match(greetingCacheURL(key));if(!res)return null;
+    const value=await res.json();
+    if(value?.provider!=="Azure Neural TTS"||typeof value.audio!=="string"||!value.audio||value.audio.length>300000)return null;
+    rememberGreeting(key,value);return value;
+  }catch{return null;}
+}
+function saveGreetingAudio(key,value){
+  if(value?.provider!=="Azure Neural TTS"||typeof value.audio!=="string"||!value.audio||value.audio.length>300000)return;
+  const clip={audio:value.audio,provider:value.provider};rememberGreeting(key,clip);
+  if("caches" in window)void (async()=>{try{const cache=await caches.open(GREETING_CACHE);await cache.put(greetingCacheURL(key),new Response(JSON.stringify(clip),{headers:{"Content-Type":"application/json"}}));}catch{}})();
+}
 
 function wav(samples, sourceRate) {
   const rate = 16000, n = Math.floor(samples.length * rate / sourceRate);
@@ -420,9 +440,41 @@ export function openRoad(screen, truckSrc) {
     if(helpKind)hideHelp();
     void turn({audio:wav(data,rate)});
   }
+  async function opening(e,greeting,voice){
+    if(!alive(e))return;
+    // Install the real opening line as conversation history so the first AI reply
+    // understands what the player is answering, including repeat requests.
+    history=[{role:"model",text:greeting.reply}];
+    lastReply=greeting.reply;lastTranslation=greeting.translation;lastHints=greeting.hints;
+    lastAudio=null;audioProvider="";voiceDiagnostic="";learningPending=false;learningError="";needsTap=false;
+    mode="busy";busyPhase="voice";
+    $("reply").textContent=lastReply;$("transcript").textContent="";updateCaptions();controls();
+    $("latency").textContent="Opening: local · Gemini: 0 requests";
+    setStatus("Preparing voice…");
+    const key=voice+":"+greeting.id, began=performance.now();
+    let result=null,cached=false;
+    try{result=await deadline(loadGreetingAudio(key),350,"GREETING_CACHE_TIMEOUT");}catch{}
+    if(!alive(e))return;
+    if(result)cached=true;
+    else{
+      try{result=await api({action:"voice",text:greeting.reply,voice},e);}
+      catch(err){if(!alive(e))return;result={audio:null,provider:"browser",diagnostic:err?.name==="AbortError"?"VOICE_API_TIMEOUT":"VOICE_API_ERROR"};}
+      if(!alive(e))return;
+      saveGreetingAudio(key,result);
+    }
+    lastAudio=result?.audio||null;audioProvider=result?.provider||"browser";voiceDiagnostic=result?.diagnostic||"";
+    if(!lastAudio&&!voiceDiagnostic)voiceDiagnostic="VOICE_NO_AUDIO";
+    $("latency").textContent="Opening: local · Gemini: 0 requests · Voice: "+(cached?"cached":((performance.now()-began)/1000).toFixed(1)+"s");
+    mode="idle";void playReply(e);
+  }
   $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
-    try{audioSession("playback");try{await ensureAudio();}catch{}if(!alive(e))return;identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
-    catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;}}};
+    try{
+      const greeting=pickGreeting($("level").value),voice=$("voice").value;
+      audioSession("playback");void ensureAudio().catch(()=>{});
+      identity=await getRoadIdentity();if(!alive(e))return;
+      ai=true;showTrip();void opening(e,greeting,voice);
+    }catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;}}
+  };
   const toggleMic=()=>mode==="recording"?stopRecording():void startRecording();
   $("mic").onclick=toggleMic;$("helpMic").onclick=toggleMic;
   $("topic").onclick=()=>openHelp("topic");
