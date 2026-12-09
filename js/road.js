@@ -1,4 +1,6 @@
-// Road is animation-only: no microphone, speech, or conversation API.
+// Road animation and experimental Driver.
+import { getRoadIdentity } from "./account.js";
+import { createDriver } from "./road-driver.js";
 let current = null;
 
 export function openRoad(screen, truckSrc, onCity = () => {}) {
@@ -17,12 +19,14 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
         <span aria-hidden="true">🚚</span><img alt="Truck" hidden>
       </div>
     </div>
+    <div class="road-driver-slot"></div>
     <button class="road-city-button btn" type="button" disabled>To the city →</button>
   `;
   const truck = root.querySelector(".road-truck");
   const image = truck.querySelector("img");
   const fallback = truck.querySelector("span");
-  const button = root.querySelector("button");
+  const button = root.querySelector(".road-city-button");
+  const driver = createDriver(root.querySelector(".road-driver-slot"), getRoadIdentity);
   let active = true, phase = "arriving", timer = 0, driftTimer = 0;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function scheduleDrift() {
@@ -62,6 +66,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     phase = "departing";
     button.disabled = true;
     clearTimeout(driftTimer);
+    driver.dispose();
     // Begin departure at the actual interpolated position, not at a fixed midpoint.
     truck.style.setProperty("--road-depart-start", getComputedStyle(truck).left);
     truck.classList.remove("road-cruising");
@@ -83,11 +88,13 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     active = false;
     clearTimeout(timer);
     clearTimeout(driftTimer);
+    driver.dispose();
     truck.removeEventListener("animationend", finishAnimation);
     root.remove();
     if (placeholder) placeholder.hidden = false;
   };
   screen.append(root);
+  driver.start();
   if (reduced) arrived();
   else timer = window.setTimeout(arrived, 1750);
 }

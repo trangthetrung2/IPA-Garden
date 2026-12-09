@@ -23,3 +23,15 @@
 .road-city-button{min-width:160px;min-height:44px;padding:10px 20px;color:#fff;background:#397d64;border:1px solid #8cc2a8;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .road-city-button:disabled{opacity:.55;cursor:default}
 @media(prefers-reduced-motion:reduce){.road-running .road-hills,.road-running .road-trees,.road-running .road-ground,.road-truck.road-arriving,.road-truck.road-departing{animation:none}.road-truck.road-cruising{transition:none}}
+
+/* Driver experiment, without changing the existing truck movement. */
+.road-driver-slot{width:100%;min-height:0;overflow:auto;overscroll-behavior:contain}
+.road-driver{background:#20332e;border-radius:14px;padding:12px;color:#f5f7f0}
+.road-driver [hidden]{display:none!important}
+.road-driver>strong{font-size:.85rem;color:#bcd1c2}
+.road-driver-line{font-size:1rem;font-weight:600;line-height:1.4;margin:8px 0}
+.road-driver-choices{display:grid;gap:6px}
+.road-driver-choices button,.road-driver-replay{font:inherit;font-size:.88rem;min-height:40px;padding:8px 12px;border-radius:9px;background:#28463b;color:#fff;border:1px solid #78928566;text-align:left;cursor:pointer;touch-action:manipulation}
+.road-driver-status{font-size:.78rem;color:#bcd1c2;margin:4px 0}
+.road-city-button,.road-scene{flex-shrink:0}
+@media(max-height:650px){.road-ui{gap:8px}.road-scene{height:clamp(100px,27dvh,180px);min-height:100px}}
