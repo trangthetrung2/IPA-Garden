@@ -51,6 +51,7 @@ import {
 } from "./shop.js";
 
 import { initAccount, renderRecords } from "./account.js";
+import { openRoad, closeRoad } from "./road.js";
 
 const gridEl = $("phonemeGrid");
 
@@ -1348,16 +1349,19 @@ $("locationModal").addEventListener("click", (e) => {
 
 // Open the location's future mini game by tapping its equipped image.
 function openMiniGame() {
-  const titles = {farm:"Farm",truck:"Truck",city:"City"};
+  const titles = {farm:"Farm",truck:"Road",city:"City"};
   const title = titles[currentLocationType];
   if (!title) return;
+  if (currentLocationType === "truck" && (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight)) { showToast("Hãy kết thúc lượt ghi âm IPA trước khi vào Road."); return; }
   $("miniGameTitle").textContent = title;
   $("locationModal").classList.remove("show");
   $("miniGameScreen").hidden = false;
+  if (currentLocationType === "truck") openRoad($("miniGameScreen"), getSelectedItem("truck")?.src);
   $("miniGameBackBtn").focus();
 }
 function closeMiniGame() {
   if ($("miniGameScreen").hidden) return;
+  closeRoad();
   $("miniGameScreen").hidden = true;
   if (currentLocationType) {
     openLocationModal(currentLocationType);

@@ -33,6 +33,10 @@ const safeNickname = n => typeof n === "string" && n.trim().length > 0 && n.trim
 let loginInProgress = false, switching = false, syncInFlight = null, syncConflict = false;
 const sameSnapshot = (x,y) => !!x && !!y && keys.every(k => x[k] === y[k]);
 const accountReady = () => !!user && activeScope === user.uid && auth?.currentUser?.uid === user.uid && !switching;
+export async function getRoadIdentity() {
+  if (!accountReady()) throw Error("Đăng nhập Google để sử dụng Road.");
+  return { token: await auth.currentUser.getIdToken(), uid: auth.currentUser.uid };
+}
 const configured = Boolean(FIREBASE_CONFIG?.apiKey && FIREBASE_CONFIG?.projectId && FIREBASE_CONFIG?.authDomain && FIREBASE_CONFIG?.appId);
 const num = v => Number.isSafeInteger(v) && v >= 0 ? v : 0;
 // Public records are historical maxima, never daily balances. Import only
