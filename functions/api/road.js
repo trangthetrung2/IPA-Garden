@@ -67,7 +67,11 @@ async function turn(b,env){
     if(previous?.role===entry.role)previous.parts.push(...entry.parts);else contents.push(entry);
   }
   const res=await timed("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents,generationConfig:{responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:{transcript:{type:"STRING"},reply:{type:"STRING"},translation:{type:"STRING"},hints:{type:"ARRAY",items:{type:"OBJECT",properties:{text:{type:"STRING"},ipa:{type:"STRING"},translation:{type:"STRING"}},required:["text","ipa","translation"]}}},required:["transcript","reply","translation","hints"]},maxOutputTokens:2048,...(model.startsWith("gemini-3.")?{thinkingConfig:{thinkingLevel:"MINIMAL"}}:{})}})},25000);
-  if(!res.ok)throw fail(res.status===429?"Gemini đã hết hạn mức hoặc gọi quá nhanh.":"Gemini không trả lời được ("+res.status+").",res.status===429?429:502);
+  if(!res.ok){
+    const slot=keys.indexOf(apiKey)+1;
+    const label=res.status===403?"Gemini từ chối quyền truy cập":res.status===503?"Gemini tạm thời không khả dụng":res.status===429?"Gemini đã hết hạn mức hoặc gọi quá nhanh":"Gemini không trả lời được";
+    throw fail(label+" (HTTP "+res.status+", Key "+slot+"/"+keys.length+").",res.status===429?429:502);
+  }
   const data=await res.json();let obj;
   try{obj=JSON.parse(data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||"").join("")||"");}catch{throw fail("AI trả về dữ liệu không hợp lệ, hãy thử lại.",502);}
   const reply=clean(obj?.reply,300);if(!reply)throw fail("AI chưa có câu trả lời.",502);

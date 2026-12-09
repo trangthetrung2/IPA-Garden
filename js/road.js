@@ -11,8 +11,10 @@ const HELP = {
     ["Could you say that again?","/kʊd juː seɪ ðæt əˈɡɛn/","Bạn có thể nói lại câu đó không?"],
     ["Could you speak more slowly, please?","/kʊd juː spiːk mɔːr ˈsloʊli pliːz/","Bạn có thể nói chậm hơn không?"]
   ]},
-  topic: {title:"Change topic",intro:"Thay dấu … bằng chủ đề bất kỳ ông muốn nói, rồi đọc cả câu.",phrases:[
-    ["Can we talk about …?","/kæn wiː tɔːk əˈbaʊt …/","Mình có thể nói về … được không?"]
+  topic: {title:"Change topic",intro:"Chọn một câu để nói. Với câu đầu, thay dấu … bằng chủ đề bạn muốn.",phrases:[
+    ["Can we talk about …?","/kæn wiː tɔːk əˈbaʊt …/","Mình có thể nói về … được không?"],
+    ["Could we talk about something else?","/kʊd wiː tɔːk əˈbaʊt ˈsʌmθɪŋ ɛls/","Mình nói về chuyện khác được không?"],
+    ["Let's change the topic.","/lɛts tʃeɪndʒ ðə ˈtɑːpɪk/","Mình đổi chủ đề nhé."]
   ]}
 };
 let current = null;
@@ -64,6 +66,8 @@ export function openRoad(screen, truckSrc) {
         <p data-r="transcript" class="road-transcript"></p>
         <p data-r="translation" class="road-translation" hidden></p>
         <p data-r="status" class="road-status" role="status"></p>
+        <button data-r="audioRetry" type="button" hidden>🔊 Bấm để nghe giọng tài xế</button>
+        <audio data-r="audioPlayer" preload="auto" playsinline hidden></audio>
       </div>
       <div class="road-tools">
         <button data-r="repeat" type="button" disabled>↻ Repeat</button>
@@ -92,6 +96,18 @@ export function openRoad(screen, truckSrc) {
   const picker=root.querySelector(".road-picker"), trip=root.querySelector(".road-trip");
   let active=true, ai=false, epoch=0, mode="idle", history=[], lastReply="", lastAudio=null, audioProvider="", voiceDiagnostic="", identity=null;
   let ctx=null, stream=null, source=null, processor=null, mute=null, chunks=[], sampleCount=0, recTimer=null, playback=null, request=null, speaking=false, utterance=null;
+  const media=$("audioPlayer");
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  let mediaUrl=null,voiceTimer=null,playSeq=0,needsTap=false,previousSession=null,sessionChanged=false;
+  function audioSession(type){
+    try{if(navigator.audioSession){
+      if(!sessionChanged){previousSession=navigator.audioSession.type;sessionChanged=true;}
+      navigator.audioSession.type=type;
+    }}catch{}
+  }
+  function deadline(p,ms,message){
+    let timer;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]).finally(()=>clearTimeout(timer));
+  }
   const alive=e=>active&&epoch===e;
   const setStatus=s=>{if(active){$("status").textContent=s;$("helpStatus").textContent=s;}};
   let helpKind=null, lastHints=[];
@@ -128,6 +144,7 @@ export function openRoad(screen, truckSrc) {
   function controls(){
     const ready=active&&ai&&mode==="idle"&&!speaking;
     $("topic").disabled=!ready;$("repeat").disabled=!(ready&&lastReply);$("hint").disabled=!(ready&&lastReply);
+    $("audioRetry").hidden=!(needsTap&&ready&&lastReply);
     const recording=mode==="recording";
     const label=recording?"Tap to stop · tối đa 25 giây":mode==="micpending"?"Opening microphone…":mode==="busy"?"Driver is thinking…":speaking?"Driver is speaking…":"Tap to speak";
     for(const name of ["mic","helpMic"]){
@@ -139,18 +156,30 @@ export function openRoad(screen, truckSrc) {
     $("meter").hidden=!recording;$("helpMeter").hidden=!recording;
     if(!recording)setMeter(0);
   }
+  function clearMedia(){
+    media.onended=media.onerror=media.onplaying=null;
+    try{media.pause();media.removeAttribute("src");media.load();}catch{}
+    if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl=null;}
+  }
   function stopPlayback(){
+    playSeq++;clearTimeout(voiceTimer);voiceTimer=null;
     if(playback){try{playback.onended=null;playback.stop();}catch{} playback=null;}
-    if(utterance){try{speechSynthesis.cancel();}catch{}utterance=null;} speaking=false;
+    clearMedia();
+    if(utterance){const old=utterance;utterance=null;old.onstart=old.onend=old.onerror=null;try{speechSynthesis.cancel();}catch{}}
+    speaking=false;
   }
   function releaseMic(){
     clearTimeout(recTimer);recTimer=null;setMeter(0);
     if(processor){processor.onaudioprocess=null;try{processor.disconnect();}catch{}processor=null;}
     for(const node of [source,mute])try{node?.disconnect();}catch{}
+    const wasRecording=!!stream||mode==="micpending"||mode==="recording";
     source=mute=null;stream?.getTracks().forEach(t=>t.stop());stream=null;
+    if(wasRecording)audioSession("playback");
   }
   function reset(){
-    epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";
+    epoch++;request?.abort();request=null;releaseMic();stopPlayback();chunks=[];sampleCount=0;history=[];lastReply="";lastAudio=null;audioProvider="";voiceDiagnostic="";identity=null;ai=false;mode="idle";needsTap=false;
+    if(sessionChanged)try{navigator.audioSession.type=previousSession||"auto";}catch{}
+    sessionChanged=false;
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
     helpKind=null;lastHints=[];$("help").hidden=true;$("helpStatus").textContent="";
     $("reply").textContent="Enjoy the view!";$("transcript").textContent="";$("translation").textContent="";$("translation").hidden=true;
@@ -158,14 +187,17 @@ export function openRoad(screen, truckSrc) {
   }
   function dispose(){if(!active)return;reset();active=false;document.removeEventListener("visibilitychange",onVisibility);root.remove();if(placeholder)placeholder.hidden=false;}
   current={dispose};
-  function onVisibility(){if(document.hidden&&["recording","micpending"].includes(mode)){epoch++;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Micro đã dừng vì rời màn hình.");controls();}}
+  function onVisibility(){
+    if(document.hidden&&["recording","micpending"].includes(mode)){epoch++;releaseMic();chunks=[];sampleCount=0;mode="idle";setStatus("Micro đã dừng vì rời màn hình.");controls();}
+    else if(document.hidden&&speaking){stopPlayback();needsTap=!!lastReply;setStatus("Âm thanh tạm dừng. Bấm nút loa khi quay lại.");controls();}
+  }
   document.addEventListener("visibilitychange",onVisibility);
   async function ensureAudio(){
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio)throw Error("Thiết bị không hỗ trợ Web Audio.");
     if(!ctx||ctx.state==="closed")ctx=new Audio();
-    if(ctx.state!=="running")await ctx.resume();
-    return ctx;
+    const a=ctx;if(a.state!=="running")await deadline(a.resume(),2500,"AUDIO_CONTEXT_RESUME_TIMEOUT");
+    if(a.state!=="running")throw Error("AUDIO_CONTEXT_NOT_RUNNING");return a;
   }
   function showTrip(){
     const route=$("route").value;
@@ -185,29 +217,58 @@ export function openRoad(screen, truckSrc) {
       if(!data)throw Error("Phản hồi API không hợp lệ.");return data;
     }finally{clearTimeout(timer);if(request===ac)request=null;}
   }
-  async function playReply(e){
-    if(!alive(e)||!lastReply)return;
-    stopPlayback();speaking=true;controls();
+  async function playReply(e,manual=false){
+    if(!alive(e)||!lastReply||mode!=="idle")return;
+    stopPlayback();needsTap=false;audioSession("playback");
+    const seq=playSeq,valid=()=>alive(e)&&seq===playSeq;
+    const report=label=>setStatus("Voice: "+label+(voiceDiagnostic?" · "+voiceDiagnostic:""));
+    function finish(){if(!valid())return;clearTimeout(voiceTimer);voiceTimer=null;speaking=false;controls();}
+    function blocked(reason){
+      if(!valid())return;stopPlayback();needsTap=true;
+      setStatus("Không phát được âm thanh · "+reason+" · Bấm nút loa để nghe.");controls();
+    }
+    if(document.hidden){needsTap=true;setStatus("Bấm nút loa để nghe khi quay lại.");controls();return;}
+    speaking=true;controls();
+    const speed=Number($("speed").value);
     if(lastAudio){
+      if(mobile||manual){
+        try{
+          const bytes=Uint8Array.from(atob(lastAudio),c=>c.charCodeAt(0));
+          mediaUrl=URL.createObjectURL(new Blob([bytes],{type:"audio/mpeg"}));
+          media.src=mediaUrl;media.playbackRate=speed;media.muted=false;media.volume=1;
+          media.onended=finish;media.onerror=()=>blocked("MEDIA_ERROR");media.onplaying=()=>{if(valid())report(audioProvider);};
+          await deadline(media.play(),5000,"MEDIA_START_TIMEOUT");
+          if(!valid())return;report(audioProvider);
+          if(speaking)voiceTimer=setTimeout(()=>blocked("MEDIA_PLAYBACK_TIMEOUT"),120000);
+          return;
+        }catch(err){if(!valid())return;blocked(err?.name==="NotAllowedError"?"AUTOPLAY_BLOCKED":err?.message==="MEDIA_START_TIMEOUT"?"MEDIA_START_TIMEOUT":"MEDIA_PLAYBACK_ERROR");return;}
+      }
       try{
-        const a=await ensureAudio();if(!alive(e))return;
+        const a=await ensureAudio();if(!valid())return;
         const bytes=Uint8Array.from(atob(lastAudio),c=>c.charCodeAt(0));
-        const buffer=await a.decodeAudioData(bytes.buffer);if(!alive(e))return;
-        const node=a.createBufferSource();node.buffer=buffer;node.playbackRate.value=Number($("speed").value);node.connect(a.destination);playback=node;
-        node.onended=()=>{if(alive(e)&&playback===node){playback=null;speaking=false;controls();}};node.start();setStatus("Voice: "+audioProvider+(voiceDiagnostic?" · "+voiceDiagnostic:""));return;
-      }catch{if(!alive(e))return;voiceDiagnostic="AUDIO_PLAYBACK_ERROR"+(audioProvider?" ("+audioProvider+")":"");}
+        const buffer=await deadline(a.decodeAudioData(bytes.buffer),5000,"AUDIO_DECODE_TIMEOUT");if(!valid())return;
+        if(a.state!=="running")throw Error("AUDIO_CONTEXT_NOT_RUNNING");
+        const node=a.createBufferSource();node.buffer=buffer;node.playbackRate.value=speed;node.connect(a.destination);playback=node;
+        node.onended=()=>{if(valid()&&playback===node){playback=null;finish();}};node.start();report(audioProvider);
+        voiceTimer=setTimeout(()=>blocked("AUDIO_PLAYBACK_TIMEOUT"),Math.max(5000,buffer.duration/speed*1000+4000));return;
+      }catch{if(valid())blocked("AUDIO_PLAYBACK_ERROR");return;}
     }
     if("speechSynthesis" in window){
-      const u=new SpeechSynthesisUtterance(lastReply);u.lang=LANG[$("voice").value];u.rate=Number($("speed").value);
-      const available=speechSynthesis.getVoices();u.voice=available.find(v=>v.lang===u.lang)||available.find(v=>v.lang.startsWith("en"))||null;
-      utterance=u;u.onend=u.onerror=()=>{if(alive(e)&&utterance===u){utterance=null;speaking=false;controls();}};
-      try{speechSynthesis.speak(u);setStatus("Voice: browser fallback"+(voiceDiagnostic?" · "+voiceDiagnostic:""));return;}catch{}
+      try{
+        const u=new SpeechSynthesisUtterance(lastReply);u.lang=LANG[$("voice").value];u.rate=speed;u.volume=1;
+        const available=speechSynthesis.getVoices();u.voice=available.find(v=>v.lang===u.lang)||available.find(v=>v.lang.startsWith("en"))||null;
+        utterance=u;u.onstart=()=>{if(valid()){clearTimeout(voiceTimer);report("browser fallback");voiceTimer=setTimeout(()=>blocked("BROWSER_VOICE_TIMEOUT"),120000);}};
+        u.onend=()=>{if(valid()&&utterance===u){utterance=null;finish();}};
+        u.onerror=()=>blocked("BROWSER_VOICE_ERROR");
+        voiceTimer=setTimeout(()=>blocked("BROWSER_VOICE_NOT_STARTED"),4000);
+        speechSynthesis.speak(u);return;
+      }catch{}
     }
-    speaking=false;setStatus("Không phát được âm thanh. Bấm Repeat để học cách yêu cầu nói lại."+(voiceDiagnostic?" · "+voiceDiagnostic:""));controls();
+    blocked("NO_AUDIO");
   }
   async function turn(input){
     if(!active||!ai||mode!=="idle")return;
-    const e=epoch;mode="busy";stopPlayback();controls();setStatus("Driver is thinking…");
+    const e=epoch;mode="busy";stopPlayback();needsTap=false;controls();setStatus("Driver is thinking…");
     try{
       const data=await api({action:"turn",route:$("route").value,level:$("level").value,voice:$("voice").value,history:history.slice(-12),...input},e);
       if(!alive(e))return;
@@ -225,6 +286,7 @@ export function openRoad(screen, truckSrc) {
     if(mode!=="idle"||!ai||speaking)return;
     const e=epoch;mode="micpending";controls();setStatus("Đang xin quyền micro…");
     try{
+      audioSession("play-and-record");
       const a=await ensureAudio();if(!alive(e)||mode!=="micpending")return;
       if(!navigator.mediaDevices?.getUserMedia)throw Error("Micro cần HTTPS và trình duyệt hỗ trợ.");
       const st=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
@@ -254,7 +316,7 @@ export function openRoad(screen, truckSrc) {
     void turn({audio:wav(data,rate)});
   }
   $("start").onclick=async()=>{if($("start").disabled)return;const e=epoch;$("start").disabled=true;$("scenic").disabled=true;$("setupStatus").textContent="Đang kiểm tra tài khoản…";
-    try{await ensureAudio();identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
+    try{audioSession("playback");try{await ensureAudio();}catch{}if(!alive(e))return;identity=await getRoadIdentity();if(!alive(e))return;ai=true;showTrip();void turn({start:true});}
     catch(err){if(alive(e)){$("setupStatus").textContent=err.message;$("start").disabled=false;$("scenic").disabled=false;}}};
   $("scenic").onclick=()=>{ai=false;showTrip();setStatus("Scenic mode · No microphone or AI requests");};
   const toggleMic=()=>mode==="recording"?stopRecording():void startRecording();
@@ -262,6 +324,7 @@ export function openRoad(screen, truckSrc) {
   $("topic").onclick=()=>openHelp("topic");
   $("hint").onclick=()=>openHelp("hint");
   $("repeat").onclick=()=>openHelp("repeat");
+  $("audioRetry").onclick=()=>void playReply(epoch,true);
   $("helpClose").onclick=cancelHelp;
   $("help").addEventListener("click",ev=>{if(ev.target===$("help"))cancelHelp();});
   $("help").addEventListener("keydown",ev=>{
