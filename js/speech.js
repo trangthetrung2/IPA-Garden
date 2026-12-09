@@ -358,24 +358,7 @@ function blobToBase64(blob) {
   });
 }
 
-// First-use consent is part of the recording button itself; no extra popup.
-const VOICE_CONSENT_KEY = "ipa_voice_consent_v1";
-const VOICE_POLICY_VERSION = "2026-12-08-v1.1";
-let voiceConsentSession = false;
-function hasVoiceConsent() {
-  if (voiceConsentSession) return true;
-  try { return JSON.parse(localStorage.getItem(VOICE_CONSENT_KEY) || "null")?.version === VOICE_POLICY_VERSION; } catch { return false; }
-}
-function requestVoiceConsent() {
-  if (hasVoiceConsent()) return true;
-  // The initial recording button explicitly describes the consent and is activated by the user.
-  voiceConsentSession = true;
-  try { localStorage.setItem(VOICE_CONSENT_KEY,JSON.stringify({version:VOICE_POLICY_VERSION,at:new Date().toISOString()})); } catch {}
-  return true;
-}
-
 export async function gradeWithAI(audioBlob, target) {
-  if (!hasVoiceConsent()) throw Error("Bạn chưa đồng ý xử lý giọng nói.");
   const audioBase64 = await blobToBase64(audioBlob);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -491,10 +474,7 @@ export function updateRecordButton(recording) {
   btn.disabled = !target || (!recording && Boolean(busy || state.isHarvestReturning || state.isSwiping));
   label.textContent = recording ? "Dừng & chấm"
     : state.recordingPending ? "Đang mở micro..."
-    : busy ? "Đang chấm điểm..." : hasVoiceConsent() ? "Ấn để đọc" : "18+ · Đồng ý chấm giọng nói & đọc";
-  const detail = $("recordConsentDetail");
-  if (detail) detail.hidden = hasVoiceConsent() || recording || Boolean(busy);
-  btn.classList.toggle("first-record-consent",!hasVoiceConsent() && !recording && !busy);
+    : busy ? "Đang chấm điểm..." : "Ấn để đọc";
   const askBtn = $("askAiBtn");
   if (askBtn) {
     askBtn.textContent = state.mode === "hybrid" ? "Săn ⭐ bằng AI" : "Nhờ AI soi kỹ";
@@ -597,7 +577,6 @@ export async function startRecording() {
   if (speechBusy()) return;
   const target = hooks.getCurrentTarget();
   if (!target || !["word", "phrase"].includes(target.level)) return;
-  if (!requestVoiceConsent()) return;
 
   state.recordingPending = true;
   updateRecordButton(false);
@@ -605,7 +584,7 @@ export async function startRecording() {
   const attempt = { cancelled: false };
   openingSession = attempt;
   const ensureCurrent = () => {
-    if (attempt.cancelled || openingSession !== attempt || document.hidden || !hasVoiceConsent()) throw new Error("Phiên ghi âm đã bị gián đoạn.");
+    if (attempt.cancelled || openingSession !== attempt || document.hidden) throw new Error("Phiên ghi âm đã bị gián đoạn.");
   };
   const mode = state.mode;
   try {
@@ -772,7 +751,6 @@ export async function stopRecording() {
   try {
     const inputRate = session.ctx.sampleRate || 48000;
     await releaseRecording(session);
-    if (!hasVoiceConsent()) { session.chunks.length = 0; clearRecordedAudio(); return; }
 
     const totalLen = session.chunks.reduce((acc, c) => acc + c.length, 0);
     if (!totalLen) throw new Error("Chưa thu được âm thanh. Hãy thử đọc lại.");
@@ -949,7 +927,6 @@ async function gradeAndShow(blob, target, mode) {
 }
 
 export async function retryLastRecording() {
-  if (!hasVoiceConsent()) return;
   if (speechBusy() || !state.lastBlob || !state.lastRecordedTarget) return;
   const target = state.lastRecordedTarget;
   const current = hooks.getCurrentTarget();
@@ -964,20 +941,3 @@ export async function retryLastRecording() {
       escapeHtml(err?.message || "Lỗi kết nối máy chủ."), true);
   }
 }
-
-// Withdraw consent for subsequent processing; already-sent requests cannot be recalled.
-document.getElementById("revokeVoiceConsentBtn")?.addEventListener("click", () => {
-  voiceConsentSession = false;
-  try { localStorage.removeItem(VOICE_CONSENT_KEY); } catch {}
-  if (state.isRecording) void stopRecording();
-  else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
-  updateRecordButton(false);
-});
-window.addEventListener("storage", e => {
-  if (e.key === VOICE_CONSENT_KEY && !e.newValue) {
-    voiceConsentSession = false;
-    if (state.isRecording) void stopRecording();
-    else if (!state.processingRecording && !state.gradingInFlight) clearRecordedAudio();
-    updateRecordButton(false);
-  }
-});
