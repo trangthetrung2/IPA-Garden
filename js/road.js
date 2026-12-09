@@ -37,7 +37,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
       if (!active || phase !== "idle") return;
       // Small, smooth changes in cruising speed relative to the scrolling scene.
       const offset = (Math.random() * 2 - 1) * 2.2;
-      truck.style.setProperty("--road-idle-left", (68 + offset).toFixed(2) + "%");
+      truck.style.setProperty("--road-idle-left", (50 + offset).toFixed(2) + "%");
       truck.style.setProperty("--road-drift-duration", (0.65 + Math.random() * 0.3).toFixed(2) + "s");
       scheduleDrift();
     }, 1000 + Math.random() * 1000);
