@@ -1,6 +1,7 @@
 // Road animation and experimental Driver.
 import { getRoadIdentity } from "./account.js";
 import { createDriver } from "./road-driver.js";
+import { mountRoadScenery } from "./road-scenery.js";
 let current = null;
 
 export function openRoad(screen, truckSrc, onCity = () => {}) {
@@ -22,6 +23,7 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     <div class="road-driver-slot"></div>
     <button class="road-city-button btn" type="button" disabled>To the city →</button>
   `;
+  const scene = root.querySelector(".road-scene");
   const truck = root.querySelector(".road-truck");
   const image = truck.querySelector("img");
   const fallback = truck.querySelector("span");
@@ -84,16 +86,19 @@ export function openRoad(screen, truckSrc, onCity = () => {}) {
     fallback.hidden = false;
   });
   if (truckSrc) image.src = truckSrc;
+  let disposeScenery = () => {};
   current = () => {
     active = false;
     clearTimeout(timer);
     clearTimeout(driftTimer);
     driver.dispose();
+    disposeScenery();
     truck.removeEventListener("animationend", finishAnimation);
     root.remove();
     if (placeholder) placeholder.hidden = false;
   };
   screen.append(root);
+  disposeScenery = mountRoadScenery(scene);
   driver.start();
   if (reduced) arrived();
   else timer = window.setTimeout(arrived, 1750);
