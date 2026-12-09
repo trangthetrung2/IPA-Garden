@@ -339,7 +339,10 @@ async function changeNickname() {
 function autosave() {
   if (busy || syncInFlight || syncConflict || !accountReady() || !idleGame()) return;
   void (async () => {
+    // Check the private revision before publishing any public record.
+    await saveCloud();
     await syncRank();
+    // Persist any higher public record imported during the rank transaction.
     if (accountReady() && idleGame() && !syncConflict) await saveCloud();
   })().catch(e => { if (accountReady()) status("Chưa đồng bộ: " + (e?.message || "") + ". Tiến độ vẫn lưu trên máy."); });
 }
