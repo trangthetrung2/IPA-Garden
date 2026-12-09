@@ -10,15 +10,18 @@ const ratios={sky:.02,far:.12,near:.60,ground:1};
 // to its exact starting pixels. At most viewport width plus one pair is rendered.
 export function roadGeometry(w,h){
   if(!(w>0&&h>0))return null;
-  const scale=h/240,roadTop=h*.77,edge=132,roadEnd=178;
-  const roadH=(roadEnd-edge)*scale,nearH=edge*scale;
+  const scale=h/240,edge=132,roadEnd=178;
+  // Double the vertical thickness of the pavement, preserving its lower edge
+  // and the original thin foreground. Only the asphalt strip scales vertically.
+  const roadScale=scale*2,roadH=(roadEnd-edge)*roadScale;
+  const roadTop=h*.77-(roadEnd-edge)*scale,nearH=edge*scale;
   const skyH=h,farTop=h*.19,farH=roadTop-farTop;
   return [
     {key:"sky",top:0,height:skyH,width:3200*skyH/512,rows:[{url:ART.sky,top:0,height:skyH,srcHeight:skyH,offset:0}]},
     {key:"far",top:farTop,height:farH,width:4096*farH/512,rows:[{url:ART.far,top:0,height:farH,srcHeight:farH,offset:0}]},
     {key:"near",top:roadTop-nearH,height:nearH,width:2048*scale,rows:[{url:ART.bloom,top:0,height:nearH,srcHeight:215*scale,offset:0}]},
     {key:"ground",top:roadTop,height:h-roadTop,width:2048*scale,rows:[
-      {url:ART.road,top:0,height:roadH,srcHeight:215*scale,offset:edge*scale},
+      {url:ART.road,top:0,height:roadH,srcHeight:215*roadScale,offset:edge*roadScale},
       {url:ART.bloom,top:roadH,height:h-roadTop-roadH,srcHeight:215*scale,offset:roadEnd*scale}
     ]}
   ].map(x=>({...x,count:Math.max(3,Math.ceil(w/x.width)+2),duration:2*x.width/(h*.45*ratios[x.key])}));

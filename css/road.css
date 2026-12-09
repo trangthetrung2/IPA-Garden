@@ -2,12 +2,12 @@
 .road-ui{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:18px;width:100%;max-width:720px;margin:0 auto;color:var(--text,#f5f7f0)}
 .road-scene{width:100%;height:clamp(160px,40dvh,360px);min-height:120px;position:relative;overflow:hidden;border-radius:16px;background:#b7d9e6;isolation:isolate}
 .road-scene>div{position:absolute;pointer-events:none}
-.road-scene{background:linear-gradient(180deg,#86c6e6 0%,#b6dce9 38%,#e2ead3 77%,#8dae65 77%,#829e60 100%)}
+.road-scene{background:linear-gradient(180deg,#86c6e6 0%,#b6dce9 38%,#e2ead3 57.833%,#8dae65 57.833%,#829e60 100%)}
 .road-sky,.road-hills,.road-trees,.road-ground{left:0;right:0;overflow:hidden;pointer-events:none}
 .road-sky{z-index:0;top:0;height:100%}
 .road-hills{z-index:1;top:19%;height:58%;background:linear-gradient(transparent 55%,#a5c382 55%)}
 .road-trees{z-index:2;top:22%;height:55%}
-.road-ground{z-index:3;top:77%;height:23%;background:linear-gradient(#bbaa86 0 12%,#7c7a72 12% 82%,#c7b99b 82% 91%,#88a754 91%)}
+.road-ground{z-index:3;top:57.833%;height:42.167%;background:linear-gradient(#bbaa86 0 12%,#7c7a72 12% 82%,#c7b99b 82% 91%,#88a754 91%)}
 .road-strip{position:absolute;left:0;top:0;display:flex;gap:0;will-change:transform;animation:road-strip-scroll var(--road-period,60s) linear infinite}
 .road-tile{position:relative;flex:none;overflow:hidden}
 .road-tile-mirror{transform:scaleX(-1)}
@@ -15,14 +15,14 @@
 @keyframes road-strip-scroll{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--road-loop,0px),0,0)}}
 .road-scene-paused .road-strip{animation-play-state:paused}
 .road-scene .road-truck{z-index:4}
-.road-truck{bottom:8%;left:50%;transform:translateX(-50%);width:34%;height:39%;display:grid;place-items:end center}
-.road-truck img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
-.road-truck span{font-size:clamp(48px,12vw,84px);transform:scaleX(-1)}
+.road-truck{bottom:10%;left:68%;transform:translateX(-50%);width:23.8%;height:27.3%;display:grid;place-items:end center}
+.road-truck img{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center bottom}
+.road-truck span{font-size:clamp(32px,8.4vw,59px);transform:scaleX(-1)}
 .road-truck.road-arriving{animation:road-arrive 1.5s ease-out both}
-.road-truck.road-cruising{left:var(--road-idle-left,50%);transition:left var(--road-drift-duration,2s) ease-in-out}
+.road-truck.road-cruising{left:var(--road-idle-left,68%);transition:left var(--road-drift-duration,2s) ease-in-out}
 .road-truck.road-departing{transition:none;animation:road-depart 1.5s ease-in both}
-@keyframes road-arrive{from{left:0;transform:translateX(-100%)}to{left:50%;transform:translateX(-50%)}}
-@keyframes road-depart{from{left:var(--road-depart-start,50%);transform:translateX(-50%)}to{left:100%;transform:translateX(0)}}
+@keyframes road-arrive{from{left:0;transform:translateX(-100%)}to{left:68%;transform:translateX(-50%)}}
+@keyframes road-depart{from{left:var(--road-depart-start,68%);transform:translateX(-50%)}to{left:100%;transform:translateX(0)}}
 .road-city-button{min-width:160px;min-height:44px;padding:10px 20px;color:#fff;background:#397d64;border:1px solid #8cc2a8;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .road-city-button:disabled{opacity:.55;cursor:default}
 @media(prefers-reduced-motion:reduce){.road-strip,.road-truck.road-arriving,.road-truck.road-departing{animation:none}.road-strip{will-change:auto}.road-truck.road-cruising{transition:none}}
