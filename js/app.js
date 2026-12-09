@@ -52,6 +52,14 @@ import {
 
 import { initAccount, renderRecords } from "./account.js";
 import { openRoad, closeRoad } from "./road.js";
+import { saleKey, loadSaleLedger, alignSaleDay, isSold, addContributor, settleSale, serializeSaleLedger } from "./sale-ledger.js";
+
+const saleLedger=loadSaleLedger(progressStorage.getItem(STORAGE.saleLedger),state.farmDay);
+const saveSaleLedger=()=>progressStorage.setItem(STORAGE.saleLedger,serializeSaleLedger(saleLedger));
+const soldText=(text,isPhrase=false)=>isSold(saleLedger,saleKey(text,isPhrase),state.farmDay);
+const soldTarget=target=>!!target&&soldText(target.text,target.isPhrase);
+const lockLabel=text=>`<span title="Đã bán hôm nay · vẫn luyện đọc được, không nhận thêm tiền" aria-label="Đã bán hôm nay">🔒</span> ${text}`;
+const soldNote=`<div class="tip-inline">🔒 Đã bán hôm nay · vẫn luyện đọc và chấm điểm, không cộng nông sản hoặc sao vàng.</div>`;
 
 const gridEl = $("phonemeGrid");
 
@@ -217,6 +225,8 @@ function runHarvestPayoutAndTruckReturn(earned, notificationText, onComplete = n
     showTruckCoinPopup(earned);
     addMoney(earned, earnedDay);
   }
+  settleSale(saleLedger,state.mastered,earned,earnedDay,state.farmDay);
+  saveSaleLedger();
   if (notificationText) {
     showToast(notificationText, 4600);
   }
@@ -264,6 +274,7 @@ function checkNewFarmDayRollover() {
   const prevDayKey = state.farmDay;
   if (!prevDayKey) {
     state.farmDay = currentDayKey;
+    alignSaleDay(saleLedger,currentDayKey);saveSaleLedger();
     saveEconomyAndStreak();
     return;
   }
@@ -313,6 +324,7 @@ function checkNewFarmDayRollover() {
   if (prevMasteredCount > 0) {
     runHarvestPayoutAndTruckReturn(earned, dayMsg, afterReturn, prevDayKey);
   } else {
+    alignSaleDay(saleLedger,currentDayKey);saveSaleLedger();
     showToast(dayMsg, 4400);
     renderAll();
     setTimeout(afterReturn, 700);
@@ -888,12 +900,13 @@ function renderBigCard() {
   } else if (state.practiceLevel === "word") {
     const wordPillsHtml = p.words.map((item, idx) => {
       const isAct = idx === wordIdx;
-      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}" data-widx="${idx}">${escapeHtml(item.w)}</button>`;
+      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}" data-widx="${idx}">${soldText(item.w)?lockLabel(escapeHtml(item.w)):escapeHtml(item.w)}</button>`;
     }).join("");
 
     stageBox.innerHTML = `
       <div class="phrase-pills" id="wordPills">${wordPillsHtml}</div>
-      <div class="stage-main-word">${escapeHtml(wObj.w)}</div>
+      <div class="stage-main-word">${soldText(wObj.w)?lockLabel(escapeHtml(wObj.w)):escapeHtml(wObj.w)}</div>
+      ${soldText(wObj.w)?soldNote:""}
       <div class="stage-sub-ipa">${escapeHtml(wObj.t)}</div>
       ${wObj.m ? `<div class="stage-sub-vi">${escapeHtml(wObj.m)}</div>` : ""}
       ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
@@ -926,12 +939,13 @@ function renderBigCard() {
     const pillsHtml = phrases.map((ph, idx) => {
       const isPassed = state.masteredPhrases.has(normalizeForMatch(ph[0]));
       const isAct = idx === safeIdx;
-      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}${isPassed ? " passed" : ""}" data-pidx="${idx}">${isPassed ? "✓ " : ""}Câu ${idx + 1}</button>`;
+      return `<button type="button" class="phrase-pill-btn${isAct ? " active" : ""}${isPassed ? " passed" : ""}" data-pidx="${idx}">${soldText(ph[0],true)?"🔒 ":isPassed?"✓ ":""}Câu ${idx + 1}</button>`;
     }).join("");
 
     stageBox.innerHTML = `
       <div class="phrase-pills" id="phrasePills">${pillsHtml}</div>
-      <div class="stage-main-phrase">${highlightTargetWord(en, wObj.w)}</div>
+      <div class="stage-main-phrase">${soldText(en,true)?lockLabel(highlightTargetWord(en,wObj.w)):highlightTargetWord(en,wObj.w)}</div>
+      ${soldText(en,true)?soldNote:""}
       ${pIpa ? `<div class="stage-sub-ipa">${escapeHtml(pIpa)}</div>` : ""}
       ${vi ? `<div class="stage-sub-vi">${escapeHtml(vi)}</div>` : ""}
       ${p.tip ? `<div class="tip-inline"><strong>Mẹo âm ${escapeHtml(p.ipa)}:</strong> ${escapeHtml(p.tip)}</div>` : ""}
@@ -1001,7 +1015,7 @@ function renderGrid() {
       ${isGold ? `<span class="star-badge">${state.tripleGoldStars.has(p.id) ? "⭐×3" : "⭐"}</span>` : ""}
       <span class="ipa-symbol">${escapeHtml(p.ipa)}</span>
       <span class="crop-icon">${crop}</span>
-      <span class="card-word">${escapeHtml(wObj.w)}</span>
+      <span class="card-word">${soldText(wObj.w)?lockLabel(escapeHtml(wObj.w)):escapeHtml(wObj.w)}</span>
     `;
     card.addEventListener("click", () => {
       selectPhoneme(p.id, true);
@@ -1024,7 +1038,8 @@ function renderAll() {
 
 function markMastered(id, value = true, options = {}) {
   if (state.isHarvestReturning) return;
-  const { score = null, withFx = false, isPhrase = false, goldEligible = false } = options;
+  const { score = null, withFx = false, isPhrase = false, goldEligible = false, target = null } = options;
+  if(value&&soldTarget(target)){renderBigCard();return false;}
   const wasMastered = state.mastered.has(id);
   let upgradedToGold = false;
 
@@ -1035,6 +1050,7 @@ function markMastered(id, value = true, options = {}) {
     }
     if (!wasMastered || upgradedToGold) {
       state.justBloomedId = id;
+      if(target&&addContributor(saleLedger,id,saleKey(target.text,target.isPhrase),state.farmDay))saveSaleLedger();
     }
 
     if (!wasMastered) {
@@ -1055,6 +1071,7 @@ function markMastered(id, value = true, options = {}) {
     state.mastered.delete(id);
     state.goldStars.delete(id);
     state.tripleGoldStars.delete(id);
+    saleLedger.pending.delete(id);saveSaleLedger();
   }
 
   progressStorage.setItem(STORAGE.mastered, JSON.stringify([...state.mastered]));
@@ -1090,6 +1107,7 @@ function markMastered(id, value = true, options = {}) {
 }
 
 function markPhrasePassed(phraseText) {
+  if(soldText(phraseText,true))return;
   const k = normalizeForMatch(phraseText);
   if (!k) return;
   state.masteredPhrases.add(k);
@@ -1102,7 +1120,7 @@ function showResult(type, title, badge, bodyHtml, showAskAi = false) {
   card.className = "result-card show" + (type !== "neutral" ? " " + type : "");
   $("resultTitle").innerHTML = title;
   $("resultBadge").textContent = badge;
-  $("resultBody").innerHTML = bodyHtml;
+  $("resultBody").innerHTML = bodyHtml + ((type==="pass"||type==="gold")&&soldTarget(state.lastRecordedTarget)?soldNote:"");
   $("askAiBtn").style.display = showAskAi && state.lastBlob ? "inline-flex" : "none";
 }
 
@@ -1244,6 +1262,9 @@ $("toggleMasterBtn").addEventListener("click", () => {
   if (!p) return;
   if (state.isRecording || state.recordingPending || state.processingRecording || state.gradingInFlight || state.isHarvestReturning) return;
   const nextVal = !state.mastered.has(p.id);
+  const target=getCurrentTarget();
+  if(nextVal&&soldTarget(target)){showToast("🔒 Từ/câu này đã bán hôm nay, hãy chọn bài khác.");return;}
+  // Manual phoneme progress is retained; no unspoken item is falsely marked as sold.
   markMastered(p.id, nextVal, { withFx: nextVal });
 });
 
@@ -1298,6 +1319,7 @@ $("resetProgressBtn").addEventListener("click", () => {
   progressStorage.removeItem(STORAGE.goldStars);
   progressStorage.removeItem(STORAGE.tripleGoldStars);
   progressStorage.removeItem(STORAGE.masteredPhrases);
+  saleLedger.pending.clear();saveSaleLedger();
   clearResult();
   renderAll();
   showToast("Đã huỷ đơn và đặt lại tiến độ mùa vụ.");

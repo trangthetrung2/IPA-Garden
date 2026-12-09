@@ -810,7 +810,7 @@ export async function stopRecording() {
       const evalRes = evaluateBrowserTranscript(transcript, target);
       if (evalRes.passed) {
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true, isPhrase: target.isPhrase });
+        hooks.markMastered(target.phoneme.id, true, { score: evalRes.score, withFx: true, isPhrase: target.isPhrase, target });
       } else {
         triggerWeedFailFx();
       }
@@ -831,7 +831,7 @@ export async function stopRecording() {
       const quick = evaluateBrowserTranscript(transcript, target);
       if (quick.passed && quick.score >= 82) {
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true, isPhrase: target.isPhrase });
+        hooks.markMastered(target.phoneme.id, true, { score: quick.score, withFx: true, isPhrase: target.isPhrase, target });
         hooks.showResult(
           "pass",
           `✓ Đạt (${quick.score}/100)`,
@@ -849,7 +849,7 @@ export async function stopRecording() {
       const fallback = evaluateBrowserTranscript(transcript, target);
       if (fallback.passed) {
         if (target.isPhrase) hooks.markPhrasePassed(target.text);
-        hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true, isPhrase: target.isPhrase });
+        hooks.markMastered(target.phoneme.id, true, { score: fallback.score, withFx: true, isPhrase: target.isPhrase, target });
         hooks.showResult(
           "pass",
           `✓ Đạt (${fallback.score}/100)`,
@@ -929,7 +929,7 @@ async function gradeAndShow(blob, target, mode) {
     const isGold = goldEligible && passed && score >= 90;
     if (passed) {
       if (target.isPhrase) hooks.markPhrasePassed(target.text);
-      hooks.markMastered(target.phoneme.id, true, { score, withFx: true, isPhrase: target.isPhrase, goldEligible });
+      hooks.markMastered(target.phoneme.id, true, { score, withFx: true, isPhrase: target.isPhrase, goldEligible, target });
     } else {
       triggerWeedFailFx();
     }

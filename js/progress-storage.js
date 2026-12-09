@@ -19,7 +19,7 @@ export function readProgress(keys, uid = activeScope) {
 }
 export function writeProgress(keys, data, uid = activeScope) {
   const backup = readProgress(keys,uid);
-  try { for (const k of keys) data[k] === null ? localStorage.removeItem(scopedKey(k,uid)) : localStorage.setItem(scopedKey(k,uid),data[k]); }
+  try { for (const k of keys) data[k] == null ? localStorage.removeItem(scopedKey(k,uid)) : localStorage.setItem(scopedKey(k,uid),data[k]); }
   catch(e) { for (const k of keys) backup[k] === null ? localStorage.removeItem(scopedKey(k,uid)) : localStorage.setItem(scopedKey(k,uid),backup[k]); throw e; }
 }
 export function selectScope(uid) {

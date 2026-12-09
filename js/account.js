@@ -31,7 +31,7 @@ const nicknameKey = uid => "ipa44_nickname_v1:" + uid;
 const anonymousName = u => "Player " + u.uid.slice(-8);
 const safeNickname = n => typeof n === "string" && n.trim().length > 0 && n.trim().length <= 24 && !n.includes("@");
 let loginInProgress = false, switching = false, syncInFlight = null, syncConflict = false;
-const sameSnapshot = (x,y) => !!x && !!y && keys.every(k => x[k] === y[k]);
+const sameSnapshot = (x,y) => !!x && !!y && keys.every(k => k===STORAGE.saleLedger ? (x[k]??null)===(y[k]??null) : x[k]===y[k]);
 const accountReady = () => !!user && activeScope === user.uid && auth?.currentUser?.uid === user.uid && !switching;
 export async function getRoadIdentity() {
   if (!accountReady()) throw Error("Đăng nhập Google để sử dụng Road.");
@@ -93,7 +93,7 @@ function validateSnapshot(s) {
   for (const k of Object.keys(s)) {
     if (!keys.includes(k) || (s[k] !== null && typeof s[k] !== "string") || (typeof s[k] === "string" && s[k].length > 400000)) throw Error("Bản lưu không hợp lệ.");
   }
-  if (keys.some(k => !Object.prototype.hasOwnProperty.call(s,k))) throw Error("Bản lưu khác phiên bản; chưa thể nhập an toàn.");
+  if (keys.some(k => k!==STORAGE.saleLedger && !Object.prototype.hasOwnProperty.call(s,k))) throw Error("Bản lưu khác phiên bản; chưa thể nhập an toàn.");
 }
 function openAccount() {
   $("rankModal").classList.remove("show");
