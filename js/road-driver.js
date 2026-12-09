@@ -79,7 +79,7 @@ export function createDriver(slot,getIdentity){
     clearTimeout(timer);closeGate();canListen=false;phase="speaking";stopSound();const seq=playSerial;replay.hidden=true;updateMic();
     const valid=()=>active&&seq===playSerial&&!document.hidden;
     function finish(ok){if(!valid())return;stopSound();replay.hidden=ok;if(!ok)status.textContent="Audio blocked. Tap Listen to retry.";wait(ok);}
-    playTimer=setTimeout(()=>finish(false),30000);
+    playTimer=setTimeout(()=>finish(false),60000);
     try{
       const bytes=Uint8Array.from(atob(audio),c=>c.charCodeAt(0));
       if(ctx?.state==="running"){
@@ -93,7 +93,7 @@ export function createDriver(slot,getIdentity){
       url=URL.createObjectURL(new Blob([bytes],{type:"audio/mpeg"}));media.src=url;media.onended=()=>finish(true);media.onerror=()=>finish(false);await media.play();
     }catch{finish(false);}
   }
-  function append(role,content){history.push({role,content});history=history.slice(-8);}
+  function append(role,content){history.push({role,content});history=history.slice(-20);}
   function resetRequest(){++serial;request?.abort();request=null;stopSound();audio=null;replay.hidden=true;}
   function render(data){
     append("assistant",data.line);line.textContent=data.line;choices.replaceChildren();
@@ -102,7 +102,7 @@ export function createDriver(slot,getIdentity){
     status.textContent="";
   }
   async function call(body,id){
-    const ac=new AbortController();request=ac;const timeout=setTimeout(()=>ac.abort(),55000);
+    const ac=new AbortController();request=ac;const timeout=setTimeout(()=>ac.abort(),75000);
     try{
       const identity=await getIdentity();if(!active||id!==serial)throw Error("Journey ended");
       const res=await fetch("./api/road",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+identity.token},body:JSON.stringify(body),signal:ac.signal});
