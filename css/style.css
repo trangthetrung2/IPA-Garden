@@ -858,9 +858,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: var(--text);
   text-align: center;
 }
-.streak-card-btn:hover {
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.25), rgba(30, 41, 59, 0.92));
-  border-color: rgba(56, 189, 248, 0.72);
+.streak-card-btn:hover .streak-badge-wrap {
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 7px rgba(255, 235, 170, 0.55));
 }
 .streak-badge-wrap {
   width: 68px;
@@ -872,6 +871,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   line-height: 1;
   flex-shrink: 0;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+  transition: filter 160ms ease;
 }
 .streak-badge-wrap img {
   width: 100%;
@@ -910,7 +910,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .record-unified-box.streak-only .streak-card-btn,
 .record-unified-box.streak-only .streak-card-btn:hover {
   height: auto;
-  min-width: 120px;
+  min-width: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
