@@ -413,6 +413,7 @@ function renderTopBar() {
   $("moneyText").textContent = `${state.money}$`;
   const tier = getStreakTier(state.streak);
   const badgeEl = $("topStreakBadge");
+  badgeEl.dataset.tier = tier.key;
   const imgSrc = resolvedStreakImages[tier.key];
   if (imgSrc) {
     badgeEl.innerHTML = `<img src="${imgSrc}" alt="${escapeHtml(tier.name)}" />`;
