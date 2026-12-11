@@ -858,8 +858,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: var(--text);
   text-align: center;
 }
+#topStreakBadge[data-tier="bronze"] { --streak-glow: rgba(205, 127, 50, 0.55); }
+#topStreakBadge[data-tier="silver"] { --streak-glow: rgba(220, 230, 240, 0.55); }
+#topStreakBadge[data-tier="gold"] { --streak-glow: rgba(255, 215, 70, 0.55); }
+#topStreakBadge[data-tier="platinum"] { --streak-glow: rgba(175, 200, 225, 0.55); }
+#topStreakBadge[data-tier="emerald"] { --streak-glow: rgba(52, 211, 153, 0.55); }
+#topStreakBadge[data-tier="diamond"] { --streak-glow: rgba(103, 232, 249, 0.55); }
 .streak-card-btn:hover .streak-badge-wrap {
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 7px rgba(255, 235, 170, 0.55));
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 7px var(--streak-glow, rgba(205, 127, 50, 0.55)));
 }
 .streak-badge-wrap {
   width: 68px;
@@ -1344,6 +1350,7 @@ audio.playback { height: 30px; max-width: 190px; }
 }
 .streak-card-btn .streak-badge-wrap img { margin:0; padding:0; width:100%; height:100%; object-fit:contain; }
 .streak-meta-line { gap:0; margin:0; padding:0; flex-shrink:0; }
+#streakBtn .streak-meta-line { display:none; }
 .today-earnings { display:none; }
 .record-unified-box.streak-only .streak-card-btn { align-self:stretch; height:auto; min-width:0; min-height:0; contain:size; }
 .record-unified-box.streak-only .streak-badge-wrap { flex:1 1 0; width:100%; height:0; max-height:108px; max-width:108px; aspect-ratio:auto; }
